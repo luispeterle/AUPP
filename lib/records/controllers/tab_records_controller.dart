@@ -40,10 +40,10 @@ class TabRecordsController {
   /// occurrences unless [showUpcoming].
   List<Record?> listedRecords = [];
 
-  /// The Dinzo's card bills of the period still to come (today's
-  /// included), shown on their days as reminders ([RecordsPerDay.reminders]),
-  /// even with [showUpcoming] off: they are there to be seen. Never in a
-  /// total.
+  /// The Dinzo's card bills of the period still to come, shown on their
+  /// days as reminders ([RecordsPerDay.reminders]). Like the upcoming
+  /// occurrences: today's always, later ones only with [showUpcoming]. Never
+  /// in a total.
   List<UpcomingBill> listedReminders = const [];
   List<UpcomingBill> _cardBills = const [];
   List<Category?> categories = [];
@@ -246,7 +246,7 @@ class TabRecordsController {
         ? const []
         : _cardBills.where((b) {
             final due = DateTime(b.dueDate.year, b.dueDate.month, b.dueDate.day);
-            return !due.isBefore(today);
+            return showUpcoming ? !due.isBefore(today) : due == today;
           }).toList();
     if (showUpcoming) {
       listedRecords = filteredRecords;
