@@ -3,7 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:aupp/dinzo/dinzo-taxes.dart';
+import 'package:aupp/investments/asset-lots.dart';
 import 'package:aupp/investments/asset-sheet.dart';
+import 'package:aupp/investments/investments-cache.dart';
 import 'package:aupp/investments/stock-catalog.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/services/service-config.dart';
@@ -79,6 +82,7 @@ class AssetWorkspaces extends ChangeNotifier {
   static final instance = AssetWorkspaces();
 
   static const _prefKey = 'desktopStandby';
+  static const _heldKey = 'desktopHeldOrder';
   static const _darkKey = 'desktopDarkPages';
   static const _channel = MethodChannel('aupp/sites');
   static final _logger = Logger.withClass(AssetWorkspaces);
@@ -102,8 +106,25 @@ class AssetWorkspaces extends ChangeNotifier {
   List<AssetWorkspace> get inStandby =>
       workspaces.where((w) => w.standby).toList();
 
+  /// What is held (on the Dinzo, bought abroad, coins), in the order the user
+  /// left it: always in the side rail, above the others, and never closed.
+  List<String> held = const [];
+
+  bool isHeld(String ticker) => held.contains(ticker.toUpperCase());
+
+  /// The others open in standby, below the held ones. One bought moves up.
+  List<AssetWorkspace> get temporary =>
+      inStandby.where((w) => !isHeld(w.ticker)).toList();
+
+  AssetWorkspace? workspaceOf(String ticker) => workspaces
+      .where((w) => w.ticker.toUpperCase() == ticker.toUpperCase())
+      .firstOrNull;
+
   /// Called once at startup.
   Future<void> init() async {
+    InvestmentsCache.revision.addListener(refreshHeld);
+    AssetLots.revision.addListener(refreshHeld);
+    await _loadHeld();
     if (!Platform.isLinux) return;
     try {
       _channel.setMethodCallHandler(_onNativeCall);
@@ -172,6 +193,79 @@ class AssetWorkspaces extends ChangeNotifier {
       ..canBack = false
       ..canForward = false;
     if (calculators.activeSite == tab.id) calculators.activeSite = null;
+    notifyListeners();
+  }
+
+  bool _heldPending = false;
+
+  /// What is held again: a purchase, a sale, a sync. Several changes at once
+  /// (a sync saves every purchase) read it once.
+  void refreshHeld() {
+    if (_heldPending) return;
+    _heldPending = true;
+    Future.microtask(() async {
+      _heldPending = false;
+      await _loadHeld();
+    });
+  }
+
+  Future<void> _loadHeld() async {
+    final snapshot = await InvestmentsCache.load();
+    final now = <String>{
+      for (final inv in snapshot?.investments ?? const <DinzoInvestment>[])
+        if (!inv.archived && inv.balance > 0)
+          ?StockCompany.tickerOf(inv)?.toUpperCase(),
+      for (final e in AssetLots.all.entries)
+        if (AssetLots.quantityOf(e.value) > 0) e.key.toUpperCase(),
+    };
+    final saved =
+        ServiceConfig.sharedPreferences?.getStringList(_heldKey) ?? const [];
+    // Something bought goes to the end of the block, in alphabetical order
+    // when several arrive at once.
+    final ordered = [
+      for (final ticker in saved)
+        if (now.contains(ticker)) ticker,
+      ...now.where((t) => !saved.contains(t)).toList()..sort(),
+    ];
+    if (listEquals(ordered, held)) return;
+    held = ordered;
+    _saveHeld();
+    notifyListeners();
+  }
+
+  /// What is no longer held keeps its place, for when it is bought again.
+  void _saveHeld() {
+    final saved =
+        ServiceConfig.sharedPreferences?.getStringList(_heldKey) ?? const [];
+    ServiceConfig.sharedPreferences?.setStringList(_heldKey, [
+      ...held,
+      for (final ticker in saved)
+        if (!held.contains(ticker)) ticker,
+    ]);
+  }
+
+  /// [list] with the item at [oldIndex] taken to [newIndex], counted after
+  /// it left ([ReorderableListView.onReorderItem]).
+  @visibleForTesting
+  static List<T> moved<T>(List<T> list, int oldIndex, int newIndex) {
+    final result = [...list];
+    result.insert(newIndex, result.removeAt(oldIndex));
+    return result;
+  }
+
+  void reorderHeld(int oldIndex, int newIndex) {
+    held = moved(held, oldIndex, newIndex);
+    _saveHeld();
+    notifyListeners();
+  }
+
+  /// Moves the order of [workspaces], which is the one saved.
+  void reorderTemporary(int oldIndex, int newIndex) {
+    final order = moved(temporary, oldIndex, newIndex);
+    workspaces
+      ..removeWhere(order.contains)
+      ..addAll(order);
+    _save();
     notifyListeners();
   }
 

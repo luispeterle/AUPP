@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
+
 import 'package:aupp/services/crypto-quote-service.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/service-config.dart';
@@ -121,6 +123,9 @@ class PortfolioPoint {
 }
 
 class AssetLots {
+  /// Bumped on every save: what lists the assets held shows them again.
+  static final revision = ValueNotifier<int>(0);
+
   /// Everything held, by asset (a coin's code or a ticker abroad).
   static Map<String, List<AssetLot>> get all {
     final raw = ServiceConfig.sharedPreferences?.getString(
@@ -159,6 +164,7 @@ class AssetLots {
           e.key: [for (final lot in e.value) lot.toJson()],
       }),
     );
+    revision.value++;
   }
 
   static double quantityOf(Iterable<AssetLot> lots) =>

@@ -126,6 +126,7 @@ class ShellState extends State<Shell> {
 
   /// Another device's data was joined in while the app runs.
   void _onHybridDataArrived() {
+    AssetWorkspaces.instance.refreshHeld();
     _dashboardKey.currentState?.onTabChange();
     _tabRecordsKey.currentState?.onTabChange();
   }
@@ -481,27 +482,71 @@ class ShellState extends State<Shell> {
           ? null
           : _visualIndex(_currentIndex),
       onDestinationSelected: _onDestinationSelected,
-      // The assets in standby, below Ajustes.
+      // Below Ajustes: what is held, always, then the others in standby. Each
+      // block is its own list, so a long press drags only within it.
       trailing: Expanded(
         child: ListenableBuilder(
           listenable: AssetWorkspaces.instance,
           builder: (context, _) {
             final workspaces = AssetWorkspaces.instance;
+            final held = workspaces.held;
+            final temporary = workspaces.temporary;
+            Widget item(String ticker, {required bool closable}) {
+              final workspace = workspaces.workspaceOf(ticker);
+              return StandbyRailItem(
+                ticker: ticker,
+                workspace: workspace,
+                closable: closable,
+                selected:
+                    _currentIndex == _assetsTab &&
+                    workspace != null &&
+                    workspaces.current == workspace,
+                onTap: () => _openAssetTab(workspace?.ticker ?? ticker),
+              );
+            }
+
+            Widget block(
+              List<String> tickers,
+              void Function(int, int) onReorder, {
+              required bool closable,
+            }) => ReorderableListView(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              buildDefaultDragHandles: false,
+              padding: EdgeInsets.zero,
+              onReorderItem: onReorder,
+              children: [
+                for (final (i, ticker) in tickers.indexed)
+                  ReorderableDelayedDragStartListener(
+                    key: ValueKey(ticker),
+                    index: i,
+                    child: item(ticker, closable: closable),
+                  ),
+              ],
+            );
+
             return SizedBox(
               width: 88,
               child: ListView(
                 padding: EdgeInsets.zero,
                 children: [
-                  if (workspaces.inStandby.isNotEmpty)
+                  if (held.isNotEmpty || temporary.isNotEmpty)
                     const Divider(height: 16, indent: 12, endIndent: 12),
-                  for (final workspace in workspaces.inStandby)
-                    StandbyRailItem(
-                      key: ValueKey(workspace.ticker),
-                      workspace: workspace,
-                      selected:
-                          _currentIndex == _assetsTab &&
-                          workspaces.current == workspace,
-                      onTap: () => _openAssetTab(workspace.ticker),
+                  if (held.isNotEmpty)
+                    block(held, workspaces.reorderHeld, closable: false),
+                  if (held.isNotEmpty && temporary.isNotEmpty)
+                    Divider(
+                      height: 12,
+                      indent: 28,
+                      endIndent: 28,
+                      color: Theme.of(context).colorScheme.outlineVariant
+                          .withValues(alpha: 0.5),
+                    ),
+                  if (temporary.isNotEmpty)
+                    block(
+                      [for (final w in temporary) w.ticker],
+                      workspaces.reorderTemporary,
+                      closable: true,
                     ),
                 ],
               ),
