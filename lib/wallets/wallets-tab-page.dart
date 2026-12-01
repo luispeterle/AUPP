@@ -51,12 +51,14 @@ class WalletsTabPageState extends State<WalletsTabPage> {
   void initState() {
     super.initState();
     DailyBanks.revision.addListener(_loadInvestments);
+    InvestmentsCache.revision.addListener(_loadInvestments);
     _loadWallets().then((_) => _initializeSortPreference());
   }
 
   @override
   void dispose() {
     DailyBanks.revision.removeListener(_loadInvestments);
+    InvestmentsCache.revision.removeListener(_loadInvestments);
     super.dispose();
   }
 

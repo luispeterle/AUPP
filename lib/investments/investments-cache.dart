@@ -89,10 +89,15 @@ class InvestmentsCache {
     }
   }
 
+  /// Bumped on every save: the pages built from the positions stay open
+  /// while a sync brings new ones and must load them again.
+  static final revision = ValueNotifier<int>(0);
+
   static Future<void> save(InvestmentsSnapshot snapshot) async {
     final file = await _file();
     await file.writeAsString(jsonEncode(snapshot.toJson()));
     await DailyMoney.refreshFromCache();
+    revision.value++;
   }
 
   static const _pendingName = 'dinzo_investments_pending.json';
