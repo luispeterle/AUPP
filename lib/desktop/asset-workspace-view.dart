@@ -357,18 +357,25 @@ class _WorkspaceViewState extends State<_WorkspaceView> {
   }
 }
 
-/// An asset in standby, below Ajustes in the side rail. Right click also closes.
+/// An asset below Ajustes in the side rail: one held, always there, or one
+/// in standby, which the X (or a right click) closes.
 class StandbyRailItem extends StatefulWidget {
   const StandbyRailItem({
     super.key,
-    required this.workspace,
+    required this.ticker,
     required this.selected,
     required this.onTap,
+    this.workspace,
+    this.closable = true,
   });
 
-  final AssetWorkspace workspace;
+  final String ticker;
+
+  /// Null for something held not opened yet.
+  final AssetWorkspace? workspace;
   final bool selected;
   final VoidCallback onTap;
+  final bool closable;
 
   @override
   State<StandbyRailItem> createState() => _StandbyRailItemState();
@@ -377,24 +384,29 @@ class StandbyRailItem extends StatefulWidget {
 class _StandbyRailItemState extends State<StandbyRailItem> {
   bool _hover = false;
 
-  void _close() => AssetWorkspaces.instance.close(widget.workspace);
+  void _close() {
+    final workspace = widget.workspace;
+    if (workspace != null) AssetWorkspaces.instance.close(workspace);
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final workspace = widget.workspace;
-    final sites = workspace.tabs.length;
+    final ticker = widget.ticker;
+    final sites = widget.workspace?.tabs.length ?? 0;
+    final closable = widget.closable && widget.workspace != null;
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: Tooltip(
-        message:
-            '${StockCompany.titleOf(workspace.ticker)} · '
-            '$sites ${sites == 1 ? 'site' : 'sites'} em standby',
+        message: [
+          StockCompany.titleOf(ticker),
+          if (sites > 0) '$sites ${sites == 1 ? 'site' : 'sites'} em standby',
+        ].join(' · '),
         waitDuration: const Duration(milliseconds: 500),
         child: InkWell(
           onTap: widget.onTap,
-          onSecondaryTap: _close,
+          onSecondaryTap: closable ? _close : null,
           // Centered like the rail's own items, with the same pill and label.
           child: Stack(
             alignment: Alignment.topCenter,
@@ -415,13 +427,13 @@ class _StandbyRailItemState extends State<StandbyRailItem> {
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: InstitutionLogo(
-                        institution: StockCompany.badgeOf(workspace.ticker),
+                        institution: StockCompany.badgeOf(ticker),
                         size: 24,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      workspace.ticker,
+                      ticker,
                       textAlign: TextAlign.center,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -434,7 +446,7 @@ class _StandbyRailItemState extends State<StandbyRailItem> {
                   ],
                 ),
               ),
-              if (_hover)
+              if (_hover && closable)
                 Positioned(
                   top: 0,
                   right: 0,
