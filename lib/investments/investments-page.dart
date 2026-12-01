@@ -57,8 +57,18 @@ class InvestmentsPageState extends State<InvestmentsPage> {
   @override
   void initState() {
     super.initState();
+    InvestmentsCache.revision.addListener(_reload);
     _loadCached();
   }
+
+  @override
+  void dispose() {
+    InvestmentsCache.revision.removeListener(_reload);
+    super.dispose();
+  }
+
+  /// A sync saved new positions while the tab was open.
+  Future<void> _reload() async => _apply(await InvestmentsCache.load());
 
   Future<void> _loadCached() async {
     final snapshot = await InvestmentsCache.load();

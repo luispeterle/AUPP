@@ -156,6 +156,7 @@ class _DiagramPageState extends State<DiagramPage> {
     super.initState();
     DiagramState.revision.addListener(_saved);
     DailyBanks.revision.addListener(_load);
+    InvestmentsCache.revision.addListener(_load);
     _load();
   }
 
@@ -163,6 +164,7 @@ class _DiagramPageState extends State<DiagramPage> {
   void dispose() {
     DiagramState.revision.removeListener(_saved);
     DailyBanks.revision.removeListener(_load);
+    InvestmentsCache.revision.removeListener(_load);
     super.dispose();
   }
 
