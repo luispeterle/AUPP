@@ -276,7 +276,9 @@ class _BankCard extends StatelessWidget {
           for (final account in bank.accounts)
             _line(
               context,
-              bank.accounts.length > 1 ? 'Conta · ${account.title}' : 'Conta',
+              bank.accounts.length > 1
+                  ? 'Conta · ${account.displayTitle}'
+                  : 'Conta',
               account.balance,
               note: account.excludeFromTotals ? 'fora dos totais' : null,
             ),
@@ -374,7 +376,7 @@ class _BankCard extends StatelessWidget {
     return ListTile(
       dense: true,
       title: Text(
-        'Cartão · ${card.title}',
+        'Cartão · ${card.displayTitle}',
         style: const TextStyle(fontSize: 15),
       ),
       subtitle: Text(

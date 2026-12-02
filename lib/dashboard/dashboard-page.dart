@@ -20,6 +20,7 @@ import 'package:aupp/components/due-date-badge.dart';
 import 'package:aupp/dinzo/payment-launcher.dart';
 import 'package:aupp/records/edit-record-page.dart';
 import 'package:aupp/dinzo/dinzo-api.dart';
+import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
 import 'package:aupp/models/record.dart';
 import 'package:aupp/models/wallet.dart';
@@ -750,7 +751,11 @@ class DashboardPageState extends State<DashboardPage> {
     final theme = Theme.of(context);
     return ListTile(
       leading: _bankLogo(b.connector),
-      title: Text(b.cardTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+      title: Text(
+        DinzoAccount.displayName(b.cardTitle),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
       subtitle: Text(
         _dueLabel(b.dueDate) + (b.isEstimate ? ' · estimada' : ''),
       ),

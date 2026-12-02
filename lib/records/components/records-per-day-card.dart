@@ -8,6 +8,7 @@ import 'package:aupp/dashboard/dashboard-data.dart';
 import 'package:aupp/components/missing-payment-code-icon.dart';
 import 'package:aupp/components/due-date-badge.dart';
 import 'package:aupp/desktop/record-popup.dart';
+import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/dinzo/estimate-link.dart';
 import 'package:aupp/dinzo/payment-launcher.dart';
@@ -828,7 +829,7 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
               : Icon(Icons.credit_card, size: 18, color: muted),
         ),
         title: Text(
-          'Fatura ${bank?.name ?? bill.cardTitle}',
+          'Fatura ${DinzoAccount.cardName(bill.cardTitle) ?? bank?.name ?? bill.cardTitle}',
           style: _titleFontStyle.copyWith(fontStyle: FontStyle.italic),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,

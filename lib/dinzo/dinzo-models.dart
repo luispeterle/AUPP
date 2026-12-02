@@ -100,6 +100,20 @@ class DinzoAccount {
 
   bool get isCreditCard => type == 'CREDIT';
 
+  /// The name shown in the app. Some banks send the card's internal product
+  /// name, not the one printed on it.
+  String get displayTitle => displayName(title);
+
+  static String displayName(String title) => cardName(title) ?? title;
+
+  /// The card's own name, when [title] is a product name the app renames.
+  static String? cardName(String title) => _cardNames[title.toLowerCase()];
+
+  static const _cardNames = {
+    'bandeirado': 'Carbon Black',
+    'croma-platinum': 'Ultravioleta',
+  };
+
   factory DinzoAccount.fromJson(Map<String, dynamic> json) {
     final openFinance = json['open_finance'] as Map<String, dynamic>?;
     return DinzoAccount(
