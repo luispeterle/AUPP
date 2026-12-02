@@ -466,7 +466,7 @@ class _DinzoSyncPageState extends State<DinzoSyncPage> {
         : _prepared!.engine.accounts[tx.accountId];
     final subtitle = <String>[
       _dateFormat.format(DateTime.parse(shown.date)),
-      if (account != null) account.title,
+      if (account != null) account.displayTitle,
       if (tx?.status == 'PENDING') 'pendente',
       if (_infoSections.contains(section) && tx != null)
         tx.isInstallment
