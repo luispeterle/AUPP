@@ -54,7 +54,8 @@ class RefundRef {
 
 /// Refunds and the expense they undo, linked by the user ([Record.refundLink]
 /// on each). One refund of all of it: neither counts in income, expenses,
-/// the budget or the statistics ([Record.isRefundPair]). Part of it (one or
+/// the budget or the statistics ([Record.isRefundPair]), and both leave the
+/// Extrato ([Record.hiddenTag]) until unlinked. Part of it (one or
 /// more refunds, never more than the expense): each refund moves to the
 /// expense's category, positive, so everything counts what is left
 /// (1.220 − 100 = 1.120); unlinking gives it its own category back. All of
@@ -247,7 +248,8 @@ class RefundLink {
   }
 
   /// Links [refund] to [expense]: all of it at once, neither counts any
-  /// more; part of it, the refund moves to the expense's category.
+  /// more and both are hidden; part of it, the refund moves to the
+  /// expense's category.
   static Future<void> link(Record refund, Record expense) async {
     final db = ServiceConfig.database;
     await loadAccount();
@@ -267,7 +269,12 @@ class RefundLink {
       refunds: [...?before?.refunds, RefundRef.of(r)],
       isPartial: partial,
     ).encode();
-    if (partial) r.category = e.category;
+    if (partial) {
+      r.category = e.category;
+    } else {
+      r.tags.add(Record.hiddenTag);
+      e.tags.add(Record.hiddenTag);
+    }
     await db.updateRecordById(r.id, r);
     await db.updateRecordById(e.id, e);
     _logger.info('Refund ${r.id} "${r.title}" linked to ${e.id} "${e.title}"');
@@ -305,15 +312,17 @@ class RefundLink {
     expense.refundLink = left.isEmpty
         ? null
         : RefundLink.expense(refunds: left, isPartial: true).encode();
+    if (!expenseLink.isPartial) expense.tags.remove(Record.hiddenTag);
     await db.updateRecordById(expense.id, expense);
   }
 
   /// Takes the link off [record] alone: a partial refund gets its own
-  /// category back.
+  /// category back, a side of a full one shows again.
   static Future<void> _release(Record record) async {
     final db = ServiceConfig.database;
     final link = decode(record.refundLink);
     record.refundLink = null;
+    if (link != null && !link.isPartial) record.tags.remove(Record.hiddenTag);
     if (link?.ownCategoryName != null && link?.ownCategoryType != null) {
       record.category =
           await db.getCategory(

@@ -129,7 +129,8 @@ void main() {
       return (expense!, refund!);
     }
 
-    test('neither side counts any more; each keeps its category', () async {
+    test('neither side counts any more nor shows; each keeps its category',
+        () async {
       final db = ServiceConfig.database;
       final (expense, refund) = await stored();
       await RefundLink.link(refund, expense);
@@ -142,6 +143,7 @@ void main() {
         expect(side.countsAsIncome, isFalse);
         expect(side.countsTowardTotals, isFalse);
         expect(side.isOwnMove, isTrue);
+        expect(side.isHidden, isTrue);
       }
       expect(r.category?.name, 'Outros');
       expect(e.category?.name, 'Aluguel');
@@ -151,18 +153,23 @@ void main() {
       expect(RefundLink.decode(e.refundLink)!.isRefund, isFalse);
     });
 
-    test('unlinking either side frees both', () async {
-      final db = ServiceConfig.database;
-      final (expense, refund) = await stored();
-      await RefundLink.link(refund, expense);
-      await RefundLink.unlink((await db.getRecordById(expense.id!))!);
+    for (final (side, name) in [(0, 'expense'), (1, 'refund')]) {
+      test('unlinking the $name frees both and shows them again', () async {
+        final db = ServiceConfig.database;
+        final (expense, refund) = await stored();
+        await RefundLink.link(refund, expense);
+        await RefundLink.unlink(
+          (await db.getRecordById([expense, refund][side].id!))!,
+        );
 
-      for (final id in [refund.id!, expense.id!]) {
-        final back = (await db.getRecordById(id))!;
-        expect(back.refundLink, isNull);
-        expect(back.countsTowardTotals, isTrue);
-      }
-    });
+        for (final id in [refund.id!, expense.id!]) {
+          final back = (await db.getRecordById(id))!;
+          expect(back.refundLink, isNull);
+          expect(back.countsTowardTotals, isTrue);
+          expect(back.isHidden, isFalse);
+        }
+      });
+    }
 
     test('deleting one side lets the other count again', () async {
       final db = ServiceConfig.database;
@@ -173,6 +180,7 @@ void main() {
       final left = (await db.getRecordById(expense.id!))!;
       expect(left.refundLink, isNull);
       expect(left.countsAsExpense, isTrue);
+      expect(left.isHidden, isFalse);
     });
 
     test('the list: its amount or more, the same amount first', () async {
@@ -202,6 +210,9 @@ void main() {
       final e = (await db.getRecordById(expense.id!))!;
       expect(r.isRefundPair, isFalse);
       expect(e.isRefundPair, isFalse);
+      // Something is still left of the expense: both stay in the Extrato.
+      expect(r.isHidden, isFalse);
+      expect(e.isHidden, isFalse);
       // The refund is in the expense's category, positive: it lowers it.
       expect(r.category?.name, 'Aluguel');
       expect(r.value, 100);
