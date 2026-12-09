@@ -391,7 +391,13 @@ class PositionCard extends StatelessWidget {
                         children: [
                           Text(label, style: theme.textTheme.bodySmall),
                           const SizedBox(height: 2),
-                          value,
+                          // One line: smaller when it does not fit (a
+                          // coin's 8 decimals on a phone).
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: value,
+                          ),
                         ],
                       ),
                     ),
