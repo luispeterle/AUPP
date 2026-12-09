@@ -634,9 +634,9 @@ class DinzoSyncService {
           'Dinheiro ${balances.money.toStringAsFixed(2)} = bancos '
               '${balances.bank.toStringAsFixed(2)} + corretoras '
               '${balances.atBrokers.toStringAsFixed(2)} + aplicações '
-              '${balances.parked.toStringAsFixed(2)} − cartões '
-              '${balances.cardDebt.toStringAsFixed(2)}'
-              '${balances.inTransit > 0 ? ' (a caminho ${balances.inTransit.toStringAsFixed(2)}, fora da conta)' : ''}',
+              '${balances.parked.toStringAsFixed(2)}'
+              '${balances.inTransit > 0 ? ' + a caminho ${balances.inTransit.toStringAsFixed(2)}' : ''}'
+              ' − cartões ${balances.cardDebt.toStringAsFixed(2)}',
         ],
       ),
     );

@@ -1,5 +1,5 @@
-// Tesouro bought in an everyday bank leaves the account a day or two before
-// the Dinzo shows the position: in between it is still money.
+// Tesouro or a CDB bought in an everyday bank leaves the account a day or two
+// before the Dinzo shows the position: in between it is still money.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aupp/dinzo/daily-money.dart';
 import 'package:aupp/dinzo/dinzo-api.dart';
@@ -59,7 +59,7 @@ void main() {
       });
 
   group('what the sync sees leaving', () {
-    test('Tesouro kept as everyday money in the bank', () {
+    test('Tesouro and CDB kept as everyday money in the bank', () {
       final sent = engine().onTheWayIn([
         tx('t', 'DEBIT', 9918.49, 'Aplicação em Tesouro Direto'),
         tx('rdb', 'DEBIT', 100, 'Aplicação RDB'),
@@ -67,6 +67,7 @@ void main() {
       ]);
       expect(sent.map((m) => (m.bank, m.product, m.amount)), [
         ('Nubank', 'Tesouro', 9918.49),
+        ('Nubank', 'CDB', 100),
       ]);
     });
 
@@ -124,6 +125,52 @@ void main() {
         tesouro(5000, '2026-03-02'),
       ], now: today).single;
       expect(way.amount, closeTo(9918.49, 1e-6));
+    });
+
+    DinzoInvestment cdb(double balance, double bought) =>
+        DinzoInvestment.fromJson({
+          'id': 'cdb-$bought',
+          'asset_key': 'cdb',
+          'name': 'CDB - NU FINANCEIRA S.A.',
+          'type': 'FIXED_INCOME',
+          'sub_type': 'CDB',
+          'balance': balance,
+          'purchase_date': '2026-11-17',
+          'broker': 'Nubank',
+          'transactions': [
+            {'id': 'b', 'type': 'BUY', 'date': '2026-11-17', 'amount': bought},
+          ],
+        });
+
+    test('each CDB shows on its own: the one missing is on its way', () async {
+      await sent([
+        MoneyOnTheWay('Nubank', 'CDB', DateTime(2026, 11, 18), 3176.37),
+        MoneyOnTheWay('Nubank', 'CDB', DateTime(2026, 11, 18), 10000),
+      ]);
+      final way = DailyMoney.inTransit([
+        cdb(3176.42, 3176.37),
+      ], now: today).single;
+      expect(way.amount, closeTo(9999.95, 1e-6));
+    });
+
+    test('a CDB redeemed in part has still arrived', () async {
+      await sent([
+        MoneyOnTheWay('Nubank', 'CDB', DateTime(2026, 11, 18), 10000),
+      ]);
+      expect(DailyMoney.inTransit([cdb(4000, 10000)], now: today), isEmpty);
+    });
+
+    test('the money counts it', () async {
+      await sent([first]);
+      expect(
+        DinzoBalances(
+          bank: 100,
+          cardDebt: 0,
+          parked: 0,
+          onTheWay: DailyMoney.inTransit(const [], now: today),
+        ).money,
+        closeTo(10018.49, 1e-6),
+      );
     });
 
     test(
