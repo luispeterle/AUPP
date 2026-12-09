@@ -805,13 +805,11 @@ class _PortfolioTabState extends State<PortfolioTab> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Flexible(
-                  child: PositionCard.bold(
-                    NumberFormat(
-                      '#,##0.########',
-                      'pt_BR',
-                    ).format(asset.quantity),
-                  ),
+                PositionCard.bold(
+                  NumberFormat(
+                    '#,##0.########',
+                    'pt_BR',
+                  ).format(asset.quantity),
                 ),
                 const SizedBox(width: 3),
                 const Icon(Icons.edit_outlined, size: 13),
