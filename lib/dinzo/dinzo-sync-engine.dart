@@ -540,16 +540,48 @@ class DinzoSyncEngine {
     // A card holds no investments: "Juros" there is interest charged.
     if (accounts[tx.accountId]?.isCreditCard ?? false) return false;
     if (_readsAsInvestmentMove(tx)) return true;
+    return _filedAsInvestment(tx);
+  }
+
+  /// Whether Dinzo files [tx] under Investimentos.
+  bool _filedAsInvestment(DinzoTransaction tx) {
     String? id = tx.categoryId;
     while (id != null) {
       final category = categories[id];
       if (category == null) return false;
-      if (category.parentId == null) {
-        return category.title.toLowerCase() == 'investimentos';
-      }
+      if (category.parentId == null) return _isInvestments(category);
       id = category.parentId;
     }
     return false;
+  }
+
+  static bool _isInvestments(DinzoCategory category) =>
+      category.parentId == null &&
+      category.title.toLowerCase() == 'investimentos';
+
+  /// Aportes and withdrawals Dinzo files elsewhere ("Assinaturas/Serviços"
+  /// for a Pix to the OKX), each with the Investimentos subcategory that
+  /// fits: "Aplicação" for money going in, "Retirada" for money coming back.
+  /// Sent to Dinzo after the sync, so its panel agrees without anyone fixing
+  /// it there.
+  List<(DinzoTransaction, DinzoCategory)> misfiledAportes(
+    List<DinzoTransaction> transactions,
+  ) {
+    DinzoCategory? under(String title) => categories.values
+        .where(
+          (c) =>
+              c.title == title &&
+              categories[c.parentId] != null &&
+              _isInvestments(categories[c.parentId]!),
+        )
+        .firstOrNull;
+    final into = under('Aplicação');
+    final back = under('Retirada');
+    return [
+      for (final tx in transactions)
+        if (!tx.projected && isAporte(tx) && !_filedAsInvestment(tx))
+          if (tx.isDebit ? into : back case final category?) (tx, category),
+    ];
   }
 
   /// Whether [tx] sent money from the everyday banks to be invested, or got
@@ -617,7 +649,7 @@ class DinzoSyncEngine {
   ///   Direto" at the BTG ([orderOf]);
   /// - money Dinzo files under Investimentos that leaves an everyday bank
   ///   for a place it does not show, except a broker's account: a Pix to a
-  ///   crypto exchange.
+  ///   crypto exchange, filed by Dinzo under anything.
   /// Money between own accounts, a broker's too, is none: sent to a broker
   /// it is still money to invest until an order spends it. Both kinds count
   /// from [aportesFrom] on, or when they are records already
@@ -658,8 +690,12 @@ class DinzoSyncEngine {
         if (counts(tx)) _orders[tx.id] = product;
         continue;
       }
+      final there = _outsideBankNamedIn(tx);
+      // Money sent to a crypto exchange buys crypto, whatever Dinzo files it
+      // under ("Assinaturas/Serviços" for a Pix to the OKX).
+      final toExchange = DailyBanks.exchanges.contains(there);
       if (!daily(tx) ||
-          !isInvestment(tx) ||
+          !(toExchange || isInvestment(tx)) ||
           _inBank(tx) ||
           _texts(tx).any(_brokerEntry.hasMatch)) {
         continue;
@@ -673,8 +709,7 @@ class DinzoSyncEngine {
       )) {
         continue;
       }
-      final there = _outsideBankNamedIn(tx);
-      if (there != null && !DailyBanks.exchanges.contains(there)) continue;
+      if (there != null && !toExchange) continue;
       if (counts(tx)) _aportes[tx.id] = there;
     }
   }

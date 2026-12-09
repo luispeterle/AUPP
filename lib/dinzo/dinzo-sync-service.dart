@@ -606,6 +606,7 @@ class DinzoSyncService {
     }
     await writeBankNames(prepared.plan);
     result.items.addAll(await _syncBrokerOrders(prepared));
+    result.items.addAll(await _fileAportes(prepared));
 
     final balances = prepared.balances;
     // Without every balance the money is wrong: the wallet to invest keeps
@@ -757,6 +758,36 @@ class DinzoSyncService {
       ),
       walletId,
     );
+  }
+
+  /// Moves to Investimentos, in Dinzo, the aportes it filed elsewhere
+  /// ([DinzoSyncEngine.misfiledAportes]). The record does not change: an
+  /// aporte's category is the app's own. One that fails is tried again on
+  /// the next sync.
+  static Future<List<String>> _fileAportes(DinzoPreparedSync prepared) async {
+    final key = apiKey;
+    if (key == null || DemoMode.active) return const [];
+    final misfiled = prepared.engine.misfiledAportes(prepared.transactions);
+    if (misfiled.isEmpty) return const [];
+    final items = <String>[];
+    final api = DinzoApi(key);
+    try {
+      for (final (tx, category) in misfiled) {
+        final what =
+            '${tx.date} ${tx.amount.toStringAsFixed(2)} '
+            '${DinzoSyncEngine.cleanTitle(tx.description)}';
+        try {
+          await api.setTransactionCategory(tx.id, category.id);
+          items.add('Dinzo: $what → Investimentos/${category.title}');
+        } on DinzoApiException catch (e) {
+          _logger.warning('Could not file ${tx.id} as an aporte: $e');
+          items.add('Dinzo: $what ficou fora de Investimentos (${e.message})');
+        }
+      }
+    } finally {
+      api.close();
+    }
+    return items;
   }
 
   /// Renames the record's transaction in Dinzo, so its panel shows the same
