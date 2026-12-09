@@ -18,6 +18,7 @@ class AssetLotsPage extends StatefulWidget {
     required this.title,
     required this.priceOn,
     this.afterChange,
+    this.addNow = false,
   });
 
   final String asset;
@@ -28,6 +29,9 @@ class AssetLotsPage extends StatefulWidget {
 
   /// After any change, for what depends on the total held.
   final Future<void> Function()? afterChange;
+
+  /// Opens on a new purchase ("Compra de cripto", "Ativo lá fora").
+  final bool addNow;
 
   @override
   State<AssetLotsPage> createState() => _AssetLotsPageState();
@@ -40,6 +44,32 @@ class _AssetLotsPageState extends State<AssetLotsPage> {
   static final _quantity = NumberFormat('#,##0.########', 'pt_BR');
 
   String _money(double value) => getCurrencyValueString(value);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.addNow)
+      WidgetsBinding.instance.addPostFrameCallback((_) => _edit());
+  }
+
+  /// What each unit bought cost on average: the purchases' cost over their
+  /// quantity (sales leave it as it was). Null without purchases or a cost.
+  ({double price, bool estimated})? get _averagePrice {
+    var cost = 0.0;
+    var quantity = 0.0;
+    var estimated = false;
+    for (final lot in _lots) {
+      if (lot.quantity <= 0) continue;
+      final paid = AssetLots.costOf(lot, widget.priceOn);
+      if (paid == null) return null;
+      cost += paid.abs();
+      quantity += lot.quantity;
+      estimated = estimated || lot.cost == null;
+    }
+    return quantity <= 0
+        ? null
+        : (price: cost / quantity, estimated: estimated);
+  }
 
   Future<void> _store(List<AssetLot> lots) async {
     await AssetLots.save(widget.asset, lots);
@@ -67,6 +97,7 @@ class _AssetLotsPageState extends State<AssetLotsPage> {
     final lots = _lots.reversed.toList();
     final costs = _lots.map((lot) => AssetLots.costOf(lot, widget.priceOn));
     final invested = costs.fold<double>(0, (sum, cost) => sum + (cost ?? 0));
+    final average = _averagePrice;
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
       floatingActionButton: FloatingActionButton(
@@ -82,8 +113,13 @@ class _AssetLotsPageState extends State<AssetLotsPage> {
               '${_quantity.format(AssetLots.quantityOf(_lots))} no total',
             ),
             subtitle: Text(
-              '${_money(invested)} investidos'
-              '${_lots.any((lot) => lot.cost == null) ? ' (parte estimada pelo preço do dia)' : ''}',
+              [
+                '${_money(invested)} investidos'
+                    '${_lots.any((lot) => lot.cost == null) ? ' (parte estimada pelo preço do dia)' : ''}',
+                if (average != null)
+                  'Preço médio ${_money(average.price)}'
+                      '${average.estimated ? ' (estimado)' : ''}',
+              ].join('\n'),
             ),
           ),
           const Divider(height: 1),
