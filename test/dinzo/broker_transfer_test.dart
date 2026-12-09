@@ -301,6 +301,8 @@ void main() {
       DinzoCategory(id: 'invest', title: 'Investimentos'),
       DinzoCategory(id: 'aplicacao', title: 'Aplicação', parentId: 'invest'),
       DinzoCategory(id: 'proventos', title: 'Proventos', parentId: 'invest'),
+      DinzoCategory(id: 'retirada', title: 'Retirada', parentId: 'invest'),
+      DinzoCategory(id: 'servicos', title: 'Assinaturas/Serviços'),
     ];
 
     DinzoSyncPlan unpaired(
@@ -348,6 +350,75 @@ void main() {
       expect(item.desired!.walletId, investir);
       expect(item.desired!.value, -300);
       expect(item.desired!.title, 'Aporte do Nubank para o OKX');
+    });
+
+    test('whatever Dinzo files the Pix to the exchange under', () {
+      final p = unpaired([
+        DinzoTransaction(
+          id: 'okx',
+          date: '2026-11-08',
+          type: 'DEBIT',
+          amount: 500,
+          description:
+              'Transferência enviada pelo Pix|OKX SOCIEDADE PRESTADORA DE '
+              'SERVICOS DE ATIVOS VIRTUAIS LTDA',
+          accountId: 'nu',
+          categoryId: 'servicos',
+        ),
+      ]);
+      final item = p.ofKind(DinzoPlanKind.create).single;
+      expect(item.desired!.categoryName, Category.investmentName);
+      expect(item.desired!.walletId, investir);
+      expect(item.desired!.title, 'Aporte do Nubank para o OKX');
+    });
+
+    test('Dinzo gets the aporte it filed elsewhere under Investimentos', () {
+      DinzoSyncEngine engine() => DinzoSyncEngine(
+        config: DinzoConfig(startDate: DateTime(2026, 10, 1)),
+        accounts: accounts,
+        categories: categories,
+        defaultWalletId: conta,
+        toInvestWalletId: investir,
+        isDailyAccount: (a) => !a.id.startsWith('btg'),
+        aportesFrom: DateTime(2026, 11, 1),
+      );
+      List<(String, String)> misfiled(List<DinzoTransaction> txs) {
+        final e = engine();
+        e.plan(
+          transactions: txs,
+          linkedRecords: const [],
+          from: DateTime(2026, 10, 1),
+          to: DateTime(2026, 11, 30),
+        );
+        return [for (final (t, c) in e.misfiledAportes(txs)) (t.id, c.id)];
+      }
+
+      DinzoTransaction pix(String id, String type, String category) =>
+          DinzoTransaction(
+            id: id,
+            date: '2026-11-08',
+            type: type,
+            amount: 500,
+            description: type == 'DEBIT'
+                ? 'Transferência enviada pelo Pix|OKX SERVICOS DIGITAIS'
+                : 'Transferência recebida pelo Pix|OKX SERVICOS DIGITAIS',
+            accountId: 'nu',
+            categoryId: category,
+          );
+      expect(misfiled([pix('in', 'DEBIT', 'servicos')]), [
+        ('in', 'aplicacao'),
+      ]);
+      expect(misfiled([pix('back', 'CREDIT', 'servicos')]), [
+        ('back', 'retirada'),
+      ]);
+      // Already there, or not an aporte: nothing to send.
+      expect(misfiled([pix('in', 'DEBIT', 'aplicacao')]), isEmpty);
+      expect(
+        misfiled([
+          tx('loja', 'nu', 'DEBIT', 80, description: 'LOJA', hidden: false),
+        ]),
+        isEmpty,
+      );
     });
 
     test('a transfer to myself whose other side Dinzo does not show is '

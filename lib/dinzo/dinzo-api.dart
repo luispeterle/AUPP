@@ -102,8 +102,9 @@ class DinzoBalances {
 }
 
 /// Client for https://api.dinzo.com.br/v1. Reads, asks the banks to refresh,
-/// and renames a transaction when the user renames its record. Nothing else
-/// is ever written to Dinzo.
+/// renames or recategorises a transaction when the user changes its record,
+/// and files under Investimentos the aportes Dinzo filed elsewhere. Nothing
+/// else is ever written to Dinzo.
 class DinzoApi {
   static final _logger = Logger.withClass(DinzoApi);
   static const String baseUrl = 'https://api.dinzo.com.br';
