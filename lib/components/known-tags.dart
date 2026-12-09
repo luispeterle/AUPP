@@ -294,6 +294,7 @@ class KnownTag {
     KnownTag(
       'OKX',
       kind: KnownTagKind.bank,
+      logo: 'assets/images/brands/okx.png',
       color: Color(0xFF000000),
       keywords: ['okx'],
     ),

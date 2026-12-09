@@ -39,6 +39,22 @@ void main() {
     );
   });
 
+  test("crypto shows the exchange's logo", () {
+    expect(
+      InvestmentLook.logoOf(aporte('Aporte do Nubank para o OKX')),
+      'assets/images/brands/okx.png',
+    );
+    // Renamed: the bank's text still says where the money went.
+    final renamed = aporte('Compra de BTC')
+      ..description =
+          'No banco: Transferência enviada pelo Pix|OKX SOCIEDADE PRESTADORA';
+    expect(InvestmentLook.logoOf(renamed), 'assets/images/brands/okx.png');
+    expect(
+      InvestmentLook.logoOf(aporte('Resgate do Binance para o Nubank')),
+      'assets/images/banks/binance.png',
+    );
+  });
+
   test('nothing for an aporte without a ticker or for other records', () {
     expect(InvestmentLook.logoOf(aporte('Aporte do Nubank para o BTG')), isNull);
     expect(InvestmentLook.logoOf(aporte('Taxa B3')), isNull);
