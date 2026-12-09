@@ -607,14 +607,46 @@ class _PortfolioTabState extends State<PortfolioTab> {
     );
   }
 
+  /// Purchases of any coin the app quotes, held or not. Asked here, not by
+  /// the [CryptoView]: the list builds it only once scrolled to it.
   Future<void> _addCoin() async {
-    final crypto = _cryptoKey.currentState;
-    if (crypto != null) return crypto.pickCoin();
-    // Cripto switched off: switch it on, then ask.
-    setState(() => _shown = {..._shown, PortfolioClass.crypto});
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _cryptoKey.currentState?.pickCoin(),
+    final names = cryptoNames;
+    final code = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Moeda'),
+        children: [
+          for (final MapEntry(key: code, value: name) in names.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, code),
+              child: Text('$name ($code)'),
+            ),
+        ],
+      ),
     );
+    if (code == null || !mounted) return;
+    // Cripto switched off: switch it on, to show the purchase.
+    setState(() => _shown = {..._shown, PortfolioClass.crypto});
+    await _openCoin(code, add: true);
+  }
+
+  /// The purchases of a coin, each with its date; [add] opens on a new one.
+  Future<void> _openCoin(String code, {bool add = false}) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AssetLotsPage(
+          asset: code,
+          title: cryptoNames[code] ?? code,
+          priceOn: (day) => _coinPriceOn(code, day),
+          addNow: add,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    await CryptoQuoteService.refresh(force: true);
+    await _cryptoKey.currentState?.refresh();
+    await _loadHistories();
   }
 
   Widget _stockCard(
@@ -753,7 +785,7 @@ class _PortfolioTabState extends State<PortfolioTab> {
       cost = part == null || cost == null ? null : cost + part;
     }
     final logo = cryptoLogoOf(code);
-    void open() => _cryptoKey.currentState?.openLots(code);
+    void open() => _openCoin(code);
     return PositionCard(
       color: colors[code] ?? DivisionCard.palette.first,
       logo: logo == null

@@ -9,7 +9,6 @@ import 'package:aupp/services/crypto-quote-service.dart';
 import 'package:aupp/components/info-tip.dart';
 import 'package:aupp/components/time-chart.dart';
 
-import 'asset-lots-view.dart';
 import 'asset-lots.dart';
 import 'crypto-analytics.dart';
 import 'crypto-history.dart';
@@ -199,48 +198,6 @@ class CryptoViewState extends State<CryptoView> {
   static DateTime? _firstBuy(String code) {
     final lots = AssetLots.of(code);
     return lots.isEmpty ? null : lots.first.day;
-  }
-
-  // ----------------------------------------------------------- purchases
-
-  Future<void> openLots(String code) => _openLots(code);
-
-  Future<void> pickCoin() => _pickCoin();
-
-  Future<void> _openLots(String code) async {
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AssetLotsPage(
-          asset: code,
-          title: _nameOf(code),
-          priceOn: (day) => _reaisOn(code, day),
-        ),
-      ),
-    );
-    if (!mounted) return;
-    setState(() => _coins = AssetLots.coins);
-    await CryptoQuoteService.refresh(force: true);
-    if (mounted) await refresh();
-    widget.onChanged?.call();
-  }
-
-  /// Purchases of any coin the app quotes, held or not.
-  Future<void> _pickCoin() async {
-    final code = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Moeda'),
-        children: [
-          for (final code in CryptoQuoteService.coinIds.keys)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, code),
-              child: Text('${_nameOf(code)} ($code)'),
-            ),
-        ],
-      ),
-    );
-    if (code != null) await _openLots(code);
   }
 
   // --------------------------------------------------------------- build

@@ -380,20 +380,25 @@ class _DiagramPageState extends State<DiagramPage> {
   }
 
   /// The purchases of something held abroad, each with its date.
-  Future<void> _openLots(DiagramAsset asset) async {
+  Future<void> _openLots(DiagramAsset asset) =>
+      _openLotsOf(asset.key, asset.label);
+
+  /// [add] opens on a new purchase.
+  Future<void> _openLotsOf(String key, String label, {bool add = false}) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => AssetLotsPage(
-          asset: asset.key,
-          title: asset.label,
-          priceOn: (day) => _abroadPriceOn(asset.key, day),
+          asset: key,
+          title: label,
+          priceOn: (day) => _abroadPriceOn(key, day),
+          addNow: add,
           afterChange: () async {
-            final total = AssetLots.quantityOf(AssetLots.of(asset.key));
+            final total = AssetLots.quantityOf(AssetLots.of(key));
             if (total <= 0) {
-              _state.abroad.remove(asset.key);
+              _state.abroad.remove(key);
             } else {
-              _state.abroad[asset.key] = total;
+              _state.abroad[key] = total;
             }
             _changed();
           },
@@ -408,24 +413,24 @@ class _DiagramPageState extends State<DiagramPage> {
     setState(() {});
   }
 
+  /// Something abroad then asks its first purchase, like any other
+  /// (quantity, date, what was paid, the entry of the statement); left
+  /// without one, it stays only to study.
   Future<void> _addAsset({bool abroadOnly = false}) async {
-    final added = await showDialog<(String, DiagramClass, bool, double)>(
+    final added = await showDialog<(String, DiagramClass, bool)>(
       context: context,
       builder: (_) => _AddAssetDialog(abroadOnly: abroadOnly),
     );
     if (added == null || !mounted) return;
-    final (ticker, cls, isEtf, quantity) = added;
+    final (ticker, cls, isEtf) = added;
     _state.watched[ticker] = cls;
     if (isEtf) _state.watchedEtfs.add(ticker);
-    if (quantity > 0) {
-      _state.abroad[ticker] = quantity;
-      await AssetLots.save(ticker, [
-        ...AssetLots.of(ticker),
-        AssetLot(day: DateTime.now(), quantity: quantity),
-      ]);
-    }
     _state.save();
     await _load();
+    if (!mounted) return;
+    if (cls == DiagramClass.intlStock || cls == DiagramClass.reit) {
+      await _openLotsOf(ticker, ticker, add: true);
+    }
   }
 
   /// Only for what the user added: the answers go with it, unless undone.
@@ -3658,8 +3663,8 @@ class _ContributionTabState extends State<_ContributionTab> {
   }
 }
 
-/// How many shares are held abroad: typed, since the Dinzo does not see foreign
-/// brokers. Zero removes the holding but keeps the asset to study.
+/// Something to follow. What is held abroad comes next, purchase by
+/// purchase ([AssetLotsPage]), since the Dinzo does not see foreign brokers.
 class _AddAssetDialog extends StatefulWidget {
   const _AddAssetDialog({this.abroadOnly = false});
 
@@ -3674,7 +3679,6 @@ class _AddAssetDialog extends StatefulWidget {
 class _AddAssetDialogState extends State<_AddAssetDialog> {
   final _ticker = TextEditingController();
   final _tickerFocus = FocusNode();
-  final _quantity = TextEditingController();
   late DiagramClass _cls = widget.abroadOnly
       ? DiagramClass.intlStock
       : DiagramClass.nationalStock;
@@ -3688,7 +3692,6 @@ class _AddAssetDialogState extends State<_AddAssetDialog> {
   void dispose() {
     _ticker.dispose();
     _tickerFocus.dispose();
-    _quantity.dispose();
     super.dispose();
   }
 
@@ -3782,7 +3785,6 @@ class _AddAssetDialogState extends State<_AddAssetDialog> {
         foreign ? _cls : DiagramClass.intlStock,
         _cls != DiagramClass.reit &&
             kindFromNames(quote.shortName, quote.longName) == AssetKind.etf,
-        _parse(_quantity.text) ?? 0,
       ));
       return;
     }
@@ -3795,7 +3797,7 @@ class _AddAssetDialogState extends State<_AddAssetDialog> {
       AssetKind.bdr => DiagramClass.intlStock,
       _ => _cls == DiagramClass.fixedIncome ? DiagramClass.nationalStock : _cls,
     };
-    Navigator.pop(context, (ticker, cls, kind == AssetKind.etf, 0.0));
+    Navigator.pop(context, (ticker, cls, kind == AssetKind.etf));
   }
 
   @override
@@ -3830,19 +3832,12 @@ class _AddAssetDialogState extends State<_AddAssetDialog> {
             if (_cls == DiagramClass.intlStock ||
                 _cls == DiagramClass.reit) ...[
               const SizedBox(height: 12),
-              TextField(
-                controller: _quantity,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Quantidade que você tem',
-                  helperText:
-                      'Ticker de lá (VOO, AAPL, O). Cotação em dólar pela '
-                      'brapi.dev, convertida pelo dólar do Banco Central.',
-                  helperMaxLines: 3,
-                  border: OutlineInputBorder(),
-                ),
+              Text(
+                'Ticker de lá (VOO, AAPL, O). Cotação em dólar pela '
+                'brapi.dev, convertida pelo dólar do Banco Central. Depois '
+                'vem a compra: quantidade, data, quanto pagou e, se quiser, o '
+                'lançamento do extrato.',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ],
