@@ -20,12 +20,12 @@ class DinzoApiException implements Exception {
 }
 
 /// Money an everyday bank took from the account into something it holds as
-/// everyday money (Tesouro, stocks), which the Dinzo shows only once it
-/// settles, a day or two later: on its way in the meantime
+/// everyday money (Tesouro, stocks, a CDB), which the Dinzo shows a day or
+/// two later: on its way in the meantime
 /// ([DailyMoney.inTransit]).
 class MoneyOnTheWay {
   /// Catalogue name of the bank ("Nubank") and the product, as [productOf]
-  /// names the positions ("Tesouro", "Ações").
+  /// names the positions ("Tesouro", "Ações", "CDB").
   final String bank;
   final String product;
 
@@ -78,7 +78,7 @@ class DinzoBalances {
   final List<String> unknown;
 
   /// What left the accounts into everyday money the Dinzo does not show yet:
-  /// shown beside the totals, counted in none.
+  /// still money, and shown beside the totals.
   final List<MoneyOnTheWay> onTheWay;
 
   DinzoBalances({
@@ -95,7 +95,7 @@ class DinzoBalances {
   double get inTransit => onTheWay.fold(0.0, (sum, m) => sum + m.amount);
 
   /// What the wallets divide, see [DailyMoney].
-  double get money => bank + atBrokers + parked - cardDebt;
+  double get money => bank + atBrokers + parked + inTransit - cardDebt;
 
   /// What the default wallet starts at on the first sync.
   double get spendable => bank - cardDebt;

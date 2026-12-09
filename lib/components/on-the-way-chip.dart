@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
 
 /// "R$ 608 a caminho": money that left an account and the Dinzo does not
-/// show yet. Only a hint, beside a total; it counts in none.
+/// show yet, beside a total.
 class OnTheWayChip extends StatelessWidget {
   const OnTheWayChip(this.amount, {super.key});
 

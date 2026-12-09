@@ -381,10 +381,9 @@ class DinzoSyncEngine {
     return isDailyProduct(_bankName(account), product);
   }
 
-  /// Money an everyday bank took from the account into Tesouro or stocks it
-  /// holds as everyday money there ([_staysInBank]): they settle a day or
-  /// two later, and only then does the Dinzo show the position
-  /// ([DailyMoney.inTransit]).
+  /// Money an everyday bank took from the account into Tesouro, stocks or a
+  /// CDB it holds as everyday money there ([_staysInBank]): the Dinzo shows
+  /// the position a day or two later ([DailyMoney.inTransit]).
   List<MoneyOnTheWay> onTheWayIn(List<DinzoTransaction> transactions) => [
     for (final tx in transactions)
       if (!tx.projected &&
@@ -392,7 +391,7 @@ class DinzoSyncEngine {
           isInvestment(tx) &&
           _isBankAccount(accounts[tx.accountId]) &&
           isDailyAccount(accounts[tx.accountId]!) &&
-          const {'Tesouro', 'Ações'}.contains(_productOf(tx)) &&
+          const {'Tesouro', 'Ações', 'CDB'}.contains(_productOf(tx)) &&
           _staysInBank(tx))
         MoneyOnTheWay(
           _bankName(accounts[tx.accountId]!),

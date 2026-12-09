@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -151,9 +152,9 @@ class DailyMoney {
     productOf(investment),
   );
 
-  /// How long money on its way ([inTransit]) is waited for: Tesouro and
-  /// stocks settle in a day or two, and a bank that never shows the position
-  /// should not hide the gap for good.
+  /// How long money on its way ([inTransit]) is waited for: the positions
+  /// show in a day or two, and one that never shows should not stay counted
+  /// for good.
   static const inTransitDays = 10;
 
   static List<MoneyOnTheWay> get _sent {
@@ -171,8 +172,8 @@ class DailyMoney {
     }
   }
 
-  /// Keeps what a sync saw leave an everyday account into Tesouro or stocks
-  /// held as everyday money ([DinzoSyncEngine.onTheWayIn]), of the last
+  /// Keeps what a sync saw leave an everyday account into Tesouro, stocks or
+  /// a CDB held as everyday money ([DinzoSyncEngine.onTheWayIn]), of the last
   /// [inTransitDays] days.
   static Future<void> rememberSent(
     List<MoneyOnTheWay> sent,
@@ -190,8 +191,10 @@ class DailyMoney {
 
   /// What is still on its way, by bank and product: what left the accounts
   /// since the first of those days, less the positions of that product there
-  /// bought since then. Positions within 2% of it (the price moved) take it
-  /// all; the difference goes in the month's adjustment, like interest.
+  /// bought since then, by what they hold or what was bought there since
+  /// (a CDB redeemed in part). Positions within 2% of it (the price moved)
+  /// take it all; the difference goes in the month's adjustment, like
+  /// interest. It is still money: [DinzoBalances.money] counts it.
   static List<MoneyOnTheWay> inTransit(
     Iterable<DinzoInvestment> investments, {
     DateTime? now,
@@ -218,7 +221,7 @@ class DailyMoney {
                 _sameKind(product, productOf(i)) &&
                 _boughtSince(i, first),
           )
-          .fold(0.0, (sum, i) => sum + i.balance);
+          .fold(0.0, (sum, i) => sum + max(i.balance, _paidSince(i, first)));
       if (arrived >= sent * 0.98) continue;
       result.add(MoneyOnTheWay(bank, product, first, sent - arrived));
     }
@@ -239,6 +242,18 @@ class DailyMoney {
         .map((d) => d == null ? null : DateTime.tryParse(d))
         .nonNulls
         .any((d) => !DateTime(d.year, d.month, d.day).isBefore(from));
+  }
+
+  /// What [inv] was bought for since the day before [day].
+  static double _paidSince(DinzoInvestment inv, DateTime day) {
+    final from = DateTime(day.year, day.month, day.day - 1);
+    return inv.movements
+        .where(
+          (m) =>
+              m.type == 'BUY' &&
+              !(DateTime.tryParse(m.date)?.isBefore(from) ?? true),
+        )
+        .fold(0.0, (sum, m) => sum + (m.amount ?? 0));
   }
 
   /// [inTransit], summed.
@@ -401,7 +416,8 @@ class DailyMoney {
       if (!await started()) return;
       await reconcile(
         snapshot.bankBalance +
-            parkedIn(snapshot.investments) -
+            parkedIn(snapshot.investments) +
+            onTheWay(snapshot.investments) -
             snapshot.cardDebt,
       );
     } catch (e, st) {
