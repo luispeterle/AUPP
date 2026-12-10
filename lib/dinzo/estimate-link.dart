@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:aupp/components/category_icon_circle.dart';
+import 'package:aupp/components/known-tags.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/helpers/datetime-utility-functions.dart';
@@ -82,6 +83,20 @@ class EstimateLink {
       r.id != null &&
       !r.isSplitPart &&
       r.category?.categoryType != CategoryType.investment;
+
+  /// Tags of the record an estimate becomes when paid by hand: paper money,
+  /// so no bank and no other way to pay ("Crédito", "Pix"...), only
+  /// "Dinheiro", and "Manual" instead of "Estimativa".
+  static Set<String> paidInCashTags(Iterable<String> tags) => {
+    for (final t in tags)
+      if (t != DinzoSyncService.estimateTag &&
+          t != DinzoSyncService.virtualTag &&
+          KnownTag.of(t)?.kind != KnownTagKind.bank &&
+          KnownTag.of(t)?.kind != KnownTagKind.method)
+        t,
+    DinzoSyncService.manualTag,
+    DinzoSyncService.cashTag,
+  };
 
   /// Pairs each estimate occurrence in [records] with a real record of the
   /// same day and the same amount, one to one ([Record.estimateMatch]). The

@@ -86,4 +86,13 @@ void main() {
     expect(EstimateLink.canBeLinked(aporte), isFalse);
     expect(EstimateLink.canBeLinked(estimate(1300, 2)), isFalse);
   });
+
+  test('paid by hand, an estimate becomes paper money', () {
+    expect(
+      EstimateLink.paidInCashTags(
+        {'Estimativa', 'Nubank', 'Crédito', 'Boleto', 'Casa'},
+      ),
+      {'Casa', 'Manual', 'Dinheiro'},
+    );
+  });
 }

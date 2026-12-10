@@ -27,7 +27,7 @@ Finanças pessoais do gasto do dia ao próximo aporte, no Android e no Linux.
 
 ## O que faz
 
-- **Extrato automático** dos bancos pela Dinzo (Open Finance), ou só lançamentos manuais.
+- **Extrato automático** dos bancos pela Dinzo (Open Finance); à mão, só o dinheiro em papel.
 - **Compra feita é dinheiro que saiu:** 12x de R$ 100 contam R$ 1.200 no dia da compra.
 - **Orçamento** pela divisão da receita, com estimativas das contas que ainda vêm.
 - **Contas a pagar** com Pix e boleto: cola ou escaneia o código e o app avisa no vencimento.

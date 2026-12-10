@@ -12,6 +12,7 @@ import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/dinzo/estimate-link.dart';
 import 'package:aupp/dinzo/payment-launcher.dart';
+import 'package:aupp/dinzo/split-payment.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/helpers/datetime-utility-functions.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
@@ -585,7 +586,7 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 _buildRecordAmountWidget(movement),
-                _buildSplitNote(splitPart),
+                _buildSplitNote(splitPart, movement),
               ],
             ),
       leading: _buildLeading(movement, isSelected, splitPart: splitPart),
@@ -680,15 +681,17 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
     );
   }
 
-  /// "R\$ 600,00 por: Caixinha Saude" under the purchase amount.
-  Widget _buildSplitNote(Record part) {
+  /// "R\$ 600,00 por: Caixinha Saude" under the purchase amount, or "Pago
+  /// usando Caixinha Saude" when it paid it all.
+  Widget _buildSplitNote(Record part, Record purchase) {
     final amount = (part.value ?? 0).abs();
     final payer = _walletsById[part.walletId]?.name ?? 'caixinha';
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 150),
       child: Text(
-        '${getCurrencyValueString(amount)} '
-        'por: $payer',
+        SplitPayment.paysAll(purchase, part)
+            ? 'Pago usando $payer'
+            : '${getCurrencyValueString(amount)} por: $payer',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(

@@ -21,6 +21,10 @@ class WalletTransferRow extends StatelessWidget {
   final ValueChanged<Wallet?> onSourceChanged;
   final ValueChanged<Wallet?> onDestinationChanged;
 
+  /// Beside the wallet when there is no transfer side (e.g. "Pago com
+  /// caixinha" on a Dinzo purchase).
+  final Widget? trailing;
+
   const WalletTransferRow({
     Key? key,
     required this.selectedWallet,
@@ -32,6 +36,7 @@ class WalletTransferRow extends StatelessWidget {
     required this.walletNameSizeGroup,
     required this.onSourceChanged,
     required this.onDestinationChanged,
+    this.trailing,
   }) : super(key: key);
 
   Future<void> _pickSourceWallet(BuildContext context) async {
@@ -156,7 +161,15 @@ class WalletTransferRow extends StatelessWidget {
     if (!showTransferSide) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: source,
+        child: trailing == null
+            ? source
+            : Row(
+                children: [
+                  Expanded(child: source),
+                  const SizedBox(width: 8),
+                  trailing!,
+                ],
+              ),
       );
     }
 

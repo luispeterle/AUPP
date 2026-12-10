@@ -41,9 +41,7 @@ import '../helpers/date_picker_utils.dart';
 import '../models/recurrent-record-pattern.dart';
 import '../models/wallet.dart';
 import '../settings/constants/preferences-keys.dart';
-import '../settings/preferences-utils.dart';
 import 'components/custom_interval_dialog.dart';
-import 'components/tag_selection_dialog.dart';
 import 'components/wallet_transfer_row.dart';
 
 class EditRecordPage extends StatefulWidget {
@@ -110,16 +108,15 @@ class EditRecordPageState extends State<EditRecordPage> {
 
   /// A Dinzo record keeps the wallet the sync gave it (the default one, or
   /// the wallet to invest for an aporte): part paid by a caixinha is
-  /// "Pago com caixinha" ([SplitPaymentTile]), not another wallet.
+  /// "Pago com caixinha" ([SplitPaymentButton]), not another wallet.
   bool get _dinzoWalletEditable => false;
 
   /// Forecast entry (see [DinzoSyncService.estimateTag]); never a transfer.
   bool _isEstimateChecked = false;
 
-  /// A new record made with "+" gets [DinzoSyncService.cashTag] by
-  /// itself, following estimate, transfer and Pix / boleto, until the user
-  /// adds or removes the tag.
-  bool _autoCash = false;
+  /// History brought from the old spreadsheet ([Record.legacyTag]): its
+  /// tags stay as they came (they say how it was paid at the bank).
+  bool get _isLegacy => record?.tags.contains(Record.legacyTag) ?? false;
 
   /// An occurrence of an estimate (read-only view of a recurrence).
   bool get _isEstimateOccurrence =>
@@ -153,14 +150,16 @@ class EditRecordPageState extends State<EditRecordPage> {
       record!.recurrencePatternId != null &&
       Record.billingKindOf(record!.tags) != null;
 
-  /// Choosing boleto / Pix for a recurrence (or an estimate), never for a
-  /// stored record or a transfer.
-  bool get _showsBillingCard =>
+  /// The recurrence's default Pix: a new estimate, or one edited in
+  /// Recorrentes, paid by Pix. An occurrence has its own code instead.
+  bool get _showsDefaultPix =>
       !readOnly &&
       !_fromDinzo &&
       record?.id == null &&
+      !(record?.isFutureRecord ?? false) &&
       _selectedDestinationWallet == null &&
-      (recurrentPeriod != null || _isEstimate);
+      _isEstimate &&
+      Record.billingKindOf(_selectedTags) == 'Pix';
 
   /// Pix / boleto of this occurrence ([RecurrentRecordPattern.paymentCodes]).
   String? _paymentCode;
@@ -170,29 +169,10 @@ class EditRecordPageState extends State<EditRecordPage> {
   String? _defaultPix;
   String? _pixName;
   bool get _isEstimate =>
-      (_isEstimateChecked || _forcedEstimate) &&
-      _selectedDestinationWallet == null;
-
-  /// Real records come from Dinzo: unless manual records
-  /// are allowed in Settings → Dinzo, a new one-off record is an estimate.
-  /// Recurring records (e.g. meal voucher) and transfers stay as they are.
-  bool get _forcedEstimate =>
-      !(PreferencesUtils.getOrDefault<bool>(
-            ServiceConfig.sharedPreferences!,
-            PreferencesKeys.allowManualRecords,
-          ) ??
-          true) &&
-      _sourceLocked &&
-      recurrentPeriod == null &&
-      _selectedDestinationWallet == null;
+      _isEstimateChecked && _selectedDestinationWallet == null;
 
   /// New records (and new recurrent patterns) have a fixed source
   /// ([_lockedSource]); only transfers started from a wallet keep that wallet.
-  /// A new one-off record that is not an estimate: paper money spent or
-  /// received ([_lockedSource]), never a transfer.
-  bool get _isRealOneOff =>
-      _sourceLocked && !_isEstimate && recurrentPeriod == null;
-
   bool get _sourceLocked =>
       record?.id == null &&
       passedRecurrentRecordPattern == null &&
@@ -218,7 +198,6 @@ class EditRecordPageState extends State<EditRecordPage> {
   DateTime? localDisplayEndDate;
 
   Set<String> _selectedTags = {};
-  Set<String> _suggestedTags = {};
 
   Wallet? _selectedWallet;
   Wallet? _selectedDestinationWallet;
@@ -234,7 +213,6 @@ class EditRecordPageState extends State<EditRecordPage> {
       !_isEstimate && _selectedDestinationWallet == null
       ? _cashWallet ?? _defaultWallet
       : _defaultWallet;
-  int _totalWalletCount = 0;
   final _walletNameSizeGroup = AutoSizeGroup();
   final _dateTimeSizeGroup = AutoSizeGroup();
 
@@ -355,6 +333,8 @@ class EditRecordPageState extends State<EditRecordPage> {
       _paymentCode = passedRecord!.paymentCode;
       _selectedTags = Set.from(record!.tags);
       _isEstimateChecked = _selectedTags.contains(DinzoSyncService.estimateTag);
+      // Shown as it will be saved (see _applyOriginTag).
+      _applyOriginTag(isTransfer: record!.transferWalletId != null);
       _originalTitle = record!.title;
       _originalCategoryName = record!.category?.name;
     } else if (passedRecurrentRecordPattern != null) {
@@ -399,6 +379,9 @@ class EditRecordPageState extends State<EditRecordPage> {
           .paymentCodes[RecurrentRecordPattern.pixNameKey];
       _selectedTags = Set.from(passedRecurrentRecordPattern!.tags);
       _isEstimateChecked = _selectedTags.contains(DinzoSyncService.estimateTag);
+      _applyOriginTag(
+        isTransfer: passedRecurrentRecordPattern!.transferWalletId != null,
+      );
     } else {
       // I am adding a new record
       // Create a new record with a UTC timestamp and the current local timezone
@@ -424,13 +407,7 @@ class EditRecordPageState extends State<EditRecordPage> {
       localDisplayDate = record!.localDateTime;
       _hasTime = true;
       _selectedTime = TimeOfDay(hour: now.hour, minute: now.minute);
-      _selectedTags = {
-        record!.transferWalletId != null
-            ? DinzoSyncService.virtualTag
-            : DinzoSyncService.manualTag,
-      };
-      _autoCash = true;
-      _applyAutoCash(isTransfer: record!.transferWalletId != null);
+      _applyOriginTag(isTransfer: record!.transferWalletId != null);
       if (record!.value == null) {
         final zeroText = buildZeroAmountText();
         if (zeroText != '0') {
@@ -444,12 +421,8 @@ class EditRecordPageState extends State<EditRecordPage> {
       }
     }
 
-    // Load most used tags for the current category
-    if (record?.category != null) {
-      _loadSuggestedTags();
-    }
-
     _initWallet();
+    _loadMyBanks();
 
     // Keyboard listeners initializations (the same as before)
     _textEditingController.addListener(() async {
@@ -701,17 +674,18 @@ class EditRecordPageState extends State<EditRecordPage> {
   }
 
   Widget _createWalletCard() {
-    final bool isExpense =
-        record?.category?.categoryType == CategoryType.expense;
     return WalletTransferRow(
       selectedWallet: _sourceLocked ? _lockedSource : _selectedWallet,
       selectedDestinationWallet: _selectedDestinationWallet,
-      showTransferSide:
-          !_fromDinzo &&
-          (isTransferFlow ||
-              (isExpense && _totalWalletCount > 1 && !_isRealOneOff)),
+      // Only a move between wallets has a destination: paper money spent,
+      // an estimate or a Dinzo record never turns into one.
+      showTransferSide: !_fromDinzo && isTransferFlow,
       requireDestination: isTransferFlow,
       readOnly: _locked && !_dinzoWalletEditable,
+      // Part of a Dinzo purchase paid with a caixinha.
+      trailing: !readOnly && SplitPayment.supports(record)
+          ? SplitPaymentButton(purchase: record!)
+          : null,
       sourceLocked: _sourceLocked,
       walletNameSizeGroup: _walletNameSizeGroup,
       onSourceChanged: (wallet) {
@@ -727,6 +701,7 @@ class EditRecordPageState extends State<EditRecordPage> {
         if (wallet?.id == _selectedDestinationWallet?.id) return;
         setState(() {
           _selectedDestinationWallet = wallet;
+          _applyOriginTag(isTransfer: wallet != null);
         });
       },
     );
@@ -1430,48 +1405,62 @@ class EditRecordPageState extends State<EditRecordPage> {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
-  /// Hand-entered records carry exactly one origin tag: "Virtual" for moves
-  /// between wallets, "Manual" for everything else. Dinzo imports carry none.
-  void _applyOriginTag({required bool isTransfer}) {
-    if (_fromDinzo) return;
-    // The "Estimativa" box starts from the tag, so it decides (unchecking
-    // turns an estimate into a plain recurrence).
-    final estimate = _isEstimate;
-    _selectedTags
-      ..remove(DinzoSyncService.manualTag)
-      ..remove(DinzoSyncService.virtualTag)
-      ..remove(DinzoSyncService.estimateTag)
-      ..add(
-        estimate
-            ? DinzoSyncService.estimateTag
-            : isTransfer
-            ? DinzoSyncService.virtualTag
-            : DinzoSyncService.manualTag,
-      );
-    _applyAutoCash(isTransfer: isTransfer);
+  /// Ways an estimate can say it will be paid (one at most, as a bank).
+  static const _estimateMethods = ['Pix', 'Boleto', 'Crédito', 'Débito'];
+
+  /// The user's banks: those on the records (as in Contas), for an
+  /// estimate's bank.
+  List<String> _myBanks = [];
+
+  Future<void> _loadMyBanks() async {
+    final tags = await database.getAllTags();
+    final banks = <String>{
+      for (final tag in tags)
+        if (KnownTag.of(tag) case final known?
+            when known.kind == KnownTagKind.bank)
+          known.name,
+    }.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    if (mounted) setState(() => _myBanks = banks);
   }
 
-  /// Puts or takes off the automatic "Dinheiro" tag ([_autoCash]): an
-  /// estimate, a transfer or a Pix / boleto is not paid in cash.
-  void _applyAutoCash({required bool isTransfer}) {
-    if (!_autoCash) return;
-    final cash =
-        !_isEstimate &&
-        !isTransfer &&
-        Record.billingKindOf(_selectedTags) == null;
-    if (cash) {
-      _selectedTags.add(DinzoSyncService.cashTag);
+  /// The tags a hand-entered record must have for what it is, keeping
+  /// "Fora do orçamento" and "Oculto":
+  /// - a move between wallets: "Virtual";
+  /// - real: paper money, "Manual" and "Dinheiro", nothing else;
+  /// - an estimate: "Estimativa", plus one way to pay and one bank.
+  /// Dinzo records and the old spreadsheet's keep theirs.
+  void _applyOriginTag({required bool isTransfer}) {
+    if (_fromDinzo || _isLegacy) return;
+    final kept = {
+      for (final t in _selectedTags)
+        if (t == Record.hiddenTag || (!isTransfer && t == outOfBudgetTag)) t,
+    };
+    if (isTransfer) {
+      _selectedTags = {DinzoSyncService.virtualTag, ...kept};
+    } else if (!_isEstimate) {
+      _selectedTags = {
+        DinzoSyncService.manualTag,
+        DinzoSyncService.cashTag,
+        ...kept,
+      };
     } else {
-      _selectedTags.remove(DinzoSyncService.cashTag);
+      final method = _selectedTags.where(_estimateMethods.contains).firstOrNull;
+      final bank = _selectedTags.where(_isBank).firstOrNull;
+      _selectedTags = {
+        DinzoSyncService.estimateTag,
+        ?method,
+        ?bank,
+        ...kept,
+      };
     }
   }
+
+  static bool _isBank(String tag) => KnownTag.of(tag)?.kind == KnownTagKind.bank;
 
   /// Estimates become a recurrent pattern tagged [estimateTag]; without a
   /// repetition they occur once (end date = date). Returns false when the
   /// date is not in the future (it would vanish right away).
   bool _prepareEstimate() {
-    // Keep the estimate once a repetition is set below (a forced estimate
-    // only applies while there is none).
     _isEstimateChecked = true;
     final date = localDisplayDate ?? DateTime.now();
     final today = DateTime.now();
@@ -1496,85 +1485,87 @@ class EditRecordPageState extends State<EditRecordPage> {
     return true;
   }
 
-  Widget _createEstimateCard() {
-    final forced = _forcedEstimate;
-    return CheckboxListTile(
-      value: _isEstimateChecked || forced,
-      onChanged: forced || readOnly
-          ? null
-          : (v) => setState(() {
-              _isEstimateChecked = v ?? false;
-              _applyAutoCash(isTransfer: _selectedDestinationWallet != null);
-            }),
-      secondary: const Icon(Icons.query_stats, color: Color(0xFFF9A825)),
-      title: InfoTitle(
-        'Estimativa',
-        forced
-            ? 'Lançamento avulso vira estimativa: os reais vêm da Dinzo. '
-                  'Libere manuais em Integrações com API.'
-            : _isEditableOccurrence
-            ? 'Desmarcar e salvar vira lançamento real nesta data.'
-            : 'Fica no Extrato até ser vinculada ao lançamento real.',
-      ),
-    );
-  }
+  /// "Estimativa" can be put on or taken off: a new record, a recurrence,
+  /// an estimate's occurrence, or a record typed by hand (it becomes a
+  /// one-off estimate). Never a transfer, a Dinzo record or history.
+  bool get _canToggleEstimate =>
+      !readOnly &&
+      !_fromDinzo &&
+      !_isLegacy &&
+      !isTransferFlow &&
+      _selectedDestinationWallet == null &&
+      (_sourceLocked ||
+          passedRecurrentRecordPattern != null ||
+          (_isEditableOccurrence && _isEstimateOccurrence) ||
+          _isStoredOneOff);
 
-  /// Marks the recurrence as paid by boleto or Pix (a [Record.billingTags]
-  /// tag): the Extrato then flags each occurrence still without its code.
-  Widget _createBillingCard() {
-    final kind = Record.billingKindOf(_selectedTags);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 40,
-            child: Icon(
-              Icons.qr_code_2,
-              size: 28,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Pago com boleto ou Pix',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Cada ocorrência pede o código dela. Sem ele, o ícone '
-                  'pisca em vermelho no Extrato.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 8),
-                SegmentedButton<String>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: '', label: Text('Não')),
-                    ButtonSegment(value: 'Boleto', label: Text('Boleto')),
-                    ButtonSegment(value: 'Pix', label: Text('Pix')),
-                  ],
-                  selected: {kind ?? ''},
-                  onSelectionChanged: (v) => setState(() {
-                    _selectedTags.removeAll(Record.billingTags);
-                    if (v.first.isNotEmpty) _selectedTags.add(v.first);
-                    _applyAutoCash(
-                      isTransfer: _selectedDestinationWallet != null,
-                    );
-                  }),
-                ),
-                if (kind == 'Pix') _createDefaultPixTile(),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+  /// A stored record typed by hand, not part of anything (recurrence,
+  /// estimate or refund link).
+  bool get _isStoredOneOff =>
+      record?.id != null &&
+      record!.recurrencePatternId == null &&
+      record!.transferWalletId == null &&
+      record!.estimateLink == null &&
+      record!.refundLink == null;
+
+  /// A record typed by hand that gets "Estimativa" ([_turnIntoEstimate]).
+  bool get _becomesEstimate =>
+      _isStoredOneOff &&
+      !_fromDinzo &&
+      _isEstimate &&
+      !record!.tags.contains(DinzoSyncService.estimateTag);
+
+  void _setEstimate(bool on) => setState(() {
+    _isEstimateChecked = on;
+    // An occurrence checked again gets back the tags it had.
+    if (on && _isEditableOccurrence && _isEstimateOccurrence) {
+      _selectedTags = Set.of(_occurrenceBefore!.tags);
+      return;
+    }
+    _applyOriginTag(isTransfer: _selectedDestinationWallet != null);
+  });
+
+  /// "Fora do orçamento" means something on income and expenses only.
+  bool get _canMarkOutOfBudget =>
+      !readOnly &&
+      !isTransferFlow &&
+      _selectedDestinationWallet == null &&
+      record?.transferWalletId == null &&
+      (record?.category?.categoryType == CategoryType.expense ||
+          record?.category?.categoryType == CategoryType.income);
+
+  void _setOutOfBudget(bool on) => setState(() {
+    if (on) {
+      _selectedTags.add(outOfBudgetTag);
+    } else {
+      _selectedTags.remove(outOfBudgetTag);
+    }
+  });
+
+  /// The way to pay and the bank of an estimate can be chosen.
+  bool get _picksPayment =>
+      _isEstimate && !readOnly && !_fromDinzo && !_isLegacy;
+
+  /// [tag] replaces the estimate's way to pay or bank (one of each).
+  void _pickPaymentTag(String tag) => setState(() {
+    if (_isBank(tag)) {
+      _selectedTags.removeWhere(_isBank);
+    } else {
+      _selectedTags.removeAll(_estimateMethods);
+    }
+    _selectedTags.add(tag);
+  });
+
+  /// Turns a record typed by hand into a one-off estimate on its date,
+  /// which must be ahead: the record goes, the estimate stays on the
+  /// default wallet until the real one comes from the Dinzo.
+  Future<void> _turnIntoEstimate() async {
+    if (!_prepareEstimate()) return;
+    final storedId = record!.id;
+    _selectedWallet = _defaultWallet;
+    record!.recurrencePatternId = null;
+    await addOrUpdateRecurrentPattern();
+    await database.deleteRecordById(storedId);
   }
 
   /// The same Pix every month (e.g. to a person): a key, so each occurrence
@@ -1582,9 +1573,12 @@ class EditRecordPageState extends State<EditRecordPage> {
   Widget _createDefaultPixTile() {
     final pix = _defaultPix;
     return ListTile(
-      contentPadding: const EdgeInsets.only(top: 4),
       leading: const Icon(Icons.push_pin_outlined),
-      title: const Text('Pix padrão'),
+      title: const InfoTitle(
+        'Pix padrão',
+        'Opcional. Cada ocorrência pede o código dela; com a chave da '
+            'pessoa, ele já sai pronto com o valor.',
+      ),
       subtitle: Text(
         pix == null
             ? 'Toque para definir a chave da pessoa: cada mês já sai com o '
@@ -1622,7 +1616,7 @@ class EditRecordPageState extends State<EditRecordPage> {
     final unknown = record!.dueDateUnknown;
     return ListTile(
       leading: const Icon(Icons.qr_code_2),
-      title: const Text('Pix / linha digitável'),
+      title: const Text('Código de pagamento'),
       subtitle: code == null && !unknown
           ? null
           : Text(
@@ -1661,21 +1655,35 @@ class EditRecordPageState extends State<EditRecordPage> {
       record!.markedPaid;
 
   /// Turns this estimate occurrence into a stored record of its own, with
-  /// what is on the screen and on its date, tagged "Manual" ("Estimativa"
-  /// unchecked, then save). The occurrence is consumed like a link
-  /// ([EstimateLink.link]), so it leaves the estimate, which is deleted once
-  /// nothing is left of it.
+  /// what is on the screen and on its date, paid in paper money
+  /// ([EstimateLink.paidInCashTags]; "Estimativa" unchecked, then save). The
+  /// occurrence is consumed like a link ([EstimateLink.link]), so it leaves
+  /// the estimate, which is deleted once nothing is left of it.
+  /// What is added by hand is paper money: without the wallet for it, there
+  /// is nowhere to put it (never the bank account, which the Dinzo fills).
+  void _askForCashWallet({bool orAnother = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Marque a carteira do dinheiro em papel (editar carteira → '
+          'Dinheiro em papel)${orAnother ? ' ou escolha outra carteira' : ''}.',
+        ),
+      ),
+    );
+  }
+
   Future<void> _makeReal() async {
     final occurrence = record!;
-    // Now a "Manual" record: paper money, not the default wallet.
+    // Paper money, never the default wallet (the bank account).
     final wallet = _selectedWallet?.id == _defaultWallet?.id
-        ? _cashWallet ?? _selectedWallet
+        ? _cashWallet
         : _selectedWallet;
-    occurrence.walletId = wallet?.id;
-    final tags = {..._selectedTags}
-      ..remove(DinzoSyncService.estimateTag)
-      ..remove(DinzoSyncService.virtualTag)
-      ..add(DinzoSyncService.manualTag);
+    if (wallet == null) {
+      _askForCashWallet(orAnother: true);
+      return;
+    }
+    occurrence.walletId = wallet.id;
+    final tags = EstimateLink.paidInCashTags(_selectedTags);
     final id = await database.addRecord(
       Record(
         occurrence.value,
@@ -1881,27 +1889,6 @@ class EditRecordPageState extends State<EditRecordPage> {
     });
   }
 
-  /// Leaves the record out of the budget ([outOfBudgetTag]): neither income
-  /// for the 100% nor spending. Works on Dinzo records too: the sync keeps
-  /// tags it did not write.
-  Widget _createOutOfBudgetCard() {
-    return CheckboxListTile(
-      value: _selectedTags.contains(outOfBudgetTag),
-      onChanged: (v) => setState(() {
-        if (v ?? false) {
-          _selectedTags.add(outOfBudgetTag);
-        } else {
-          _selectedTags.remove(outOfBudgetTag);
-        }
-      }),
-      secondary: const Icon(Icons.money_off, color: Color(0xFF78909C)),
-      title: const InfoTitle(
-        'Não considerar no orçamento',
-        'Não conta como gasto nem entra nos 100% da receita.',
-      ),
-    );
-  }
-
   Future<void> _pushCategoryToDinzo() async {
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -1968,7 +1955,6 @@ class EditRecordPageState extends State<EditRecordPage> {
     if (mounted) {
       setState(() {
         _selectedWallet = walletToSelect;
-        _totalWalletCount = activeWallets.length;
       });
     }
 
@@ -1982,23 +1968,6 @@ class EditRecordPageState extends State<EditRecordPage> {
           _selectedDestinationWallet = destWallet;
         });
       }
-    }
-  }
-
-  Future<void> _loadSuggestedTags() async {
-    if (record?.category != null) {
-      Set<String> suggestedTags = Set();
-      final mostUsedForCategory = (await database.getMostUsedTagsForCategory(
-        record!.category!.name!,
-        record!.category!.categoryType!,
-      )).take(4);
-      final mostRecentTags = (await database.getRecentlyUsedTags()).take(4);
-      suggestedTags.addAll(mostUsedForCategory);
-      suggestedTags.addAll(mostRecentTags);
-      suggestedTags.removeAll(_selectedTags);
-      setState(() {
-        _suggestedTags = suggestedTags;
-      });
     }
   }
 
@@ -2030,6 +1999,21 @@ class EditRecordPageState extends State<EditRecordPage> {
 
     // Assign wallet and transfer fields before creating the pattern
     if (_sourceLocked) _selectedWallet = _lockedSource;
+    // A recurrence turned estimate waits on the default wallet; turned real,
+    // it is paper money.
+    final before = passedRecurrentRecordPattern;
+    if (before != null &&
+        _selectedDestinationWallet == null &&
+        before.tags.contains(DinzoSyncService.estimateTag) != _isEstimate) {
+      if (_isEstimate) {
+        _selectedWallet = _defaultWallet;
+      } else if (_cashWallet == null) {
+        _askForCashWallet();
+        return;
+      } else {
+        _selectedWallet = _cashWallet;
+      }
+    }
     record!.walletId = _selectedWallet?.id;
     record!.transferWalletId = _selectedDestinationWallet?.id;
     RecurrentRecordPattern recordPattern = RecurrentRecordPattern.fromRecord(
@@ -2084,31 +2068,6 @@ class EditRecordPageState extends State<EditRecordPage> {
       await database.addRecurrentRecordPattern(recordPattern);
     }
     Navigator.of(context).popUntil((route) => route.isFirst);
-  }
-
-  void _openTagSelectionDialog() async {
-    final selectedTags = await Navigator.push<Set<String>>(
-      context,
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (context) =>
-            TagSelectionDialog(initialSelectedTags: _selectedTags),
-      ),
-    );
-
-    if (selectedTags != null) {
-      _logger.debug(
-        'Tag selection applied: ${selectedTags.length} tags selected',
-      );
-      setState(() {
-        if (selectedTags.contains(DinzoSyncService.cashTag) !=
-            _selectedTags.contains(DinzoSyncService.cashTag)) {
-          _autoCash = false;
-        }
-        _selectedTags = selectedTags;
-        _applyOriginTag(isTransfer: _selectedDestinationWallet != null);
-      });
-    }
   }
 
   AppBar _getAppBar() {
@@ -2217,9 +2176,6 @@ class EditRecordPageState extends State<EditRecordPage> {
             _createCategoryCard(),
             Divider(height: 1),
             _createWalletCard(),
-            // Part of a Dinzo purchase paid with a caixinha.
-            if (!readOnly && SplitPayment.supports(record))
-              SplitPaymentTile(purchase: record!),
             Divider(height: 1),
             _createDateAndRepeatCard(),
             Divider(height: 1),
@@ -2232,16 +2188,8 @@ class EditRecordPageState extends State<EditRecordPage> {
               RefundLinkTile(record: record!),
               Divider(height: 1),
             ],
-            if ((_sourceLocked ||
-                    passedRecurrentRecordPattern != null ||
-                    (_isEditableOccurrence && _isEstimateOccurrence)) &&
-                !_fromDinzo &&
-                _selectedDestinationWallet == null) ...[
-              _createEstimateCard(),
-              Divider(height: 1),
-            ],
-            if (_showsBillingCard) ...[
-              _createBillingCard(),
+            if (_showsDefaultPix) ...[
+              _createDefaultPixTile(),
               Divider(height: 1),
             ],
             if (_isEstimateOccurrence || _isBillingOccurrence) ...[
@@ -2252,12 +2200,6 @@ class EditRecordPageState extends State<EditRecordPage> {
                 Divider(height: 1),
               ],
             ],
-            // An expense picks "Fora do orçamento" from its group label.
-            if (!readOnly &&
-                record?.category?.categoryType != CategoryType.expense) ...[
-              _createOutOfBudgetCard(),
-              Divider(height: 1),
-            ],
             _createTagsSection(),
             Divider(height: 1),
             _createAddNoteCard(),
@@ -2267,7 +2209,35 @@ class EditRecordPageState extends State<EditRecordPage> {
     );
   }
 
+  /// The tags follow what the record is ([_applyOriginTag]): only
+  /// "Estimativa", "Fora do orçamento" and an estimate's way to pay and bank
+  /// can be put on or taken off.
   Widget _createTagsSection() {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    bool removable(String tag) =>
+        tag == outOfBudgetTag
+        ? _canMarkOutOfBudget
+        : tag == DinzoSyncService.estimateTag
+        ? _canToggleEstimate
+        : _picksPayment && (_estimateMethods.contains(tag) || _isBank(tag));
+    void remove(String tag) {
+      if (tag == outOfBudgetTag) return _setOutOfBudget(false);
+      if (tag == DinzoSyncService.estimateTag) return _setEstimate(false);
+      setState(() => _selectedTags.remove(tag));
+    }
+
+    final suggestions = <(String, VoidCallback)>[
+      if (_canToggleEstimate && !_isEstimate)
+        (DinzoSyncService.estimateTag, () => _setEstimate(true)),
+      if (_canMarkOutOfBudget && !_selectedTags.contains(outOfBudgetTag))
+        (outOfBudgetTag, () => _setOutOfBudget(true)),
+      if (_picksPayment) ...[
+        for (final m in _estimateMethods)
+          if (!_selectedTags.contains(m)) (m, () => _pickPaymentTag(m)),
+        for (final b in _myBanks)
+          if (!_selectedTags.contains(b)) (b, () => _pickPaymentTag(b)),
+      ],
+    ];
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -2279,136 +2249,68 @@ class EditRecordPageState extends State<EditRecordPage> {
               SizedBox(
                 width: 40,
                 child: Center(
-                  child: Icon(
-                    Icons.label_outline,
-                    size: 28,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                  child: Icon(Icons.label_outline, size: 28, color: muted),
                 ),
               ),
-              if (_locked && _selectedTags.isEmpty)
-                Expanded(
-                  child: Container(
-                    margin: EdgeInsets.fromLTRB(20, 10, 10, 10),
-                    child: Text(
-                      'Nenhuma tag aplicada.',
-                      style: TextStyle(
-                        fontSize: 18,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant
-                            .withValues(alpha: 0.4),
-                      ),
-                    ),
-                  ),
-                ),
-              if (!_locked && _selectedTags.isEmpty)
-                Expanded(
-                  child: InkWell(
-                    onTap: _openTagSelectionDialog,
-                    child: Container(
-                      margin: EdgeInsets.fromLTRB(20, 10, 10, 10),
-                      width: double.infinity,
-                      child: Text(
-                        'Adicionar tags',
-                        style: TextStyle(
-                          fontSize: 18,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              if (_selectedTags.isNotEmpty)
-                Flexible(
-                  child: Container(
-                    margin: EdgeInsets.fromLTRB(20, 10, 10, 10),
-                    child: Wrap(
-                      spacing: 8.0,
-                      runSpacing: 4.0,
-                      children: [
-                        ...KnownTag.sortForDisplay(_selectedTags).map((tag) {
-                          return TagChip(
-                            labelText: tag,
-                            isSelected: true,
-                            onSelected:
-                                _locked ||
-                                    tag == DinzoSyncService.manualTag ||
-                                    tag == DinzoSyncService.virtualTag ||
-                                    tag == DinzoSyncService.estimateTag ||
-                                    tag == outOfBudgetTag
-                                ? null
-                                : (selected) {
-                                    setState(() {
-                                      if (tag == DinzoSyncService.cashTag) {
-                                        _autoCash = false;
-                                      }
-                                      _selectedTags.remove(tag);
-                                      _suggestedTags.add(tag);
-                                    });
-                                  },
-                          );
-                        }).toList(),
-                        if (!_locked)
-                          TagChip(
-                            labelText: "+",
-                            isSelected: false,
-                            onSelected: (selected) {
-                              _openTagSelectionDialog();
-                            },
+              Expanded(
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(20, 10, 10, 10),
+                  child: _selectedTags.isEmpty
+                      ? Text(
+                          'Nenhuma tag aplicada.',
+                          style: TextStyle(
+                            fontSize: 18,
+                            color: muted.withValues(alpha: 0.4),
                           ),
-                      ],
-                    ),
-                  ),
+                        )
+                      : Wrap(
+                          spacing: 8.0,
+                          runSpacing: 4.0,
+                          children: [
+                            for (final tag in KnownTag.sortForDisplay(
+                              _selectedTags,
+                            ))
+                              TagChip(
+                                labelText: tag,
+                                isSelected: true,
+                                onSelected: removable(tag)
+                                    ? (_) => remove(tag)
+                                    : null,
+                              ),
+                          ],
+                        ),
                 ),
+              ),
             ],
           ),
-          if (!_locked && _suggestedTags.isNotEmpty) ...[
+          if (suggestions.isNotEmpty)
             Padding(
-              padding: EdgeInsets.only(left: 60, bottom: 6),
-              child: _createSuggestedTagsChips(),
+              padding: const EdgeInsets.only(left: 60, bottom: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Toque para adicionar',
+                    style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                  ),
+                  const SizedBox(height: 5),
+                  Wrap(
+                    spacing: 8.0,
+                    runSpacing: 4.0,
+                    children: [
+                      for (final (tag, onTap) in suggestions)
+                        TagChip(
+                          labelText: tag,
+                          isSelected: false,
+                          onSelected: (_) => onTap(),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ],
         ],
       ),
-    );
-  }
-
-  Widget _createSuggestedTagsChips() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Tags sugeridas',
-          style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-        ),
-        SizedBox(height: 5),
-        Wrap(
-          spacing: 8.0,
-          runSpacing: 4.0,
-          children: [
-            ..._suggestedTags.map((tag) {
-              return TagChip(
-                labelText: tag,
-                isSelected: _selectedTags.contains(tag),
-                onSelected: _locked
-                    ? null
-                    : (selected) {
-                        setState(() {
-                          if (tag == DinzoSyncService.cashTag) {
-                            _autoCash = false;
-                          }
-                          if (selected) {
-                            _selectedTags.add(tag);
-                            _suggestedTags.remove(tag);
-                          } else {
-                            _selectedTags.remove(tag);
-                          }
-                        });
-                      },
-              );
-            }).toList(),
-          ],
-        ),
-      ],
     );
   }
 
@@ -2431,6 +2333,18 @@ class EditRecordPageState extends State<EditRecordPage> {
                 if (_formKey.currentState!.validate()) {
                   if (_isEditableOccurrence) {
                     await _saveOccurrence();
+                    return;
+                  }
+                  if (_becomesEstimate) {
+                    await _turnIntoEstimate();
+                    return;
+                  }
+                  // Added by hand and real: paper money only.
+                  if (_sourceLocked &&
+                      !_isEstimate &&
+                      _selectedDestinationWallet == null &&
+                      _cashWallet == null) {
+                    _askForCashWallet();
                     return;
                   }
                   // A new estimate needs a future date; an existing one

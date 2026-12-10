@@ -217,6 +217,10 @@ class Record extends Model {
   /// write.
   static const hiddenTag = 'Oculto';
 
+  /// Records brought from the old spreadsheet: history, with the tags
+  /// they came with (bank, "Crédito"...), not paper money typed by hand.
+  static const legacyTag = 'Planilha';
+
   bool get isHidden => tags.contains(hiddenTag);
 
   /// Whether this record counts in the balance. A transfer between the

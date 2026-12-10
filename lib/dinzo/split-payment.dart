@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:aupp/budget_plan/budget-plan.dart';
@@ -75,6 +77,11 @@ class SplitPayment {
     }
   }
 
+  /// The caixinha paid all of the purchase: nothing of it counts in the
+  /// month.
+  static bool paysAll(Record purchase, Record part) =>
+      (part.value ?? 0).abs() >= (purchase.value ?? 0).abs() - 0.005;
+
   static Future<void> remove(Record purchase) async {
     final existing = await partOf(purchase);
     if (existing != null) {
@@ -83,17 +90,18 @@ class SplitPayment {
   }
 }
 
-/// "Pago com caixinha" row of an existing purchase (edit record page).
-class SplitPaymentTile extends StatefulWidget {
+/// "Pago com caixinha" of an existing purchase, beside its wallet (edit
+/// record page): what the caixinha paid, or that it paid it all.
+class SplitPaymentButton extends StatefulWidget {
   final Record purchase;
 
-  const SplitPaymentTile({super.key, required this.purchase});
+  const SplitPaymentButton({super.key, required this.purchase});
 
   @override
-  State<SplitPaymentTile> createState() => _SplitPaymentTileState();
+  State<SplitPaymentButton> createState() => _SplitPaymentButtonState();
 }
 
-class _SplitPaymentTileState extends State<SplitPaymentTile> {
+class _SplitPaymentButtonState extends State<SplitPaymentButton> {
   Record? _part;
   List<Wallet> _payers = [];
   bool _loaded = false;
@@ -124,18 +132,45 @@ class _SplitPaymentTileState extends State<SplitPaymentTile> {
       return const SizedBox.shrink();
     }
     final part = _part;
-    return ListTile(
-      leading: const Icon(Icons.savings_outlined),
-      title: const Text('Pago com caixinha'),
-      subtitle: Text(
-        part == null
-            ? 'Toque se parte desta compra saiu de uma caixinha'
-            : '${getCurrencyValueString(part.value?.abs() ?? 0)} de '
-                  '${_payerName ?? 'outra carteira'} · só o resto conta '
-                  'no orçamento',
+    final payer = _payerName ?? 'outra carteira';
+    final text = part == null
+        ? 'Pago com caixinha'
+        : SplitPayment.paysAll(widget.purchase, part)
+        ? 'Pago com $payer'
+        : '${getCurrencyValueString(part.value?.abs() ?? 0)} de $payer';
+    final scheme = Theme.of(context).colorScheme;
+    final color = part == null ? scheme.onSurfaceVariant : Colors.purple;
+    return Tooltip(
+      message: part == null
+          ? 'Parte desta compra saiu de uma caixinha'
+          : 'A parte da caixinha não conta no orçamento do mês',
+      child: InkWell(
+        onTap: _edit,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 150, minHeight: 36),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: color.withValues(alpha: 0.6)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.savings_outlined, size: 18, color: color),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, color: color),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: _edit,
     );
   }
 
@@ -144,11 +179,23 @@ class _SplitPaymentTileState extends State<SplitPaymentTile> {
     var wallet =
         _payers.where((w) => w.id == _part?.walletId).firstOrNull ??
         _payers.firstOrNull;
-    final controller = TextEditingController(
-      text: _part == null
-          ? ''
-          : (_part!.value?.abs() ?? 0).toStringAsFixed(2).replaceAll('.', ','),
-    );
+    // The part saved; else all the caixinha has, up to the purchase.
+    String fill(Wallet? w) {
+      final saved = w != null && w.id == _part?.walletId
+          ? (_part!.value ?? 0).abs()
+          : 0.0;
+      final most = math.min(
+        purchaseTotal,
+        math.max((w?.balance ?? 0) + saved, 0.0),
+      );
+      return most < 0.005 ? '' : most.toStringAsFixed(2).replaceAll('.', ',');
+    }
+
+    var filled = _part == null
+        ? fill(wallet)
+        : (_part!.value?.abs() ?? 0).toStringAsFixed(2).replaceAll('.', ',');
+    final controller = TextEditingController(text: filled)
+      ..selection = TextSelection(baseOffset: 0, extentOffset: filled.length);
     String? error;
     final result = await showModalBottomSheet<String>(
       context: context,
@@ -184,9 +231,14 @@ class _SplitPaymentTileState extends State<SplitPaymentTile> {
                   for (final w in _payers)
                     DropdownMenuItem(value: w.id, child: Text(w.name)),
                 ],
-                onChanged: (id) => setSheet(
-                  () => wallet = _payers.firstWhere((w) => w.id == id),
-                ),
+                onChanged: (id) => setSheet(() {
+                  wallet = _payers.firstWhere((w) => w.id == id);
+                  // Follows the caixinha unless typed by hand.
+                  if (controller.text == filled) {
+                    filled = fill(wallet);
+                    controller.text = filled;
+                  }
+                }),
               ),
               const SizedBox(height: 12),
               TextField(

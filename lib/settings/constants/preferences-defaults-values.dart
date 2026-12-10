@@ -6,9 +6,6 @@ import '../../services/service-config.dart';
 class PreferencesDefaultValues {
   static final defaultValues = <String, dynamic>{
     PreferencesKeys.databaseFolderPath: '', // Empty means the default location
-    // Manual one-off records allowed on a fresh install (the
-    // Dinzo is optional); "Dinzo only" users switch it off.
-    PreferencesKeys.allowManualRecords: true,
   };
 
   static String getLocaleGroupingSeparator() {
