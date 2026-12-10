@@ -139,6 +139,23 @@ void main() {
   });
 
   group('shiftMonthWeekYear', () {
+    test('going ahead shows the upcoming items, going back leaves them', () async {
+      controller.customIntervalFrom = DateTime(2025, 12, 1);
+      controller.customIntervalTo = getEndOfMonth(2025, 12);
+      TabRecordsController.showUpcoming = false;
+
+      await controller.shiftInterval(-1);
+      expect(TabRecordsController.showUpcoming, isFalse);
+
+      await controller.shiftInterval(1);
+      expect(TabRecordsController.showUpcoming, isTrue);
+
+      // Back again: stays on.
+      await controller.shiftInterval(-1);
+      expect(TabRecordsController.showUpcoming, isTrue);
+      TabRecordsController.showUpcoming = false;
+    });
+
     test('should shift month forward by 1 with custom interval set to a full month', () async {
       // Setup: Custom interval is January 2025
       controller.customIntervalFrom = DateTime(2025, 1, 1);
