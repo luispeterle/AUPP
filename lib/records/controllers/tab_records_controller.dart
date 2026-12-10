@@ -75,8 +75,9 @@ class TabRecordsController {
 
   /// Whether the list shows the occurrences not stored yet (recurrences,
   /// estimates) after today; today's and past ones still not linked always
-  /// show ([withoutUpcoming]). Off at every start of the app. Only the
-  /// list: totals and statistics count them.
+  /// show ([withoutUpcoming]). Off at every start of the app, on when
+  /// going to a later period ([shiftInterval]). Only the list: totals and
+  /// statistics count them.
   static bool showUpcoming = false;
 
   /// Whether each row's Orçamento stripe is wide, with the group's icon.
@@ -777,6 +778,9 @@ class TabRecordsController {
   /// 3. Updates the global [customIntervalFrom], [customIntervalTo], and [header].
   /// 4. Triggers a database fetch for the new date range.
   Future<void> shiftInterval(int shift) async {
+    // Going ahead is looking at what is coming: the upcoming items show.
+    // Going back leaves the switch as it is.
+    if (shift > 0) showUpcoming = true;
     final int startDay = getHomepageRecordsMonthStartDay();
     final HomepageTimeInterval hti =
         _navPeriod ?? getHomepageTimeIntervalEnumSetting();
