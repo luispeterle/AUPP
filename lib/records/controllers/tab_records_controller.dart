@@ -46,6 +46,8 @@ class TabRecordsController {
   /// in a total.
   List<UpcomingBill> listedReminders = const [];
   List<UpcomingBill> _cardBills = const [];
+  DateTime _billsFrom = DateTime(0);
+  DateTime _billsTo = DateTime(0);
   List<Category?> categories = [];
   List<String> tags = [];
 
@@ -255,6 +257,15 @@ class TabRecordsController {
     listedRecords = withoutUpcoming(filteredRecords, today);
   }
 
+  /// The Dinzo's card bills due in the period shown.
+  void _pickCardBills() {
+    _cardBills = [
+      for (final b
+          in DashboardCache.last?.upcomingBills ?? const <UpcomingBill>[])
+        if (!b.dueDate.isBefore(_billsFrom) && !b.dueDate.isAfter(_billsTo)) b,
+    ];
+  }
+
   /// [records] without the occurrences not stored yet dated after [today].
   static List<Record?> withoutUpcoming(List<Record?> records, DateTime today) =>
       records.where((r) {
@@ -406,11 +417,19 @@ class TabRecordsController {
         DateTime(intervalFrom.year, intervalFrom.month, intervalFrom.day);
     final toDate = DateTime(intervalTo.year, intervalTo.month, intervalTo.day);
 
-    _cardBills = [
-      for (final b in (await DashboardCache.load())?.upcomingBills ??
-          const <UpcomingBill>[])
-        if (!b.dueDate.isBefore(fromDate) && !b.dueDate.isAfter(toDate)) b,
-    ];
+    _billsFrom = fromDate;
+    _billsTo = toDate;
+    _pickCardBills();
+    // The records never wait for the file (see DashboardCache.last): the
+    // reminders come in when it is read.
+    if (DashboardCache.last == null) {
+      DashboardCache.load().then((data) {
+        if (data == null) return;
+        _pickCardBills();
+        _updateListed();
+        onStateChanged();
+      });
+    }
 
     List<Record> filteredFutureRecords = futureRecords.where((record) {
       final recordLocal = record.dateTime;
