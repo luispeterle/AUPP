@@ -58,7 +58,6 @@ class PreferencesKeys {
   static const assetNotes = 'assetNotes';
   static const portfolioDiagram = 'portfolioDiagram';
   static const assetLots = 'assetLots';
-  static const allowManualRecords = 'allowManualRecords';
   // Income split (Settings → Orçamento, BudgetPlan), portable.
   static const budgetPlan = 'budgetPlan';
   // Calculator disguise on start (lib/disguise/), off by default, portable.

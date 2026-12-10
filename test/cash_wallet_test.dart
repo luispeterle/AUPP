@@ -89,8 +89,11 @@ void main() {
       }
     }
 
-    /// Types 25 in a new expense, saves it and returns its wallet.
-    Future<int?> saveExpense(WidgetTester tester) async {
+    /// The page said to choose the paper money wallet.
+    var warned = false;
+
+    /// Types 25 in a new expense, saves it and returns what was stored.
+    Future<List<Record?>> saveExpense(WidgetTester tester) async {
       await tester.pumpWidget(
         MaterialApp(home: EditRecordPage(passedCategory: _category)),
       );
@@ -107,39 +110,43 @@ void main() {
       await tester.tap(find.byType(FloatingActionButton));
       await tester.pump();
       await settle(tester);
+      warned = find.textContaining('dinheiro em papel').evaluate().isNotEmpty;
       late List<Record?> records;
       await tester.runAsync(() async {
         records = await ServiceConfig.database.getAllRecords();
       });
       await tester.pump(const Duration(seconds: 3));
       await settle(tester);
-      expect(records, hasLength(1));
-      return records.single!.walletId;
+      return records;
     }
 
-    late int contaId;
     late int papelId;
 
     Future<void> addWallets(WidgetTester tester) async {
       await tester.runAsync(() async {
         final db = ServiceConfig.database;
         await db.addCategory(_category);
-        contaId = (await db.getDefaultWallet())!.id!;
         papelId = await db.addWallet(Wallet('Dinheiro em Papel', sortOrder: 1));
       });
     }
 
     testWidgets('goes to the paper money wallet', (tester) async {
       await addWallets(tester);
-      expect(await saveExpense(tester), papelId);
+      final records = await saveExpense(tester);
+      expect(records.single!.walletId, papelId);
+      expect(records.single!.tags, contains('Dinheiro'));
+      expect(warned, isFalse);
     });
 
-    testWidgets('without one chosen, stays on the default wallet', (
+    // Added by hand is paper money: never the bank account, which the
+    // Dinzo fills.
+    testWidgets('without one chosen, is not saved and says why', (
       tester,
     ) async {
       await ServiceConfig.sharedPreferences!.remove(PreferencesKeys.cashWallet);
       await addWallets(tester);
-      expect(await saveExpense(tester), contaId);
+      expect(await saveExpense(tester), isEmpty);
+      expect(warned, isTrue);
     });
   });
 }

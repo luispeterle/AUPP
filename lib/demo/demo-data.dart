@@ -58,7 +58,8 @@ class DemoData {
       _viagem = 5,
       _saude = 6,
       _reserva = 7,
-      _voucherWallet = 10;
+      _voucherWallet = 10,
+      _dinheiro = 11;
 
   // Dinzo accounts (fixed made-up ids).
   static const _c6Card = '7b1e9c40-52d3-4f1a-9a7e-3c5d2e8f6a11';
@@ -150,8 +151,12 @@ class DemoData {
             },
           },
         }),
-        PreferencesKeys.allowManualRecords: true,
-        PreferencesKeys.totalWallets: ['Conta corrente', 'Vale alimentação'],
+        PreferencesKeys.totalWallets: [
+          'Conta corrente',
+          'Vale alimentação',
+          'Dinheiro',
+        ],
+        PreferencesKeys.cashWallet: 'Dinheiro',
         PreferencesKeys.budgetPlan: jsonEncode({
           'percents': {
             'liberdade': 20,
@@ -540,6 +545,8 @@ class DemoData {
     );
   }
 
+  /// Typed with "+": paper money, as the app makes it (the cash wallet and
+  /// its tag, see EditRecordPage._lockedSource).
   void _manual(DateTime day, String title, double value, String category,
       {bool income = false}) {
     if (day.isAfter(today)) return;
@@ -548,7 +555,8 @@ class DemoData {
       local: DateTime(day.year, day.month, day.day, 19, 30),
       title: title,
       category: _cat(category, income: income),
-      tags: const [DinzoSyncService.manualTag],
+      wallet: _dinheiro,
+      tags: const [DinzoSyncService.manualTag, DinzoSyncService.cashTag],
     );
   }
 
@@ -606,6 +614,7 @@ class DemoData {
     _carro: 250,
     _viagem: 300,
     _reserva: 1500,
+    _dinheiro: 300,
   };
 
   List<Map<String, dynamic>> _wallets() {
@@ -614,13 +623,14 @@ class DemoData {
       String name,
       int icon, {
       String? color,
+      String? emoji,
       String kind = 'normal',
     }) => {
       'id': id,
       'name': name,
       'color': color,
       'icon': icon,
-      'icon_emoji': null,
+      'icon_emoji': emoji,
       'initial_amount': _initial[id] ?? 0.0,
       'is_archived': 0,
       'is_default': id == _conta ? 1 : 0,
@@ -640,6 +650,8 @@ class DemoData {
       wallet(_reserva, 'Reserva de Emergencia', 62675,
           color: '255:183:28:28', kind: 'emergency'),
       wallet(_voucherWallet, 'Vale alimentação', 62097),
+      // Paper money: where what is typed by hand goes (CashWallet).
+      wallet(_dinheiro, 'Dinheiro', 0, emoji: '💵'),
     ];
   }
 

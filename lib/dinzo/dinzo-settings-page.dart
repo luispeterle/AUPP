@@ -9,8 +9,6 @@ import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/services/sync-extensions.dart';
-import 'package:aupp/settings/constants/preferences-keys.dart';
-import 'package:aupp/settings/preferences-utils.dart';
 import 'package:aupp/settings/settings-item.dart';
 import 'package:aupp/settings/style.dart';
 
@@ -363,29 +361,6 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
                   ),
                 );
                 await _save();
-                setState(() {});
-              },
-            ),
-            SettingsSwitchItem(
-              icon: const Icon(Icons.edit_note, color: Colors.white),
-              iconBackgroundColor: Colors.orange.shade600,
-              title: 'Permitir lançamentos manuais',
-              subtitle:
-                  'Desligado: os lançamentos reais vêm só da Dinzo e um '
-                  'lançamento avulso adicionado aqui vira estimativa. '
-                  'Recorrentes (ex.: vale-alimentação) e transferências entre '
-                  'carteiras continuam normais.',
-              value:
-                  PreferencesUtils.getOrDefault<bool>(
-                    ServiceConfig.sharedPreferences!,
-                    PreferencesKeys.allowManualRecords,
-                  ) ??
-                  true,
-              onChanged: (v) async {
-                await ServiceConfig.sharedPreferences!.setBool(
-                  PreferencesKeys.allowManualRecords,
-                  v,
-                );
                 setState(() {});
               },
             ),

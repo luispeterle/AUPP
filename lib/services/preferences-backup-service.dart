@@ -25,7 +25,6 @@ class PreferencesBackupService {
     PreferencesKeys.companies,
     PreferencesKeys.assetNotes,
     PreferencesKeys.portfolioDiagram,
-    PreferencesKeys.allowManualRecords,
     PreferencesKeys.budgetPlan,
     PreferencesKeys.totalWallets,
     PreferencesKeys.cashWallet,
@@ -49,7 +48,6 @@ class PreferencesBackupService {
     PreferencesKeys.companies: _isJsonObject,
     PreferencesKeys.assetNotes: _isJsonObject,
     PreferencesKeys.portfolioDiagram: _isJsonObject,
-    PreferencesKeys.allowManualRecords: (value) => value is bool,
     PreferencesKeys.budgetPlan: _isJsonObject,
     PreferencesKeys.disguiseEnabled: (value) => value is bool,
     PreferencesKeys.totalWallets: (value) =>
