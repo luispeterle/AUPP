@@ -12,6 +12,7 @@ import 'package:aupp/services/category-hierarchy.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/services/preferences-backup-service.dart';
 import 'package:aupp/services/service-config.dart';
+import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/sync-extensions.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -43,7 +44,7 @@ class DemoMode {
   static bool startUnlocked = false;
 
   static const _prefsPrefix = 'auppDemo.';
-  static const _folder = 'demo';
+  static const folderName = 'demo';
   static const _markerName = 'next_start.json';
 
   /// A marker older than this is ignored (the restart did not happen).
@@ -153,7 +154,7 @@ class DemoMode {
   static Future<Directory> supportDirectory() async {
     final base = await getApplicationSupportDirectory();
     if (!active) return base;
-    final dir = Directory(join(base.path, _folder));
+    final dir = Directory(join(base.path, folderName));
     if (!await dir.exists()) await dir.create(recursive: true);
     return dir;
   }
@@ -162,7 +163,7 @@ class DemoMode {
   /// subfolder in demo mode.
   static Future<String> databaseDirectory(String base) async {
     if (!active) return base;
-    final dir = Directory(join(base, _folder));
+    final dir = Directory(join(base, folderName));
     if (!await dir.exists()) await dir.create(recursive: true);
     return dir.path;
   }
@@ -210,6 +211,8 @@ class DemoMode {
         timezone: ServiceConfig.localTimezone,
       ).build();
 
+      // Not opened first: a demo left by an old version can't be.
+      await SqliteDatabase.deleteDemoFiles();
       await ServiceConfig.database.deleteDatabase();
       final file = File(join(dir.path, 'demo_obackup.json'));
       await file.writeAsString(jsonEncode(seed.backup));

@@ -128,6 +128,21 @@ class SqliteDatabase implements DatabaseInterface {
     }
   }
 
+  /// Closes the demo's database and deletes its files, without opening it:
+  /// one left by an old version can no longer be opened (no migrations from
+  /// before the current schema). Never touches the real database.
+  static Future<void> deleteDemoFiles() async {
+    if (!DemoMode.active) return;
+    final dir = await getDatabaseDirectory();
+    if (basename(dir) != DemoMode.folderName) return;
+    await _db?.close();
+    _db = null;
+    for (final suffix in ['', ..._journalSuffixes]) {
+      final file = File(join(dir, '$databaseFileName$suffix'));
+      if (await file.exists()) await file.delete();
+    }
+  }
+
   /// Copies the active database file (plus any journal sidecars) into
   /// [targetDir], creating it if needed. Returns false when there is
   /// nothing to copy or the copy fails. Never touches preferences and
