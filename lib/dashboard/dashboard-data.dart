@@ -149,11 +149,17 @@ class DashboardCache {
     return File(join(dir.path, _fileName));
   }
 
+  /// The copy last read or stored, for screens that must not wait for the
+  /// disk: with the network half dead, Dart's file reads queue behind the
+  /// DNS lookups of every sync (same thread pool), for as long as they take.
+  static DashboardData? get last => _last;
+  static DashboardData? _last;
+
   static Future<DashboardData?> load() async {
     try {
       final file = await _file();
       if (!await file.exists()) return null;
-      return DashboardData.fromJson(
+      return _last = DashboardData.fromJson(
         jsonDecode(await file.readAsString()) as Map<String, dynamic>,
       );
     } catch (e, st) {
@@ -163,6 +169,7 @@ class DashboardCache {
   }
 
   static Future<void> store(DashboardData data) async {
+    _last = data;
     final file = await _file();
     await file.writeAsString(jsonEncode(data.toJson()));
   }
