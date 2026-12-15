@@ -52,4 +52,69 @@ void main() {
     ]);
     expect(DinzoAutoSync.reviewReasons(plan), isNotEmpty);
   });
+
+  group('without review', _withoutReviewTests);
+}
+
+void _withoutReviewTests() {
+  final gone = Record(-500, 'Aporte', null, DateTime.utc(2026, 12, 9, 12))
+    ..dinzoId = 'okx';
+  final pix = DinzoTransaction(
+    id: 'pix',
+    date: '2026-12-15',
+    type: 'DEBIT',
+    amount: 194,
+    description: 'Pix SAFE2PAY',
+    accountId: 'pj',
+  );
+  DinzoSnapshot snapshot({String? category}) => DinzoSnapshot(
+    title: 'SAFE2PAY',
+    value: -194,
+    date: '2026-12-15',
+    categoryName: category,
+    walletId: 1,
+    tags: const [],
+  );
+  DinzoPlanItem create({String? category = 'Serviços'}) => DinzoPlanItem(
+    kind: DinzoPlanKind.create,
+    transaction: pix,
+    source: snapshot(category: category),
+    desired: snapshot(category: category),
+  );
+
+  test('what needs no review is applied', () {
+    final ready = create();
+    final plan = DinzoSyncPlan([
+      ready,
+      DinzoPlanItem(kind: DinzoPlanKind.remove, existing: gone),
+    ]);
+    expect(plan.withoutReview().items, [ready]);
+  });
+
+  test('a conflict is left for the user, untouched', () {
+    final plan = DinzoSyncPlan([
+      DinzoPlanItem(
+        kind: DinzoPlanKind.conflict,
+        transaction: pix,
+        existing: gone,
+        desired: snapshot(category: 'Serviços'),
+      ),
+    ]);
+    expect(plan.withoutReview().items, isEmpty);
+  });
+
+  test('a new one without category waits', () {
+    final plan = DinzoSyncPlan([create(category: null)]);
+    expect(plan.withoutReview().items, isEmpty);
+  });
+
+  test('a record the app skips by its own rule still goes', () {
+    final skipped = DinzoPlanItem(
+      kind: DinzoPlanKind.remove,
+      transaction: pix,
+      existing: gone,
+      skipReason: DinzoSkipReason.investment,
+    );
+    expect(DinzoSyncPlan([skipped]).withoutReview().items, [skipped]);
+  });
 }

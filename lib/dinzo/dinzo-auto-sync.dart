@@ -1,4 +1,5 @@
 import 'package:aupp/services/automatic-writes.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -10,6 +11,7 @@ import 'dinzo-api.dart';
 import 'dinzo-sync-engine.dart';
 import 'dinzo-sync-log.dart';
 import 'dinzo-sync-service.dart';
+
 import 'package:aupp/dinzo/daily-money.dart';
 
 enum DinzoAutoSyncState { running, applied, needsReview, failed }
@@ -47,9 +49,7 @@ class DinzoAutoSync {
   static final _logger = Logger.withClass(DinzoAutoSync);
 
   /// What the Extrato shows; null = nothing to show.
-  static final ValueNotifier<DinzoAutoSyncStatus?> status = ValueNotifier(
-    null,
-  );
+  static final ValueNotifier<DinzoAutoSyncStatus?> status = ValueNotifier(null);
 
   /// Opening the app again within this time does not sync again.
   static const Duration minInterval = Duration(minutes: 10);
@@ -127,9 +127,7 @@ class DinzoAutoSync {
       final prepared = await DinzoSyncService.prepare(
         full: false,
         refreshBanks:
-            force ||
-            last == null ||
-            now.difference(last) > bankRefreshInterval,
+            force || last == null || now.difference(last) > bankRefreshInterval,
       );
       if (_paused > 0) {
         // The sync screen opened meanwhile: it fetches and applies itself.
@@ -138,12 +136,16 @@ class DinzoAutoSync {
       }
       final reasons = reviewReasons(prepared.plan);
       if (reasons.isNotEmpty) {
-        final pending = prepared.plan.items
-            .where((i) => i.selected && i.kind != DinzoPlanKind.unchanged)
-            .length;
+        // What needs no decision goes in now; only the rest waits, and the
+        // review screen shows only that.
+        prepared.plan = prepared.plan.withoutReview();
+        final result = await DinzoSyncService.apply(prepared, trigger: 'auto');
+        prepared.linkedRecords = await DinzoSyncService.linkedRecords();
+        prepared.replan();
+        final applied = result.created + result.updated + result.removed;
         final message =
             'Sync da Dinzo precisa de revisão: ${reasons.join(', ')}'
-            '${pending > 0 ? ' · $pending alterações aguardando' : ''}.';
+            '${applied > 0 ? ' · o resto entrou (${result.summary})' : ''}.';
         await DinzoSyncLog.add(
           DinzoSyncLogEntry(
             at: DateTime.now(),
@@ -191,8 +193,9 @@ class DinzoAutoSync {
       // Mostly no network: stay quiet and keep whatever was shown before.
       _logger.handle(e, st, 'Automatic sync failed');
       await _logError('$e');
-      status.value =
-          previous?.state == DinzoAutoSyncState.running ? null : previous;
+      status.value = previous?.state == DinzoAutoSyncState.running
+          ? null
+          : previous;
     } finally {
       _running = null;
       running.complete();
