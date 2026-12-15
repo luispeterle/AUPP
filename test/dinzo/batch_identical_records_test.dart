@@ -50,15 +50,17 @@ void main() {
       r.dinzoId!: r.tags,
   };
 
-  test('a restore keeps identical records and each one gets its tags',
-      () async {
-    await db().addRecordsInBatch(tolls());
-    expect(await tagsByDinzoId(), {
-      'tx-1': {'C6', 'Crédito'},
-      'tx-2': {'C6', 'Crédito'},
-      'tx-3': {'C6', 'Crédito', 'Viagem'},
-    });
-  });
+  test(
+    'a restore keeps identical records and each one gets its tags',
+    () async {
+      await db().addRecordsInBatch(tolls());
+      expect(await tagsByDinzoId(), {
+        'tx-1': {'C6', 'Crédito'},
+        'tx-2': {'C6', 'Crédito'},
+        'tx-3': {'C6', 'Crédito', 'Viagem'},
+      });
+    },
+  );
 
   test('a restore keeps the record budget group', () async {
     final r = tolls().first..budgetGroup = 'fixos';
@@ -71,6 +73,13 @@ void main() {
     await db().addRecordsInBatch(tolls());
     await db().addRecordsInBatch(tolls());
     expect(await db().getAllRecords(), hasLength(3));
+  });
+
+  test('the sync batch leaves out a transaction already here', () async {
+    await db().addRecordsInBatchNoDuplicateCheck([tolls().first]);
+    await db().addRecordsInBatchNoDuplicateCheck(tolls());
+    expect(await db().getAllRecords(), hasLength(3));
+    expect((await tagsByDinzoId())['tx-3'], {'C6', 'Crédito', 'Viagem'});
   });
 
   test('the sync batch gives each identical record its own tags', () async {
