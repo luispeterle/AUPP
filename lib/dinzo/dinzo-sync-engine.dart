@@ -248,6 +248,15 @@ class DinzoPlanItem {
                kind == DinzoPlanKind.update ||
                kind == DinzoPlanKind.remove);
 
+  /// Waits for the user: a conflict with an edit here, a record whose
+  /// transaction is gone from the Dinzo (or that was edited here), or a new
+  /// one without category. A record the app now skips by its own rule, its
+  /// transaction still there, goes by itself.
+  bool get needsReview =>
+      kind == DinzoPlanKind.conflict ||
+      (kind == DinzoPlanKind.remove && (skipReason == null || !selected)) ||
+      (selected && needsCategory);
+
   bool get needsCategory =>
       (kind == DinzoPlanKind.create ||
           kind == DinzoPlanKind.update ||
@@ -262,6 +271,13 @@ class DinzoSyncPlan {
 
   Iterable<DinzoPlanItem> ofKind(DinzoPlanKind kind) =>
       items.where((i) => i.kind == kind);
+
+  /// What the automatic sync applies by itself: all but what waits for the
+  /// user ([DinzoPlanItem.needsReview]), which is left untouched.
+  DinzoSyncPlan withoutReview() => DinzoSyncPlan([
+    for (final i in items)
+      if (!i.needsReview) i,
+  ]);
 }
 
 /// Pure decision logic for a Dinzo pull: no network, no database.

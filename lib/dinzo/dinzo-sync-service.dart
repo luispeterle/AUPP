@@ -27,7 +27,10 @@ import 'dinzo-sync-log.dart';
 class DinzoPreparedSync {
   DinzoSyncPlan plan;
   final List<DinzoTransaction> transactions;
-  final List<Record> linkedRecords;
+
+  /// The records linked to the Dinzo when fetched; read again after part
+  /// of the plan was applied ([DinzoAutoSync]).
+  List<Record> linkedRecords;
   final DateTime from;
   final DateTime to;
   final DinzoSyncEngine engine;
