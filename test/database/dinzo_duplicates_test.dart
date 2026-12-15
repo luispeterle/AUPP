@@ -29,8 +29,8 @@ void main() {
     String? dinzo,
     Set<String> tags = const {},
     String? refundLink,
-    double value = -58.85,
-    String title = 'Cabide',
+    double value = -12.34,
+    String title = 'Loja',
   }) async {
     await db.insert('records', {
       'id': id,
@@ -128,8 +128,8 @@ void main() {
           await db.execute(
             'CREATE INDEX idx_records_dinzo_id ON records(dinzo_id)',
           );
-          await insert(db, 2391, dinzo: 'c', tags: {'Nubank'});
-          await insert(db, 2427, dinzo: 'c', tags: {'Nubank'});
+          await insert(db, 101, dinzo: 'c', tags: {'Nubank'});
+          await insert(db, 102, dinzo: 'c', tags: {'Nubank'});
         },
       ),
     );
@@ -142,7 +142,7 @@ void main() {
         onUpgrade: SqliteMigrationService.onUpgrade,
       ),
     );
-    expect(await ids(db), [2391]);
+    expect(await ids(db), [101]);
     final index = await db.rawQuery(
       "SELECT sql FROM sqlite_master WHERE name = 'idx_records_dinzo_id'",
     );

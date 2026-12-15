@@ -57,19 +57,19 @@ void main() {
 }
 
 void _withoutReviewTests() {
-  final gone = Record(-500, 'Aporte', null, DateTime.utc(2026, 12, 9, 12))
-    ..dinzoId = 'okx';
+  final gone = Record(-50, 'Aporte', null, DateTime.utc(2026, 12, 9, 12))
+    ..dinzoId = 'sumida';
   final pix = DinzoTransaction(
     id: 'pix',
     date: '2026-12-15',
     type: 'DEBIT',
-    amount: 194,
-    description: 'Pix SAFE2PAY',
+    amount: 19.4,
+    description: 'Pix LOJA',
     accountId: 'pj',
   );
   DinzoSnapshot snapshot({String? category}) => DinzoSnapshot(
-    title: 'SAFE2PAY',
-    value: -194,
+    title: 'Loja',
+    value: -19.4,
     date: '2026-12-15',
     categoryName: category,
     walletId: 1,

@@ -823,7 +823,7 @@ void main() {
     }
 
     test('a kept record whose transaction is gone is not offered again', () {
-      final r = kept(tx('okx', date: '2026-10-09', amount: 500));
+      final r = kept(tx('sumida', date: '2026-10-09', amount: 50));
       final items = plan([], linked: [r]).items;
       expect(items.where((i) => i.kind == DinzoPlanKind.remove), isEmpty);
       expect(items.single.kind, DinzoPlanKind.unchanged);
@@ -831,19 +831,19 @@ void main() {
 
     test('a kept record is relinked when the transaction comes back '
         'reissued', () {
-      final r = kept(tx('okx', date: '2026-10-09', amount: 500));
+      final r = kept(tx('sumida', date: '2026-10-09', amount: 50));
       final items = plan(
-        [tx('okx-2', date: '2026-10-08', amount: 500)],
+        [tx('sumida-2', date: '2026-10-08', amount: 50)],
         linked: [r],
       ).items;
       expect(items.where((i) => i.kind == DinzoPlanKind.create), isEmpty);
       final item = items.single;
-      expect(item.existing!.dinzoId, 'okx');
-      expect(item.transaction!.id, 'okx-2');
+      expect(item.existing!.dinzoId, 'sumida');
+      expect(item.transaction!.id, 'sumida-2');
     });
 
     test('the same transaction back with its old id is compared as usual', () {
-      final t = tx('okx', date: '2026-10-09', amount: 500);
+      final t = tx('sumida', date: '2026-10-09', amount: 50);
       final item = plan([t], linked: [kept(t)]).items.single;
       expect(item.kind, DinzoPlanKind.unchanged);
     });

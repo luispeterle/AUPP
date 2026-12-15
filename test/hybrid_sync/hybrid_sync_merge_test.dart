@@ -194,7 +194,7 @@ void main() {
 
   /// Base, local and remote all have record 5, transaction 'a'.
   Future<void> sharedDinzoRecord() async {
-    await addRecord(base, 'cabide', id: 5, value: -58.85, dinzoId: 'a');
+    await addRecord(base, 'loja', id: 5, value: -12.34, dinzoId: 'a');
     await split();
   }
 
@@ -202,7 +202,7 @@ void main() {
     await sharedDinzoRecord();
     // The other device lost 5 and brought the transaction again as 9.
     await remote.delete('records', where: 'id = 5');
-    await addRecord(remote, 'cabide', id: 9, value: -60, dinzoId: 'a');
+    await addRecord(remote, 'loja', id: 9, value: -60, dinzoId: 'a');
     await merge();
     final rows = await withDinzo('a');
     expect(rows, hasLength(1));
@@ -214,7 +214,7 @@ void main() {
     await sharedDinzoRecord();
     // The other device's copy is from before the schema-37 index.
     await remote.execute('DROP INDEX idx_records_dinzo_id');
-    await addRecord(remote, 'cabide', id: 9, value: -58.85, dinzoId: 'a');
+    await addRecord(remote, 'loja', id: 9, value: -12.34, dinzoId: 'a');
     await merge();
     final rows = await withDinzo('a');
     expect(rows, hasLength(1));
@@ -222,15 +222,15 @@ void main() {
   });
 
   test('created here twice over a shared row: the shared one stays', () async {
-    await addRecord(base, 'cabide', id: 5, value: -58.85, dinzoId: 'a');
+    await addRecord(base, 'loja', id: 5, value: -12.34, dinzoId: 'a');
     await split();
     // Without the schema-37 index, as an old local copy could be.
     await local.execute('DROP INDEX idx_records_dinzo_id');
     await addRecord(
       local,
-      'cabide',
+      'loja',
       id: 12,
-      value: -58.85,
+      value: -12.34,
       dinzoId: 'a',
       tags: ['Nubank'],
     );
@@ -244,8 +244,8 @@ void main() {
   test('a merge that would repeat a dinzo id fails whole', () async {
     // An old base and other device still hold a pair; here it is one.
     await base.execute('DROP INDEX idx_records_dinzo_id');
-    await addRecord(base, 'cabide', id: 5, value: -58.85, dinzoId: 'a');
-    await addRecord(base, 'cabide 2', id: 9, value: -58.85, dinzoId: 'a');
+    await addRecord(base, 'loja', id: 5, value: -12.34, dinzoId: 'a');
+    await addRecord(base, 'loja 2', id: 9, value: -12.34, dinzoId: 'a');
     await split();
     await local.delete('records', where: 'id = 9');
     // This device is on schema 37.
