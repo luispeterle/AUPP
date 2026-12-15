@@ -398,6 +398,51 @@ void main() {
       expect(await snapshotFile.readAsString(), isNot(before));
     });
 
+    test(
+      'a file from the schema before, with a transaction twice, joins as '
+      'one record and leaves no history of the copy it was read from',
+      () async {
+        final copy = await SqliteDatabase.createDatabaseSnapshot();
+        await AutomaticWrites.run(() async {
+          final db = await databaseFactory.openDatabase(
+            copy!.path,
+            options: OpenDatabaseOptions(singleInstance: false),
+          );
+          await db.execute('DROP INDEX idx_records_dinzo_id');
+          for (final id in [900, 901]) {
+            await db.insert('records', {
+              'id': id,
+              'datetime': DateTime.utc(2026, 9, 2).millisecondsSinceEpoch,
+              'value': -5,
+              'title': 'loja',
+              'category_name': 'x',
+              'category_type': 0,
+              'wallet_id': 1,
+              'dinzo_id': 'tx-1',
+            });
+          }
+          await db.execute('PRAGMA user_version = 36');
+          await db.close();
+        });
+        await writeDatabaseFromOtherDevice(await copy!.readAsBytes());
+        await HybridSync.check();
+
+        final db = (await SqliteDatabase.instance.database)!;
+        expect(
+          await db.query('records', where: 'dinzo_id = ?', whereArgs: ['tx-1']),
+          hasLength(1),
+        );
+        expect(
+          await db.query(
+            'change_log',
+            where: 'device = ?',
+            whereArgs: ['Atualização do app'],
+          ),
+          isEmpty,
+        );
+      },
+    );
+
     test("the merge's own writes are not sent back", () async {
       final before = await snapshotFile.readAsString();
       await AutomaticWrites.runMerge(() => addRecord('chegou do outro'));
