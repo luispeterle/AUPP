@@ -159,15 +159,28 @@ class SqliteMigrationService {
 
   /// Only 36 → 37 is converted (one record per Dinzo transaction); a
   /// database from before that is not.
-  static Future<void> onUpgrade(
+  static Future<void> onUpgrade(Database db, int oldVersion, int newVersion) =>
+      _upgrade(db, oldVersion, newVersion, log: true);
+
+  /// [onUpgrade] for a copy that is only read (the other device's file, the
+  /// sync's base): what it removes is not written in its change log, which
+  /// would join this device's.
+  static Future<void> onUpgradeCopy(
     Database db,
     int oldVersion,
     int newVersion,
-  ) async {
+  ) => _upgrade(db, oldVersion, newVersion, log: false);
+
+  static Future<void> _upgrade(
+    Database db,
+    int oldVersion,
+    int newVersion, {
+    required bool log,
+  }) async {
     if (oldVersion != 36 || newVersion != 37) {
       throw StateError('Banco de dados antigo demais (versão $oldVersion)');
     }
-    await removeDinzoDuplicates(db, device: 'Atualização do app');
+    await removeDinzoDuplicates(db, device: 'Atualização do app', log: log);
     await db.execute('DROP INDEX IF EXISTS idx_records_dinzo_id');
     await db.execute(_recordsIndex);
   }

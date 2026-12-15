@@ -930,7 +930,7 @@ class HybridSync {
         path,
         options: OpenDatabaseOptions(
           version: SqliteDatabase.version,
-          onUpgrade: SqliteMigrationService.onUpgrade,
+          onUpgrade: SqliteMigrationService.onUpgradeCopy,
           singleInstance: false,
         ),
       );

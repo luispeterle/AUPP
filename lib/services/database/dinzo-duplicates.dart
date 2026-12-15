@@ -7,10 +7,13 @@ import 'package:sqflite/sqflite.dart';
 /// Keeps, of each repeated Dinzo id, the record with a link (estimate,
 /// refund, category chosen by hand), else the lowest id: every device
 /// decides the same. The tags of the others move to it, and each removal
-/// goes in the change log. Returns how many records went.
+/// goes in the change log, unless [log] is false (a copy only read, such as
+/// the other device's file: its log would join this one's). Returns how many
+/// records went.
 Future<int> removeDinzoDuplicates(
   DatabaseExecutor db, {
   required String device,
+  bool log = true,
 }) async {
   final repeated = await db.rawQuery('''
     SELECT dinzo_id FROM records WHERE dinzo_id IS NOT NULL
@@ -46,6 +49,8 @@ Future<int> removeDinzoDuplicates(
         }, conflictAlgorithm: ConflictAlgorithm.ignore);
       }
       await db.delete('records', where: 'id = ?', whereArgs: [r['id']]);
+      removed++;
+      if (!log) continue;
       await db.insert('change_log', {
         'at': DateTime.now().millisecondsSinceEpoch,
         'device': device,
@@ -59,7 +64,6 @@ Future<int> removeDinzoDuplicates(
           'motivo': 'repetido: mesma transação da Dinzo que o ${kept['id']}',
         }),
       });
-      removed++;
     }
   }
   return removed;
