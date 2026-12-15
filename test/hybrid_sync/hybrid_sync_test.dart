@@ -66,7 +66,10 @@ void main() {
       expect(decide(['a', 'b'], false, _header('a', [])), SyncAction.push);
     });
     test('both moved on while apart: asks, even with nothing dirty', () {
-      expect(decide(['a', 'c'], false, _header('b', ['a'])), SyncAction.conflict);
+      expect(
+        decide(['a', 'c'], false, _header('b', ['a'])),
+        SyncAction.conflict,
+      );
     });
     test('an empty database receives, whatever it had synced before', () {
       final remote = _header('b', ['a']);
@@ -84,10 +87,11 @@ void main() {
 
   group('backupsToDelete', () {
     final today = DateTime(2026, 10, 30);
-    String name(int daysAgo, [String device = 'celular']) => DailyBackup.nameFor(
-      DateTime(today.year, today.month, today.day - daysAgo),
-      device,
-    );
+    String name(int daysAgo, [String device = 'celular']) =>
+        DailyBackup.nameFor(
+          DateTime(today.year, today.month, today.day - daysAgo),
+          device,
+        );
 
     test('goes after 90 days, not on the 90th', () {
       final names = [for (var i = 0; i < 12; i++) name(i), name(90), name(91)];
@@ -139,16 +143,21 @@ void main() {
       for (final missing in ['compat', 'appVersion', 'payload']) {
         final header = _header('a', [], compat: 4).toJson()..remove(missing);
         final text = jsonEncode({
-          ...jsonDecode(sealSnapshot((
-            plain: Uint8List(1),
-            header: _header('a', []),
-            key: deriveKey((password: 'x', salt: Uint8List(16))),
-            salt: Uint8List(16),
-          ))) as Map<String, dynamic>,
+          ...jsonDecode(
+            sealSnapshot((
+              plain: Uint8List(1),
+              header: _header('a', []),
+              key: deriveKey((password: 'x', salt: Uint8List(16))),
+              salt: Uint8List(16),
+            )),
+          ) as Map<String, dynamic>,
           'header': jsonEncode(header),
         });
-        expect(() => SealedSnapshot.parse(text), throwsFormatException,
-            reason: missing);
+        expect(
+          () => SealedSnapshot.parse(text),
+          throwsFormatException,
+          reason: missing,
+        );
       }
       final again = SnapshotHeader.fromJson(
         jsonDecode(jsonEncode(_header('b', [], compat: 4).toJson()))
@@ -181,16 +190,14 @@ void main() {
     });
 
     test('altered header or content does not open', () {
-      final json =
-          jsonDecode(
-                sealSnapshot((
-                  plain: utf8.encode('{}'),
-                  header: _header('a', []),
-                  key: key,
-                  salt: salt,
-                )),
-              )
-              as Map<String, dynamic>;
+      final json = jsonDecode(
+        sealSnapshot((
+          plain: utf8.encode('{}'),
+          header: _header('a', []),
+          key: key,
+          salt: salt,
+        )),
+      ) as Map<String, dynamic>;
       final altered = {
         ...json,
         'header': jsonEncode(_header('b', ['x']).toJson()),
@@ -372,27 +379,48 @@ void main() {
       expect(HybridSync.conflict.value, isNull);
     });
 
-    test('a user edit is sent; an automatic write is not', () async {
+    test('a user edit is sent', () async {
       final before = await snapshotFile.readAsString();
-      await AutomaticWrites.run(() => addRecord('da dinzo'));
-      await HybridSync.flush();
-      expect(await snapshotFile.readAsString(), before);
-
       await addRecord('do usuario');
       await HybridSync.flush();
       expect(await snapshotFile.readAsString(), isNot(before));
     });
 
-    test('newer data asks first, and nothing changes until the user chooses',
-        () async {
-      await writeFromOtherDevice('do outro');
-      await forgetBases();
-      await AutomaticWrites.run(HybridSync.startup);
-      await HybridSync.check();
-      expect(await titles(), ['segredo local']);
-      expect(HybridSync.incoming.value?.rev, 'outro');
-      expect(HybridSync.conflict.value, isNull);
+    test('what the app writes by itself is sent too, without becoming the '
+        'last edit', () async {
+      final prefs = ServiceConfig.sharedPreferences!;
+      final lastEdit = prefs.getInt('hybridSyncLastEdit');
+      final before = await snapshotFile.readAsString();
+      await AutomaticWrites.run(() => addRecord('da dinzo'));
+      expect(prefs.getBool('hybridSyncDirty'), isTrue);
+      expect(prefs.getInt('hybridSyncLastEdit'), lastEdit);
+      await HybridSync.flush();
+      expect(await snapshotFile.readAsString(), isNot(before));
     });
+
+    test("the merge's own writes are not sent back", () async {
+      final before = await snapshotFile.readAsString();
+      await AutomaticWrites.runMerge(() => addRecord('chegou do outro'));
+      expect(
+        ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'),
+        isFalse,
+      );
+      await HybridSync.flush();
+      expect(await snapshotFile.readAsString(), before);
+    });
+
+    test(
+      'newer data asks first, and nothing changes until the user chooses',
+      () async {
+        await writeFromOtherDevice('do outro');
+        await forgetBases();
+        await AutomaticWrites.run(HybridSync.startup);
+        await HybridSync.check();
+        expect(await titles(), ['segredo local']);
+        expect(HybridSync.incoming.value?.rev, 'outro');
+        expect(HybridSync.conflict.value, isNull);
+      },
+    );
 
     test('a database file from another device replaces the local one, which '
         'stays as .old, and it can go back', () async {
@@ -419,7 +447,10 @@ void main() {
       await AutomaticWrites.run(HybridSync.startup);
       expect(await titles(), containsAll(['segredo local', 'so aqui']));
       expect(fileHasText(oldFile(), 'so aqui'), isFalse);
-      expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'), isTrue);
+      expect(
+        ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'),
+        isTrue,
+      );
     });
 
     test("another device's changes join in by themselves, and what changed "
@@ -452,7 +483,10 @@ void main() {
       final written = SealedSnapshot.parse(await snapshotFile.readAsString());
       expect(written.header.rev, isNot('outro'));
       expect(written.header.chain, contains('outro'));
-      expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'), isFalse);
+      expect(
+        ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'),
+        isFalse,
+      );
 
       // Nothing new since: a check changes nothing.
       final sent = await snapshotFile.readAsString();
@@ -460,24 +494,26 @@ void main() {
       expect(await snapshotFile.readAsString(), sent);
     });
 
-    test('newer data with nothing changed here arrives without asking',
-        () async {
-      final copy = await SqliteDatabase.createDatabaseSnapshot();
-      await AutomaticWrites.run(() async {
-        final db = await databaseFactory.openDatabase(copy!.path);
-        await db.update('records', {'title': 'editado no outro'});
-        await db.close();
-      });
-      await writeDatabaseFromOtherDevice(await copy!.readAsBytes());
-      var arrived = 0;
-      void count() => arrived++;
-      HybridSync.dataArrived.addListener(count);
-      await HybridSync.check();
-      HybridSync.dataArrived.removeListener(count);
-      expect(await titles(), ['editado no outro']);
-      expect(HybridSync.incoming.value, isNull);
-      expect(arrived, 1);
-    });
+    test(
+      'newer data with nothing changed here arrives without asking',
+      () async {
+        final copy = await SqliteDatabase.createDatabaseSnapshot();
+        await AutomaticWrites.run(() async {
+          final db = await databaseFactory.openDatabase(copy!.path);
+          await db.update('records', {'title': 'editado no outro'});
+          await db.close();
+        });
+        await writeDatabaseFromOtherDevice(await copy!.readAsBytes());
+        var arrived = 0;
+        void count() => arrived++;
+        HybridSync.dataArrived.addListener(count);
+        await HybridSync.check();
+        HybridSync.dataArrived.removeListener(count);
+        expect(await titles(), ['editado no outro']);
+        expect(HybridSync.incoming.value, isNull);
+        expect(arrived, 1);
+      },
+    );
 
     test('a damaged database file changes nothing', () async {
       final bytes = Uint8List.fromList(List.filled(8192, 7));
@@ -501,19 +537,22 @@ void main() {
       expect(HybridSync.lastEvent.value, contains('problema'));
     });
 
-    test('keeping the local data leaves the other one as .old in the folder',
-        () async {
-      await writeFromOtherDevice('do outro');
-      final theirs = await snapshotFile.readAsString();
-      await HybridSync.check();
-      await HybridSync.keepLocal();
-      expect(HybridSync.incoming.value, isNull);
-      expect(
-        await File('${folder.path}/${HybridSync.remoteOldName}').readAsString(),
-        theirs,
-      );
-      expect(await snapshotFile.readAsString(), isNot(theirs));
-    });
+    test(
+      'keeping the local data leaves the other one as .old in the folder',
+      () async {
+        await writeFromOtherDevice('do outro');
+        final theirs = await snapshotFile.readAsString();
+        await HybridSync.check();
+        await HybridSync.keepLocal();
+        expect(HybridSync.incoming.value, isNull);
+        expect(
+          await File('${folder.path}/${HybridSync.remoteOldName}')
+              .readAsString(),
+          theirs,
+        );
+        expect(await snapshotFile.readAsString(), isNot(theirs));
+      },
+    );
 
     test('changes on both sides ask, and touch nothing', () async {
       await writeFromOtherDevice('do outro');
@@ -571,25 +610,28 @@ void main() {
               .toList()
             ..sort();
 
-      test('one per day: updated during the day, the previous one stays', () async {
-        HybridSync.clock = () => DateTime(2026, 10, 30, 9);
-        await addRecord('dia 30');
-        await HybridSync.flush();
-        expect(backupFiles(), hasLength(1));
-        final first = backupFiles().single;
-        final before = await File('${folder.path}/$first').readAsString();
+      test(
+        'one per day: updated during the day, the previous one stays',
+        () async {
+          HybridSync.clock = () => DateTime(2026, 10, 30, 9);
+          await addRecord('dia 30');
+          await HybridSync.flush();
+          expect(backupFiles(), hasLength(1));
+          final first = backupFiles().single;
+          final before = await File('${folder.path}/$first').readAsString();
 
-        await addRecord('dia 30 de novo');
-        await HybridSync.flush();
-        expect(backupFiles(), [first]);
-        final after = await File('${folder.path}/$first').readAsString();
-        expect(after, isNot(before));
+          await addRecord('dia 30 de novo');
+          await HybridSync.flush();
+          expect(backupFiles(), [first]);
+          final after = await File('${folder.path}/$first').readAsString();
+          expect(after, isNot(before));
 
-        HybridSync.clock = () => DateTime(2026, 10, 31, 9);
-        await HybridSync.check();
-        expect(backupFiles(), hasLength(2));
-        expect(await File('${folder.path}/$first').readAsString(), after);
-      });
+          HybridSync.clock = () => DateTime(2026, 10, 31, 9);
+          await HybridSync.check();
+          expect(backupFiles(), hasLength(2));
+          expect(await File('${folder.path}/$first').readAsString(), after);
+        },
+      );
 
       test('what the app writes by itself also reaches the backup', () async {
         HybridSync.clock = () => DateTime(2026, 10, 30, 9);
@@ -598,7 +640,10 @@ void main() {
         final before = await File('${folder.path}/$name').readAsString();
         await AutomaticWrites.run(() => addRecord('da dinzo'));
         await HybridSync.flush();
-        expect(await File('${folder.path}/$name').readAsString(), isNot(before));
+        expect(
+          await File('${folder.path}/$name').readAsString(),
+          isNot(before),
+        );
       });
 
       test('an empty database never overwrites a backup', () async {
@@ -623,7 +668,10 @@ void main() {
         // Old ones are cleaned when the day's backup is written.
         await addRecord('novo');
         await HybridSync.flush();
-        expect(backupFiles().where((n) => n.contains('pc-velho')), hasLength(10));
+        expect(
+          backupFiles().where((n) => n.contains('pc-velho')),
+          hasLength(10),
+        );
       });
 
       test('restoring brings the data back and counts as a change', () async {
@@ -633,14 +681,15 @@ void main() {
         await addRecord('depois do backup');
         await HybridSync.flush();
         // Today's follows the data: take the older copy as a backup of yesterday.
-        final yesterday = DailyBackup.nameFor(DateTime(2026, 10, 29), 'celular');
+        final yesterday = DailyBackup.nameFor(
+          DateTime(2026, 10, 29),
+          'celular',
+        );
         final original = SealedSnapshot.parse(
           await File('${folder.path}/$name').readAsString(),
         );
         expect(original.header.rev, 'backup');
-        await File(
-          '${folder.path}/$name',
-        ).copy('${folder.path}/$yesterday');
+        await File('${folder.path}/$name').copy('${folder.path}/$yesterday');
         await addRecord('mais um');
 
         await ServiceConfig.sharedPreferences!.setString(
@@ -648,13 +697,21 @@ void main() {
           yesterday,
         );
         await AutomaticWrites.run(HybridSync.startup);
-        expect(await titles(), containsAll(['segredo local', 'depois do backup']));
+        expect(
+          await titles(),
+          containsAll(['segredo local', 'depois do backup']),
+        );
         expect(await titles(), isNot(contains('mais um')));
         expect(
-          ServiceConfig.sharedPreferences!.getString('hybridSyncRestorePending'),
+          ServiceConfig.sharedPreferences!.getString(
+            'hybridSyncRestorePending',
+          ),
           isNull,
         );
-        expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'), isTrue);
+        expect(
+          ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'),
+          isTrue,
+        );
       });
     });
 
@@ -665,8 +722,10 @@ void main() {
       expect(HybridSync.lastEvent.value, contains('Senha errada'));
 
       await HybridSync.disable();
-      await HybridSync.configure(path: folder.path, newPassword: password)
-          .then((error) => expect(error, isNotNull));
+      await HybridSync.configure(
+        path: folder.path,
+        newPassword: password,
+      ).then((error) => expect(error, isNotNull));
     });
 
     test('a newer database leaves the data alone, read-only', () async {
@@ -683,10 +742,7 @@ void main() {
 
     test('a breaking change from a newer app: read-only, nothing is sent '
         'nor applied', () async {
-      await writeFromOtherDevice(
-        'do outro',
-        compat: HybridSync.dataCompat + 1,
-      );
+      await writeFromOtherDevice('do outro', compat: HybridSync.dataCompat + 1);
       final newer = await snapshotFile.readAsString();
       await AutomaticWrites.run(HybridSync.startup);
       expect(await titles(), ['segredo local']);
