@@ -1,4 +1,3 @@
-
 import 'package:aupp/budget_plan/budget-plan.dart';
 import 'package:aupp/budget_plan/budget-plan-groups.dart'
     show showBudgetGroupPicker;
@@ -208,11 +207,36 @@ class EditRecordPageState extends State<EditRecordPage> {
   Wallet? _cashWallet;
 
   /// Source of a new record: a "Manual" one moves paper money, never the
-  /// default wallet; estimates and transfers stay on the default wallet.
-  Wallet? get _lockedSource =>
-      !_isEstimate && _selectedDestinationWallet == null
-      ? _cashWallet ?? _defaultWallet
-      : _defaultWallet;
+  /// default wallet; an estimate goes where it will be paid from
+  /// ([_estimateWallet]); transfers stay on the default wallet.
+  Wallet? get _lockedSource => _selectedDestinationWallet != null
+      ? _defaultWallet
+      : _isEstimate
+      ? _estimateWallet
+      : _cashWallet ?? _defaultWallet;
+
+  /// An estimate paid in paper money ("Dinheiro" as its way to pay).
+  bool get _isCashEstimate =>
+      _isEstimate && _selectedTags.contains(DinzoSyncService.cashTag);
+
+  /// Where an estimate takes the money from: paper money is the paper money
+  /// wallet; anything else waits on the default wallet (the banks) until the
+  /// real one comes from the Dinzo.
+  Wallet? get _estimateWallet =>
+      _isCashEstimate ? _cashWallet ?? _defaultWallet : _defaultWallet;
+
+  /// The source shown and saved follows an estimate's way to pay: paper
+  /// money moves it to the paper money wallet, and away from it to the
+  /// default wallet. Any other wallet chosen by hand stays.
+  void _followEstimateWallet() {
+    if (!_isEstimate || _sourceLocked) return;
+    if (_isCashEstimate) {
+      _selectedWallet = _cashWallet ?? _selectedWallet;
+    } else if (_cashWallet != null && _selectedWallet?.id == _cashWallet!.id) {
+      _selectedWallet = _defaultWallet;
+    }
+  }
+
   final _walletNameSizeGroup = AutoSizeGroup();
   final _dateTimeSizeGroup = AutoSizeGroup();
 
@@ -1406,7 +1430,14 @@ class EditRecordPageState extends State<EditRecordPage> {
   }
 
   /// Ways an estimate can say it will be paid (one at most, as a bank).
-  static const _estimateMethods = ['Pix', 'Boleto', 'Crédito', 'Débito'];
+  /// Paper money has no bank ([_pickPaymentTag]).
+  static const _estimateMethods = [
+    'Pix',
+    'Boleto',
+    'Crédito',
+    'Débito',
+    DinzoSyncService.cashTag,
+  ];
 
   /// The user's banks: those on the records (as in Contas), for an
   /// estimate's bank.
@@ -1446,43 +1477,24 @@ class EditRecordPageState extends State<EditRecordPage> {
     } else {
       final method = _selectedTags.where(_estimateMethods.contains).firstOrNull;
       final bank = _selectedTags.where(_isBank).firstOrNull;
-      _selectedTags = {
-        DinzoSyncService.estimateTag,
-        ?method,
-        ?bank,
-        ...kept,
-      };
+      _selectedTags = {DinzoSyncService.estimateTag, ?method, ?bank, ...kept};
     }
   }
 
-  static bool _isBank(String tag) => KnownTag.of(tag)?.kind == KnownTagKind.bank;
+  static bool _isBank(String tag) =>
+      KnownTag.of(tag)?.kind == KnownTagKind.bank;
 
   /// Estimates become a recurrent pattern tagged [estimateTag]; without a
-  /// repetition they occur once (end date = date). Returns false when the
-  /// date is not in the future (it would vanish right away).
-  bool _prepareEstimate() {
+  /// repetition they occur once (end date = date). Any date will do: an
+  /// occurrence stays, past ones too, until it is linked to the real record
+  /// or paid by hand ([EstimateLink]).
+  void _prepareEstimate() {
     _isEstimateChecked = true;
     final date = localDisplayDate ?? DateTime.now();
-    final today = DateTime.now();
-    if (!DateTime(
-      date.year,
-      date.month,
-      date.day,
-    ).isAfter(DateTime(today.year, today.month, today.day))) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'A estimativa precisa de uma data futura: ela some quando o dia chega.',
-          ),
-        ),
-      );
-      return false;
-    }
     if (recurrentPeriod == null) {
       recurrentPeriod = RecurrentPeriod.EveryMonth;
       localDisplayEndDate = date;
     }
-    return true;
   }
 
   /// "Estimativa" can be put on or taken off: a new record, a recurrence,
@@ -1522,7 +1534,13 @@ class EditRecordPageState extends State<EditRecordPage> {
       _selectedTags = Set.of(_occurrenceBefore!.tags);
       return;
     }
+    // A new record is paper money only because it was typed by hand: its
+    // estimate starts without a way to pay. A stored one keeps it.
+    if (on && record?.id == null) {
+      _selectedTags.remove(DinzoSyncService.cashTag);
+    }
     _applyOriginTag(isTransfer: _selectedDestinationWallet != null);
+    _followEstimateWallet();
   });
 
   /// "Fora do orçamento" means something on income and expenses only.
@@ -1547,25 +1565,31 @@ class EditRecordPageState extends State<EditRecordPage> {
       _isEstimate && !readOnly && !_fromDinzo && !_isLegacy;
 
   /// [tag] replaces the estimate's way to pay or bank (one of each).
+  /// Paper money has no bank: picking one drops the other.
   void _pickPaymentTag(String tag) => setState(() {
     if (_isBank(tag)) {
       _selectedTags.removeWhere(_isBank);
+      _selectedTags.remove(DinzoSyncService.cashTag);
     } else {
       _selectedTags.removeAll(_estimateMethods);
+      if (tag == DinzoSyncService.cashTag) _selectedTags.removeWhere(_isBank);
     }
     _selectedTags.add(tag);
+    _followEstimateWallet();
   });
 
-  /// Turns a record typed by hand into a one-off estimate on its date,
-  /// which must be ahead: the record goes, the estimate stays on the
-  /// default wallet until the real one comes from the Dinzo.
+  /// Turns a record typed by hand into a one-off estimate on its date: the
+  /// record goes, the estimate takes the money from where it will be paid
+  /// ([_estimateWallet]: paper money stays paper money).
   Future<void> _turnIntoEstimate() async {
-    if (!_prepareEstimate()) return;
+    _prepareEstimate();
     final storedId = record!.id;
-    _selectedWallet = _defaultWallet;
+    _selectedWallet = _estimateWallet;
     record!.recurrencePatternId = null;
-    await addOrUpdateRecurrentPattern();
-    await database.deleteRecordById(storedId);
+    // Deleted before the page closes: the list reloads as it closes.
+    await addOrUpdateRecurrentPattern(
+      beforeClose: () => database.deleteRecordById(storedId),
+    );
   }
 
   /// The same Pix every month (e.g. to a person): a key, so each occurrence
@@ -1620,17 +1644,16 @@ class EditRecordPageState extends State<EditRecordPage> {
       subtitle: code == null && !unknown
           ? null
           : Text(
-        [
-          if (code != null) '${Record.paymentCodeKind(code)} · $code',
-          if (unknown)
-            'O código não trouxe o vencimento: confira a data acima e salve.',
-        ].join('\n'),
-        maxLines: unknown ? 4 : 2,
-        overflow: TextOverflow.ellipsis,
-        style: unknown
-            ? TextStyle(color: Theme.of(context).colorScheme.error)
-            : null,
-      ),
+              [
+                if (code != null) '${Record.paymentCodeKind(code)} · $code',
+                if (unknown) 'O código não trouxe o vencimento: confira a data acima e salve.',
+              ].join('\n'),
+              maxLines: unknown ? 4 : 2,
+              overflow: TextOverflow.ellipsis,
+              style: unknown
+                  ? TextStyle(color: Theme.of(context).colorScheme.error)
+                  : null,
+            ),
       trailing: code == null
           ? null
           : FilledButton.icon(
@@ -1871,7 +1894,9 @@ class EditRecordPageState extends State<EditRecordPage> {
   Future<void> _pickBudgetGroup(Category category) async {
     final picked = await showBudgetGroupPicker(
       context,
-      title: record!.title?.isNotEmpty == true ? record!.title! : category.name!,
+      title: record!.title?.isNotEmpty == true
+          ? record!.title!
+          : category.name!,
       current: _budgetGroupOf(category),
     );
     if (picked == null || !mounted) return;
@@ -1992,21 +2017,25 @@ class EditRecordPageState extends State<EditRecordPage> {
         startingDateHasChanged;
   }
 
-  addOrUpdateRecurrentPattern({id}) async {
+  /// [beforeClose] runs once the pattern is saved, before the page closes.
+  addOrUpdateRecurrentPattern({
+    id,
+    Future<void> Function()? beforeClose,
+  }) async {
     _resolvePendingAmountExpression();
     final title = record!.title?.trim();
     if (title != null && title.isNotEmpty) record!.title = titleCasePtBr(title);
 
     // Assign wallet and transfer fields before creating the pattern
     if (_sourceLocked) _selectedWallet = _lockedSource;
-    // A recurrence turned estimate waits on the default wallet; turned real,
-    // it is paper money.
+    // A recurrence turned estimate goes where it will be paid from; turned
+    // real, it is paper money.
     final before = passedRecurrentRecordPattern;
     if (before != null &&
         _selectedDestinationWallet == null &&
         before.tags.contains(DinzoSyncService.estimateTag) != _isEstimate) {
       if (_isEstimate) {
-        _selectedWallet = _defaultWallet;
+        _selectedWallet = _estimateWallet;
       } else if (_cashWallet == null) {
         _askForCashWallet();
         return;
@@ -2067,6 +2096,7 @@ class EditRecordPageState extends State<EditRecordPage> {
     } else {
       await database.addRecurrentRecordPattern(recordPattern);
     }
+    await beforeClose?.call();
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
@@ -2184,7 +2214,9 @@ class EditRecordPageState extends State<EditRecordPage> {
               Divider(height: 1),
             ],
             // Money that came in may undo an expense (RefundLink).
-            if (!readOnly && record?.id != null && RefundLinkTile.shows(record)) ...[
+            if (!readOnly &&
+                record?.id != null &&
+                RefundLinkTile.shows(record)) ...[
               RefundLinkTile(record: record!),
               Divider(height: 1),
             ],
@@ -2214,8 +2246,7 @@ class EditRecordPageState extends State<EditRecordPage> {
   /// can be put on or taken off.
   Widget _createTagsSection() {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    bool removable(String tag) =>
-        tag == outOfBudgetTag
+    bool removable(String tag) => tag == outOfBudgetTag
         ? _canMarkOutOfBudget
         : tag == DinzoSyncService.estimateTag
         ? _canToggleEstimate
@@ -2223,7 +2254,10 @@ class EditRecordPageState extends State<EditRecordPage> {
     void remove(String tag) {
       if (tag == outOfBudgetTag) return _setOutOfBudget(false);
       if (tag == DinzoSyncService.estimateTag) return _setEstimate(false);
-      setState(() => _selectedTags.remove(tag));
+      setState(() {
+        _selectedTags.remove(tag);
+        _followEstimateWallet();
+      });
     }
 
     final suggestions = <(String, VoidCallback)>[
@@ -2234,8 +2268,9 @@ class EditRecordPageState extends State<EditRecordPage> {
       if (_picksPayment) ...[
         for (final m in _estimateMethods)
           if (!_selectedTags.contains(m)) (m, () => _pickPaymentTag(m)),
-        for (final b in _myBanks)
-          if (!_selectedTags.contains(b)) (b, () => _pickPaymentTag(b)),
+        if (!_selectedTags.contains(DinzoSyncService.cashTag))
+          for (final b in _myBanks)
+            if (!_selectedTags.contains(b)) (b, () => _pickPaymentTag(b)),
       ],
     ];
     return Container(
@@ -2335,6 +2370,11 @@ class EditRecordPageState extends State<EditRecordPage> {
                     await _saveOccurrence();
                     return;
                   }
+                  // Paper money needs its wallet, estimate or not.
+                  if (_isCashEstimate && _cashWallet == null) {
+                    _askForCashWallet();
+                    return;
+                  }
                   if (_becomesEstimate) {
                     await _turnIntoEstimate();
                     return;
@@ -2347,11 +2387,9 @@ class EditRecordPageState extends State<EditRecordPage> {
                     _askForCashWallet();
                     return;
                   }
-                  // A new estimate needs a future date; an existing one
-                  // (its pattern) keeps its dates.
-                  if (_isEstimate && _sourceLocked && !_prepareEstimate()) {
-                    return;
-                  }
+                  // A new estimate happens once unless it repeats; an
+                  // existing one (its pattern) keeps its dates.
+                  if (_isEstimate && _sourceLocked) _prepareEstimate();
                   if (isARecurrentPattern()) {
                     String? recurrentPatternId;
                     if (passedRecurrentRecordPattern != null) {

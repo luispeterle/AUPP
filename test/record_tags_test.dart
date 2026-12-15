@@ -8,6 +8,7 @@ import 'package:aupp/components/tag_chip.dart';
 import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/models/record.dart';
+import 'package:aupp/models/recurrent-record-pattern.dart';
 import 'package:aupp/models/wallet.dart';
 import 'package:aupp/records/edit-record-page.dart';
 import 'package:aupp/services/service-config.dart';
@@ -142,10 +143,9 @@ void main() {
     await open(tester);
     await tapChip(tester, 'Estimativa');
     expect(chips(tester).keys, containsAll(['Pix', 'Crédito', 'C6']));
-    expect(
-      chips(tester).keys,
-      isNot(anyOf(contains('Dinheiro'), contains('Transferência'))),
-    );
+    expect(chips(tester).keys, isNot(contains('Transferência')));
+    // Paper money is a way to pay too, offered but not picked.
+    expect(chips(tester)['Dinheiro'], isTrue);
     // Only the user's banks, not the whole catalogue.
     expect(chips(tester).keys, isNot(contains('Itaú')));
 
@@ -171,6 +171,70 @@ void main() {
     expect(again, {'Manual', 'Dinheiro'});
     await tester.pump(const Duration(seconds: 3));
     await settle(tester);
+  });
+
+  Future<List<RecurrentRecordPattern>> patterns(WidgetTester tester) async {
+    late List<RecurrentRecordPattern> all;
+    await tester.runAsync(() async {
+      all = await ServiceConfig.database.getRecurrentRecordPatterns();
+    });
+    return all;
+  }
+
+  testWidgets('an estimate paid in paper money leaves the paper money wallet, '
+      'even today', (tester) async {
+    await addWallets(tester);
+    await tester.runAsync(() async {
+      await ServiceConfig.database.addRecord(
+        Record(-5, 'Café', _category, DateTime.utc(2026, 1, 5), tags: {'C6'}),
+      );
+    });
+    await open(tester);
+    await tapChip(tester, 'Estimativa');
+    await tapChip(tester, 'C6');
+    await tapChip(tester, 'Dinheiro');
+    // Paper money has no bank: the bank goes, and none is offered.
+    expect(chips(tester).keys, isNot(contains('C6')));
+    expect(find.text('Dinheiro em Papel'), findsWidgets);
+
+    await tester.enterText(find.byType(TextFormField).first, '40');
+    await save(tester);
+    final saved = await patterns(tester);
+    expect(saved, hasLength(1));
+    expect(saved.single.walletId, papelId);
+    expect(saved.single.tags, {'Estimativa', 'Dinheiro'});
+  });
+
+  testWidgets('paper money turned estimate stays paper money, once', (
+    tester,
+  ) async {
+    await addWallets(tester);
+    late int id;
+    await tester.runAsync(() async {
+      id = await ServiceConfig.database.addRecord(
+        Record(
+          -1000,
+          'Contas de janeiro',
+          _category,
+          DateTime.now().toUtc(),
+          walletId: papelId,
+          tags: {'Manual', 'Dinheiro'},
+        ),
+      );
+    });
+    await open(tester, record: await stored(tester, id));
+    await tapChip(tester, 'Estimativa');
+    await save(tester);
+
+    final saved = await patterns(tester);
+    expect(saved, hasLength(1));
+    expect(saved.single.walletId, papelId);
+    expect(saved.single.tags, {'Estimativa', 'Dinheiro'});
+    late Record? gone;
+    await tester.runAsync(() async {
+      gone = await ServiceConfig.database.getRecordById(id);
+    });
+    expect(gone, isNull);
   });
 
   testWidgets('a hand record with other tags is saved as paper money', (
