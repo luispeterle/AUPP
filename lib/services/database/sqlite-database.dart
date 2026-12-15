@@ -34,7 +34,7 @@ class SqliteDatabase implements DatabaseInterface {
 
   SqliteDatabase._privateConstructor();
   static final SqliteDatabase instance = SqliteDatabase._privateConstructor();
-  static int get version => 36;
+  static int get version => 37;
   static Database? _db;
 
   static const String databaseFileName = 'movements.db';
@@ -663,8 +663,11 @@ class SqliteDatabase implements DatabaseInterface {
       for (var record in records) {
         if (record == null) continue;
         record.id = null;
+        // A Dinzo transaction already here stays one record (the schema
+        // refuses a second): it is left out, never failing the batch.
         batch.rawInsert(
-          'INSERT INTO records ($_insertColumns) '
+          'INSERT${record.dinzoId == null ? '' : ' OR IGNORE'} '
+          'INTO records ($_insertColumns) '
           'VALUES ($_insertPlaceholders)',
           _insertValues(record),
         );

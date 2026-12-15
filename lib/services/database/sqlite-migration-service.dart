@@ -1,5 +1,6 @@
 import 'package:aupp/dinzo/dinzo-default-categories.dart';
 import 'package:aupp/services/database/change-log.dart';
+import 'package:aupp/services/database/dinzo-duplicates.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../logger.dart';
@@ -96,8 +97,10 @@ class SqliteMigrationService {
   static const _forkTagsTable =
       'CREATE TABLE fork_tags (name TEXT PRIMARY KEY)';
 
+  /// One record per Dinzo transaction ([removeDinzoDuplicates]).
   static const _recordsIndex =
-      'CREATE INDEX IF NOT EXISTS idx_records_dinzo_id ON records(dinzo_id)';
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_records_dinzo_id '
+      'ON records(dinzo_id) WHERE dinzo_id IS NOT NULL';
 
   static Future<void> _createRecordTriggers(DatabaseExecutor db) async {
     await db.execute("""
@@ -154,11 +157,19 @@ class SqliteMigrationService {
     'Transferência',
   ];
 
-  /// Every device is on the current schema: a database from before it is
-  /// not converted.
+  /// Only 36 → 37 is converted (one record per Dinzo transaction); a
+  /// database from before that is not.
   static Future<void> onUpgrade(
-      Database db, int oldVersion, int newVersion) async {
-    throw StateError('Banco de dados antigo demais (versão $oldVersion)');
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion != 36 || newVersion != 37) {
+      throw StateError('Banco de dados antigo demais (versão $oldVersion)');
+    }
+    await removeDinzoDuplicates(db, device: 'Atualização do app');
+    await db.execute('DROP INDEX IF EXISTS idx_records_dinzo_id');
+    await db.execute(_recordsIndex);
   }
 
   static Future<void> onCreate(Database db, int version) async {
