@@ -495,6 +495,39 @@ void main() {
       );
     });
 
+    test('the card used goes in the notes, below the bank line', () {
+      final t = DinzoTransaction.fromJson({
+        'id': 'c',
+        'date': '2026-10-05',
+        'type': 'DEBIT',
+        'amount': 20,
+        'description': 'LOJA',
+        'account_id': 'card',
+        'card_number': '4321',
+      });
+      expect(
+        plan([t]).ofKind(DinzoPlanKind.create).single.description,
+        'No banco: LOJA\nCartão final 4321',
+      );
+      // Records already here get it too, keeping the user's lines.
+      expect(
+        DinzoSyncEngine.notesWithBankName('minha nota\nNo banco: LOJA', t),
+        'minha nota\nNo banco: LOJA\nCartão final 4321',
+      );
+      expect(
+        DinzoSyncEngine.notesWithBankName(
+          'No banco: LOJA\nCartão final 1111\nminha nota',
+          t,
+        ),
+        'No banco: LOJA\nCartão final 4321\nminha nota',
+      );
+      // Without a card (a Pix, a bank fee), no line.
+      expect(
+        plan([tx('p')]).ofKind(DinzoPlanKind.create).single.description,
+        'No banco: LOJA',
+      );
+    });
+
     DinzoTransaction named(String description, String original) =>
         DinzoTransaction(
           id: 'n',
