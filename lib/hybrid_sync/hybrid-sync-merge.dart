@@ -48,6 +48,15 @@ class _Table {
   final List<(String, String)> references;
   final String titleColumn;
 
+  /// Rows created on both devices with the same content (and no [natural]
+  /// identity) are the same row. Not for records: two equal charges on the
+  /// same day are two.
+  final bool sameByContent;
+
+  /// What no two rows may share (the schema refuses it): rows with the same
+  /// value are one, wherever each device numbered it ([_foldUnique]).
+  final String? Function(Map<String, Object?> row)? unique;
+
   const _Table(
     this.name, {
     required this.key,
@@ -57,6 +66,8 @@ class _Table {
     this.natural,
     this.references = const [],
     this.titleColumn = 'name',
+    this.sameByContent = true,
+    this.unique,
   });
 }
 
@@ -75,6 +86,9 @@ String? _recordIdentity(Map<String, Object?> row) {
   if (recurrence != null) return 'rec:$recurrence:${row['datetime']}';
   return null;
 }
+
+/// One record per Dinzo transaction (the schema-37 index).
+String? _dinzoId(Map<String, Object?> row) => row['dinzo_id'] as String?;
 
 /// In this order: what is referenced comes before what references it.
 const _tables = [
@@ -108,6 +122,8 @@ const _tables = [
     key: ['id'],
     autoId: true,
     natural: _recordIdentity,
+    sameByContent: false,
+    unique: _dinzoId,
     references: [('records_tags', 'record_id')],
     titleColumn: 'title',
   ),
@@ -188,7 +204,9 @@ Future<Map<String, Map<String, Object?>>> _rows(
   final tags = <Object?, List<String>>{};
   if (table.name == 'records') {
     for (final tag in await db.query('records_tags')) {
-      tags.putIfAbsent(tag['record_id'], () => []).add(tag['tag_name'] as String);
+      tags
+          .putIfAbsent(tag['record_id'], () => [])
+          .add(tag['tag_name'] as String);
     }
   }
   return {
@@ -236,6 +254,7 @@ Future<void> _mergeTable(
   final b = await _rows(base, table, columns);
   final r = await _rows(remote, table, columns);
   if (table.autoId) await _alignIds(tx, table, b, r);
+  if (table.unique != null) await _foldUnique(tx, table, b, r, report);
   final l = await _rows(tx, table);
   for (final key in {...b.keys, ...r.keys}) {
     final baseRow = b[key], remoteRow = r[key], localRow = l[key];
@@ -333,7 +352,7 @@ Future<void> _alignIds(
     final identity = table.natural?.call(row);
     var mine = identity == null ? null : byIdentity[identity];
     if (mine != null && matched.contains(mine)) mine = null;
-    mine ??= byContent[_content(row)];
+    if (table.sameByContent) mine ??= byContent[_content(row)];
     if (mine == null || matched.contains(mine)) continue;
     matched.add(mine);
     if (mine != key) moves[int.parse(mine)] = int.parse(key);
@@ -375,13 +394,80 @@ Future<void> _alignIds(
   }
 }
 
-Future<void> _renumber(Transaction tx, _Table table, int from, int to) async {
-  await tx.rawUpdate('UPDATE ${table.name} SET id = ? WHERE id = ?', [to, from]);
-  for (final (other, column) in table.references) {
-    await tx.rawUpdate(
-      'UPDATE $other SET $column = ? WHERE $column = ?',
-      [to, from],
+/// Rows sharing [_Table.unique] are one row, under the id the other device
+/// knows: what the other device created again (it lost the row, or brought
+/// it twice) folds into the row here; what was created here over a row both
+/// already share folds into that one, its tags too. Anything still repeated
+/// afterwards breaks the schema's index and the whole merge is undone.
+Future<void> _foldUnique(
+  Transaction tx,
+  _Table table,
+  Map<String, Map<String, Object?>> b,
+  Map<String, Map<String, Object?>> r,
+  MergeReport report,
+) async {
+  final unique = table.unique!;
+  final l = await _rows(tx, table);
+  final localKey = <String, String>{};
+  for (final e in l.entries) {
+    final u = unique(e.value);
+    if (u != null) localKey.putIfAbsent(u, () => e.key);
+  }
+  for (final key in r.keys.toList()) {
+    final row = r[key]!;
+    final u = unique(row);
+    if (u == null || b.containsKey(key)) continue;
+    final target = localKey[u];
+    if (target == null || target == key) continue;
+    final moved = r.remove(key)!;
+    if (!r.containsKey(target)) {
+      r[target] = {...moved, 'id': int.parse(target)};
+    }
+    report.conflicts.add(
+      '${_title(table, moved)}: a mesma transação da Dinzo estava em dois '
+      'lançamentos, ficou um',
     );
+  }
+  final sharedKey = <String, String>{};
+  for (final source in [b, r]) {
+    for (final e in source.entries) {
+      final u = unique(e.value);
+      if (u != null) sharedKey.putIfAbsent(u, () => e.key);
+    }
+  }
+  for (final e in l.entries) {
+    final u = unique(e.value);
+    if (u == null || b.containsKey(e.key)) continue;
+    final target = sharedKey[u];
+    if (target == null || target == e.key) continue;
+    final from = int.parse(e.key), to = int.parse(target);
+    if (l.containsKey(target)) {
+      await tx.rawInsert(
+        'INSERT OR IGNORE INTO records_tags (record_id, tag_name) '
+        'SELECT ?, tag_name FROM records_tags WHERE record_id = ?',
+        [to, from],
+      );
+      await tx.delete(table.name, where: 'id = ?', whereArgs: [from]);
+    } else {
+      await _renumber(tx, table, from, to);
+    }
+    report.conflicts.add(
+      '${_title(table, e.value)}: a mesma transação da Dinzo estava em dois '
+      'lançamentos, ficou um',
+    );
+  }
+}
+
+Future<void> _renumber(Transaction tx, _Table table, int from, int to) async {
+  await tx.rawUpdate('UPDATE ${table.name} SET id = ? WHERE id = ?', [
+    to,
+    from,
+  ]);
+  for (final (other, column) in table.references) {
+    await tx.rawUpdate('UPDATE $other SET $column = ? WHERE $column = ?', [
+      to,
+      from,
+    ]);
   }
 }
 
@@ -411,9 +497,16 @@ Future<void> _put(
   if (table.name == 'records') {
     final tags = row[_tagsColumn] as String? ?? '';
     if (current != null && current[_tagsColumn] == tags) return;
-    await tx.delete('records_tags', where: 'record_id = ?', whereArgs: [row['id']]);
+    await tx.delete(
+      'records_tags',
+      where: 'record_id = ?',
+      whereArgs: [row['id']],
+    );
     for (final tag in tags.isEmpty ? const <String>[] : tags.split('\u0001')) {
-      await tx.insert('records_tags', {'record_id': row['id'], 'tag_name': tag});
+      await tx.insert('records_tags', {
+        'record_id': row['id'],
+        'tag_name': tag,
+      });
     }
   }
 }
@@ -491,12 +584,10 @@ Future<void> _repairReferences(
       'c WHERE c.name = $table.category_name '
       'AND c.category_type = $table.category_type)',
     )) {
-      await restore(
-        'categories',
-        'name = ? AND category_type = ?',
-        [row['name'], row['type']],
-        'Categoria "${row['name']}"',
-      );
+      await restore('categories', 'name = ? AND category_type = ?', [
+        row['name'],
+        row['type'],
+      ], 'Categoria "${row['name']}"');
     }
   }
 }
@@ -567,7 +658,14 @@ Object? _mergeValue(
   final lists = [was, mine, theirs].map(_asIdList).toList();
   if (lists[1] != null && lists[2] != null) {
     final base = lists[0] ?? const <String, dynamic>{};
-    final merged = _mergeMap(base, lists[1]!, lists[2]!, remoteWins, conflicts, path);
+    final merged = _mergeMap(
+      base,
+      lists[1]!,
+      lists[2]!,
+      remoteWins,
+      conflicts,
+      path,
+    );
     // Their order, then what only this side has.
     final order = [
       ...lists[2]!.keys,

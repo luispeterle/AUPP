@@ -114,8 +114,10 @@ void main() {
     for (final db in [base, remote]) {
       await db.execute('ALTER TABLE records ADD COLUMN only_there INTEGER');
     }
-    await remote.update('records', {'value': -1100, 'only_there': 1},
-        where: 'id = 1');
+    await remote.update('records', {
+      'value': -1100,
+      'only_there': 1,
+    }, where: 'id = 1');
     await addRecord(remote, 'internet', id: 3, value: -90);
     final report = await merge();
     final rows = await records();
@@ -133,46 +135,144 @@ void main() {
     expect((row['value'], row['description']), (-1100, 'pago'));
   });
 
-  test('the same field on both: the most recent edit, and it is reported',
-      () async {
-    await remote.update('records', {'value': -1100}, where: 'id = 1');
-    await local.update('records', {'value': -1200}, where: 'id = 1');
-    var report = await merge(remoteWins: false);
-    expect((await records())['aluguel']!['value'], -1200);
-    expect(report.conflicts.single, contains('aluguel'));
+  test(
+    'the same field on both: the most recent edit, and it is reported',
+    () async {
+      await remote.update('records', {'value': -1100}, where: 'id = 1');
+      await local.update('records', {'value': -1200}, where: 'id = 1');
+      var report = await merge(remoteWins: false);
+      expect((await records())['aluguel']!['value'], -1200);
+      expect(report.conflicts.single, contains('aluguel'));
 
-    report = await merge(remoteWins: true);
-    expect((await records())['aluguel']!['value'], -1100);
+      report = await merge(remoteWins: true);
+      expect((await records())['aluguel']!['value'], -1100);
+    },
+  );
+
+  test(
+    'records created on both with the same id: both stay, tags follow',
+    () async {
+      final there = await addRecord(remote, 'feira', tags: ['Pix']);
+      final here = await addRecord(local, 'padaria', tags: ['Débito']);
+      expect(here, there);
+      await merge();
+      final rows = await records();
+      expect(rows.keys, containsAll(['feira', 'padaria']));
+      expect(rows['feira']!['id'], there);
+      final moved = rows['padaria']!['id'] as int;
+      expect(moved, isNot(there));
+      expect(await tagsOf(there), ['Pix']);
+      expect(await tagsOf(moved), ['Débito']);
+      // The next record gets an id nobody has.
+      expect(await addRecord(local, 'novo'), greaterThan(moved));
+    },
+  );
+
+  test(
+    'the same Dinzo transaction brought by both devices becomes one',
+    () async {
+      await addRecord(remote, 'outro', id: 3);
+      final there = await addRecord(remote, 'mercado', id: 4, dinzoId: 'tx-1');
+      await addRecord(
+        local,
+        'mercado',
+        id: 3,
+        dinzoId: 'tx-1',
+        tags: ['Crédito'],
+      );
+      await merge(remoteWins: false);
+      final rows = await records();
+      expect(rows['mercado']!['id'], there);
+      expect(rows.keys.where((t) => t == 'mercado'), hasLength(1));
+      expect(rows['outro']!['id'], 3);
+      expect(await tagsOf(there), ['Crédito']);
+    },
+  );
+
+  Future<List<Map<String, Object?>>> withDinzo(String id) =>
+      local.query('records', where: 'dinzo_id = ?', whereArgs: [id]);
+
+  /// Base, local and remote all have record 5, transaction 'a'.
+  Future<void> sharedDinzoRecord() async {
+    await addRecord(base, 'cabide', id: 5, value: -58.85, dinzoId: 'a');
+    await split();
+  }
+
+  test('same dinzo id under another id there becomes one here', () async {
+    await sharedDinzoRecord();
+    // The other device lost 5 and brought the transaction again as 9.
+    await remote.delete('records', where: 'id = 5');
+    await addRecord(remote, 'cabide', id: 9, value: -60, dinzoId: 'a');
+    await merge();
+    final rows = await withDinzo('a');
+    expect(rows, hasLength(1));
+    expect(rows.single['id'], 5);
+    expect(rows.single['value'], -60);
   });
 
-  test('records created on both with the same id: both stay, tags follow',
-      () async {
-    final there = await addRecord(remote, 'feira', tags: ['Pix']);
-    final here = await addRecord(local, 'padaria', tags: ['Débito']);
+  test('remote keeps both: the extra one is not brought', () async {
+    await sharedDinzoRecord();
+    // The other device's copy is from before the schema-37 index.
+    await remote.execute('DROP INDEX idx_records_dinzo_id');
+    await addRecord(remote, 'cabide', id: 9, value: -58.85, dinzoId: 'a');
+    await merge();
+    final rows = await withDinzo('a');
+    expect(rows, hasLength(1));
+    expect(rows.single['id'], 5);
+  });
+
+  test('created here twice over a shared row: the shared one stays', () async {
+    await addRecord(base, 'cabide', id: 5, value: -58.85, dinzoId: 'a');
+    await split();
+    // Without the schema-37 index, as an old local copy could be.
+    await local.execute('DROP INDEX idx_records_dinzo_id');
+    await addRecord(
+      local,
+      'cabide',
+      id: 12,
+      value: -58.85,
+      dinzoId: 'a',
+      tags: ['Nubank'],
+    );
+    await merge();
+    final rows = await withDinzo('a');
+    expect(rows, hasLength(1));
+    expect(rows.single['id'], 5);
+    expect(await tagsOf(5), ['Nubank']);
+  });
+
+  test('a merge that would repeat a dinzo id fails whole', () async {
+    // An old base and other device still hold a pair; here it is one.
+    await base.execute('DROP INDEX idx_records_dinzo_id');
+    await addRecord(base, 'cabide', id: 5, value: -58.85, dinzoId: 'a');
+    await addRecord(base, 'cabide 2', id: 9, value: -58.85, dinzoId: 'a');
+    await split();
+    await local.delete('records', where: 'id = 9');
+    // This device is on schema 37.
+    await local.execute(
+      'CREATE UNIQUE INDEX idx_records_dinzo_id ON records(dinzo_id) '
+      'WHERE dinzo_id IS NOT NULL',
+    );
+    await local.update('records', {'value': -1}, where: 'id = 1');
+    await remote.update('records', {'value': -61}, where: 'id = 9');
+    await expectLater(merge(), throwsA(isA<DatabaseException>()));
+    expect(await withDinzo('a'), hasLength(1));
+    // Nothing of the merge stayed.
+    final rows = await records();
+    expect(rows['aluguel']!['value'], -1);
+  });
+
+  test('two equal hand records are two', () async {
+    final there = await addRecord(remote, 'C6 Tag', value: -7.5);
+    final here = await addRecord(local, 'C6 Tag', value: -7.5);
     expect(here, there);
     await merge();
-    final rows = await records();
-    expect(rows.keys, containsAll(['feira', 'padaria']));
-    expect(rows['feira']!['id'], there);
-    final moved = rows['padaria']!['id'] as int;
-    expect(moved, isNot(there));
-    expect(await tagsOf(there), ['Pix']);
-    expect(await tagsOf(moved), ['Débito']);
-    // The next record gets an id nobody has.
-    expect(await addRecord(local, 'novo'), greaterThan(moved));
-  });
-
-  test('the same Dinzo transaction brought by both devices becomes one',
-      () async {
-    await addRecord(remote, 'outro', id: 3);
-    final there = await addRecord(remote, 'mercado', id: 4, dinzoId: 'tx-1');
-    await addRecord(local, 'mercado', id: 3, dinzoId: 'tx-1', tags: ['Crédito']);
-    await merge(remoteWins: false);
-    final rows = await records();
-    expect(rows['mercado']!['id'], there);
-    expect(rows.keys.where((t) => t == 'mercado'), hasLength(1));
-    expect(rows['outro']!['id'], 3);
-    expect(await tagsOf(there), ['Crédito']);
+    final tolls = await local.query(
+      'records',
+      where: 'title = ?',
+      whereArgs: ['C6 Tag'],
+    );
+    expect(tolls, hasLength(2));
   });
 
   test('deleted there, untouched here: goes; edited here: stays', () async {
@@ -193,11 +293,24 @@ void main() {
   });
 
   test('a wallet created on both with the same name becomes one', () async {
-    await remote.insert('wallets', {'id': 2, 'name': 'Viagem', 'kind': 'normal'});
-    await remote.insert('wallets', {'id': 3, 'name': 'Carro', 'kind': 'normal'});
+    await remote.insert('wallets', {
+      'id': 2,
+      'name': 'Viagem',
+      'kind': 'normal',
+    });
+    await remote.insert('wallets', {
+      'id': 3,
+      'name': 'Carro',
+      'kind': 'normal',
+    });
     await local.insert('wallets', {'id': 2, 'name': 'Carro', 'kind': 'normal'});
     final id = await addRecord(local, 'gasolina');
-    await local.update('records', {'wallet_id': 2}, where: 'id = ?', whereArgs: [id]);
+    await local.update(
+      'records',
+      {'wallet_id': 2},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
     await merge();
     final wallets = {
       for (final row in await local.query('wallets')) row['name']: row['id'],
@@ -258,16 +371,25 @@ void main() {
     test('a coin bought here and another there both stay', () {
       final btc = {'id': 'a', 'qty': 1};
       final result = mergePreferences(
-        base: {'assetLots': lots({'BTC': [btc]})},
+        base: {
+          'assetLots': lots({
+            'BTC': [btc],
+          }),
+        },
         local: {
           'assetLots': lots({
-            'BTC': [btc, {'id': 'b', 'qty': 2}],
+            'BTC': [
+              btc,
+              {'id': 'b', 'qty': 2},
+            ],
           }),
         },
         remote: {
           'assetLots': lots({
             'BTC': [btc],
-            'XMR': [{'id': 'c', 'qty': 3}],
+            'XMR': [
+              {'id': 'c', 'qty': 3},
+            ],
           }),
         },
         remoteWins: true,
