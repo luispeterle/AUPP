@@ -437,6 +437,16 @@ class DinzoSyncService {
     }).toList();
   }
 
+  /// The record's link marked as kept, when applying leaves a removal of a
+  /// transaction gone from the Dinzo unselected; null otherwise.
+  static String? keptSnapshot(DinzoPlanItem item) =>
+      item.kind == DinzoPlanKind.remove &&
+          !item.selected &&
+          item.skipReason == null &&
+          item.transaction == null
+      ? DinzoLink.keep(item.existing?.dinzoSnapshot)
+      : null;
+
   /// Applies the selected plan items, then reconciles the wallet to invest.
   /// The config (merchant rules, ignored ids...) is saved too, since the
   /// merge screen edits it.
@@ -564,7 +574,8 @@ class DinzoSyncService {
             ..addAll(d.tags);
           // A partial refund keeps its expense's category (RefundLink).
           final partialRefund =
-              record.refundLink != null && !record.isRefundPair &&
+              record.refundLink != null &&
+              !record.isRefundPair &&
               (record.value ?? 0) > 0;
           record
             ..value = d.value
@@ -582,6 +593,18 @@ class DinzoSyncService {
           result.updated++;
           break;
         case DinzoPlanKind.remove:
+          final keep = keptSnapshot(item);
+          if (keep != null &&
+              item.existing?.id != null &&
+              keep != item.existing!.dinzoSnapshot) {
+            // Gone from the Dinzo and kept: not asked again, on any device.
+            item.existing!.dinzoSnapshot = keep;
+            await db.updateRecordById(item.existing!.id, item.existing);
+            result.items.add(
+              '= ${item.existing!.title} mantido (sumiu da Dinzo, '
+              'registro ${item.existing!.id})',
+            );
+          }
           if (item.selected && item.existing?.id != null) {
             final r = item.existing!;
             result.items.add(
@@ -707,7 +730,10 @@ class DinzoSyncService {
           item.kind == DinzoPlanKind.skipped) {
         continue;
       }
-      final updated = DinzoSyncEngine.notesWithBankName(record!.description, tx);
+      final updated = DinzoSyncEngine.notesWithBankName(
+        record!.description,
+        tx,
+      );
       if (updated == record.description) continue;
       record.description = updated;
       notes[record.id!] = updated;
@@ -744,7 +770,8 @@ class DinzoSyncService {
     if (investments == null || investments.isEmpty) return const [];
     final engine = prepared.engine;
     final banksWithEntries = {
-      for (final tx in prepared.transactions) ?engine.bankOfAccount(tx.accountId),
+      for (final tx in prepared.transactions)
+        ?engine.bankOfAccount(tx.accountId),
       for (final r in await linkedRecords())
         ?engine.bankOfAccount(
           DinzoLink.fromJsonString(r.dinzoSnapshot)?.source.accountId,
