@@ -25,6 +25,10 @@ class DinzoTransaction {
   final int? installmentTotal;
   final bool hidden;
 
+  /// The card's last digits, as the bank sends them; null for what was not
+  /// paid by card (Pix, fees).
+  final String? cardNumber;
+
   DinzoTransaction({
     required this.id,
     required this.date,
@@ -40,6 +44,7 @@ class DinzoTransaction {
     this.installmentCurrent,
     this.installmentTotal,
     this.hidden = false,
+    this.cardNumber,
   });
 
   bool get isDebit => type == 'DEBIT';
@@ -64,6 +69,7 @@ class DinzoTransaction {
       installmentCurrent: installment?['current'] as int?,
       installmentTotal: installment?['total'] as int?,
       hidden: json['hide_from_results'] as bool? ?? false,
+      cardNumber: json['card_number'] as String?,
     );
   }
 }

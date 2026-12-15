@@ -1082,6 +1082,7 @@ class DinzoSyncEngine {
   }
 
   static const bankNamePrefix = 'No banco: ';
+  static const cardPrefix = 'Cartão final ';
 
   /// What the bank itself wrote, before any rename in Dinzo or here.
   static String? bankName(DinzoTransaction tx) {
@@ -1091,21 +1092,35 @@ class DinzoSyncEngine {
     return name.isEmpty ? null : name;
   }
 
-  /// [notes] with the "No banco: …" line holding [tx]'s [bankName]. That
-  /// line is the sync's; the rest of the notes is never touched.
+  /// [notes] with the lines that are the sync's: "No banco: …" ([bankName])
+  /// and "Cartão final …" (the card used, when there was one). The rest of
+  /// the notes is never touched.
   static String? notesWithBankName(String? notes, DinzoTransaction tx) {
     final name = bankName(tx);
-    if (name == null) return notes;
-    final line = '$bankNamePrefix$name';
-    if (notes == null || notes.trim().isEmpty) return line;
-    final lines = notes.split('\n');
-    final i = lines.indexWhere((l) => l.startsWith(bankNamePrefix));
-    if (i >= 0) {
-      lines[i] = line;
-    } else {
-      lines.add(line);
+    final card = tx.cardNumber?.trim();
+    final lines = notes == null || notes.trim().isEmpty
+        ? <String>[]
+        : notes.split('\n');
+    void put(String prefix, String line, {int? after}) {
+      final i = lines.indexWhere((l) => l.startsWith(prefix));
+      if (i >= 0) {
+        lines[i] = line;
+      } else if (after != null && after >= 0) {
+        lines.insert(after + 1, line);
+      } else {
+        lines.add(line);
+      }
     }
-    return lines.join('\n');
+
+    if (name != null) put(bankNamePrefix, '$bankNamePrefix$name');
+    if (card != null && card.isNotEmpty) {
+      put(
+        cardPrefix,
+        '$cardPrefix$card',
+        after: lines.indexWhere((l) => l.startsWith(bankNamePrefix)),
+      );
+    }
+    return lines.isEmpty ? notes : lines.join('\n');
   }
 
   /// [transactions] must cover the whole [from]..[to] window: a linked
