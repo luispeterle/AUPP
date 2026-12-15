@@ -97,9 +97,7 @@ class HybridSync {
   /// Device-only state pointing at the data being replaced (wallet ids change).
   /// The Dinzo key, other logins and the sync bookmarks stay: only the
   /// next sync's work depends on them.
-  static const _staleKeys = [
-    PreferencesKeys.budgetPlan,
-  ];
+  static const _staleKeys = [PreferencesKeys.budgetPlan];
   static const _staleKeyPrefixes = [
     'homePageWalletFilter_',
     'walletsTabWalletFilter_',
@@ -276,18 +274,16 @@ class HybridSync {
     final prefs = ServiceConfig.sharedPreferences!;
     final today = clock();
     final name = DailyBackup.nameFor(today, _deviceSlug);
-    if (sealed == null && !_backupStale && prefs.getString(_backupDayKey) == name) {
+    if (sealed == null &&
+        !_backupStale &&
+        prefs.getString(_backupDayKey) == name) {
       return;
     }
     if (await _localIsEmpty()) return;
     _backupStale = false;
     await _write(
       name,
-      sealed ??
-          await _sealCurrent(
-            rev: 'backup',
-            chain: const [],
-          ),
+      sealed ?? await _sealCurrent(rev: 'backup', chain: const []),
     );
     await prefs.setString(_backupDayKey, name);
     for (final old in backupsToDelete(await _listNames(), today)) {
@@ -298,8 +294,9 @@ class HybridSync {
   /// The backups in the folder, newest first.
   static Future<List<DailyBackup>> listBackups() async {
     if (!enabled) return const [];
-    final backups = (await _listNames()).map(DailyBackup.parse).nonNulls.toList()
-      ..sort((a, b) => b.day.compareTo(a.day));
+    final backups =
+        (await _listNames()).map(DailyBackup.parse).nonNulls.toList()
+          ..sort((a, b) => b.day.compareTo(a.day));
     return backups;
   }
 
@@ -330,10 +327,9 @@ class HybridSync {
   }
 
   static Future<(Uint8List, Uint8List)> _writeKey() async {
-    final salt =
-        _keyPassword == password && _keySalt != null
-            ? _keySalt!
-            : randomBytes(16);
+    final salt = _keyPassword == password && _keySalt != null
+        ? _keySalt!
+        : randomBytes(16);
     return (await _keyFor(salt), salt);
   }
 
@@ -342,7 +338,13 @@ class HybridSync {
     final exported = PreferencesBackupService.exportPreferences(prefs);
     final keys = exported.keys.toList()..sort();
     return sha256
-        .convert(utf8.encode(jsonEncode([for (final k in keys) [k, exported[k]]])))
+        .convert(
+          utf8.encode(
+            jsonEncode([
+              for (final k in keys) [k, exported[k]],
+            ]),
+          ),
+        )
         .toString();
   }
 
@@ -368,16 +370,21 @@ class HybridSync {
   // ---------------------------------------------------------------------------
   // Events from the app
 
-  /// After every database write.
+  /// After every database write. What the app writes by itself (the Dinzo,
+  /// recurrences) goes to the other device too: one way for all the data.
+  /// Only what the merge put in is not sent back. The last edit, which
+  /// settles a field changed on both devices, stays the user's.
   static void noteDatabaseWrite() {
     if (!enabled || readOnly.value != null) return;
     _backupStale = true;
-    if (AutomaticWrites.active) return;
+    if (AutomaticWrites.merging) return;
     ServiceConfig.sharedPreferences?.setBool(_dirtyKey, true);
-    ServiceConfig.sharedPreferences?.setInt(
-      _lastEditKey,
-      clock().millisecondsSinceEpoch,
-    );
+    if (!AutomaticWrites.active) {
+      ServiceConfig.sharedPreferences?.setInt(
+        _lastEditKey,
+        clock().millisecondsSinceEpoch,
+      );
+    }
     _pushTimer?.cancel();
     _pushTimer = Timer(_pushDelay, () => _serialized(allowRestart: false));
   }
@@ -470,7 +477,10 @@ class HybridSync {
       if (remote != null) remote.rev,
       ..._chain,
     ];
-    final unique = [...{...chain}, rev];
+    final unique = [
+      ...{...chain},
+      rev,
+    ];
     final capped = unique.length > _maxChain
         ? unique.sublist(unique.length - _maxChain)
         : unique;
@@ -518,25 +528,22 @@ class HybridSync {
     );
     if (keepAsBase) await _saveBase(rev, database, preferences);
     final (key, salt) = await _writeKey();
-    return compute(
-      _sealDatabase,
-      (
-        preferences: preferences,
-        database: database,
-        header: SnapshotHeader(
-          rev: rev,
-          chain: chain,
-          device: _deviceName,
-          at: clock(),
-          dbVersion: SqliteDatabase.version,
-          compat: dataCompat,
-          appVersion: ServiceConfig.version ?? '?',
-          payload: payloadDatabase,
-        ),
-        key: key,
-        salt: salt,
+    return compute(_sealDatabase, (
+      preferences: preferences,
+      database: database,
+      header: SnapshotHeader(
+        rev: rev,
+        chain: chain,
+        device: _deviceName,
+        at: clock(),
+        dbVersion: SqliteDatabase.version,
+        compat: dataCompat,
+        appVersion: ServiceConfig.version ?? '?',
+        payload: payloadDatabase,
       ),
-    );
+      key: key,
+      salt: salt,
+    ));
   }
 
   static bool _isNewer(SnapshotHeader header) => needsNewerApp(
@@ -574,8 +581,11 @@ class HybridSync {
   // ---------------------------------------------------------------------------
   // Replacing the local data
 
-  /// Called from main() before anything reads the database.
-  static Future<void> startup() async {
+  /// Called from main() before anything reads the database. What it puts
+  /// in came from the other device: never sent back ([AutomaticWrites.runMerge]).
+  static Future<void> startup() => AutomaticWrites.runMerge(_startup);
+
+  static Future<void> _startup() async {
     final prefs = ServiceConfig.sharedPreferences;
     if (prefs == null) return;
     lastEvent.value = prefs.getString(_lastEventKey);
@@ -684,7 +694,10 @@ class HybridSync {
   /// Writes the new file next to the database, checks it there, and only then
   /// keeps a copy of what is here and swaps. Fails with nothing changed if the
   /// file is damaged, or empty while this device has data.
-  static Future<bool> _replaceFile(Uint8List database, String preferences) async {
+  static Future<bool> _replaceFile(
+    Uint8List database,
+    String preferences,
+  ) async {
     final dir = await SqliteDatabase.getDatabaseDirectory();
     final target = join(dir, SqliteDatabase.databaseFileName);
     final fresh = File('$target$_incomingSuffix');
@@ -728,9 +741,8 @@ class HybridSync {
 
   static Future<Directory> _safetyDir() async {
     final base = await getApplicationSupportDirectory();
-    return Directory(join(base.path, 'hybrid_sync_safety')).create(
-      recursive: true,
-    );
+    return Directory(join(base.path, 'hybrid_sync_safety'))
+        .create(recursive: true);
   }
 
   static Future<String> _oldPath() async => join(
@@ -762,13 +774,19 @@ class HybridSync {
       if (await prefsFile.exists()) {
         await prefsFile.rename(join(dir.path, 'before_$stamp.prefs.json'));
       }
-      final copies = dir.listSync().whereType<File>().where(
-        (file) => !file.path.endsWith('.prefs.json'),
-      ).toList()..sort((a, b) => a.path.compareTo(b.path));
+      final copies =
+          dir
+              .listSync()
+              .whereType<File>()
+              .where((file) => !file.path.endsWith('.prefs.json'))
+              .toList()
+            ..sort((a, b) => a.path.compareTo(b.path));
       for (final extra in copies.take(
         (copies.length - _keepSafetyCopies).clamp(0, copies.length),
       )) {
-        final sidecar = File(extra.path.replaceAll(RegExp(r'\.db$'), '.prefs.json'));
+        final sidecar = File(
+          extra.path.replaceAll(RegExp(r'\.db$'), '.prefs.json'),
+        );
         if (await sidecar.exists()) await sidecar.delete();
         await extra.delete();
       }
@@ -812,8 +830,9 @@ class HybridSync {
     final prefsFile = File(
       path.substring(0, path.length - _oldSuffix.length) + _oldPrefsSuffix,
     );
-    final preferences =
-        await prefsFile.exists() ? await prefsFile.readAsString() : '{}';
+    final preferences = await prefsFile.exists()
+        ? await prefsFile.readAsString()
+        : '{}';
     if (!await _replaceFile(await old.readAsBytes(), preferences)) return;
     await ServiceConfig.sharedPreferences!.setBool(_dirtyKey, true);
     await _logDecision('Voltou para a versão anterior ($_oldHint)');
@@ -848,15 +867,20 @@ class HybridSync {
     final db = await _baseFile(rev, '.db');
     final partial = File('${db.path}.tmp');
     await partial.writeAsBytes(database, flush: true);
-    await (await _baseFile(rev, '.prefs.json')).writeAsString(
-      preferences,
-      flush: true,
-    );
+    await (await _baseFile(
+      rev,
+      '.prefs.json',
+    )).writeAsString(preferences, flush: true);
     await partial.rename(db.path);
-    final saved = dir.listSync().whereType<File>().where(
-      (f) => f.path.endsWith('.db'),
-    ).toList()
-      ..sort((a, b) => b.statSync().modified.compareTo(a.statSync().modified));
+    final saved =
+        dir
+            .listSync()
+            .whereType<File>()
+            .where((f) => f.path.endsWith('.db'))
+            .toList()
+          ..sort(
+            (a, b) => b.statSync().modified.compareTo(a.statSync().modified),
+          );
     for (final old in saved.skip(_keepBases)) {
       final prefs = File(old.path.replaceAll(RegExp(r'\.db$'), '.prefs.json'));
       if (await prefs.exists()) await prefs.delete();
@@ -915,8 +939,9 @@ class HybridSync {
   /// Returns whether anything here changed. Nothing is touched unless the
   /// file opens and passes the checks; the data here stays as `.old` first.
   static Future<bool> _merge(SealedSnapshot remote, String ancestor) =>
-      // Its own writes (the change log too) are not a change by the user.
-      AutomaticWrites.run(() => _mergeNow(remote, ancestor));
+      // Its own writes (the change log too) are not a change by the user,
+      // and never go back to where they came from.
+      AutomaticWrites.runMerge(() => _mergeNow(remote, ancestor));
 
   static Future<bool> _mergeNow(SealedSnapshot remote, String ancestor) async {
     final header = remote.header;
@@ -946,7 +971,8 @@ class HybridSync {
       final wasDirty = _dirty;
       // A field changed on both sides goes to the most recent edit.
       final lastEdit = prefs.getInt(_lastEditKey);
-      final remoteWins = !wasDirty ||
+      final remoteWins =
+          !wasDirty ||
           (lastEdit != null &&
               header.at.isAfter(DateTime.fromMillisecondsSinceEpoch(lastEdit)));
 
@@ -961,7 +987,8 @@ class HybridSync {
 
       final basePrefsFile = await _baseFile(ancestor, '.prefs.json');
       final basePrefs = await basePrefsFile.exists()
-          ? jsonDecode(await basePrefsFile.readAsString()) as Map<String, dynamic>
+          ? jsonDecode(await basePrefsFile.readAsString())
+                as Map<String, dynamic>
           : <String, dynamic>{};
       final localPrefs = PreferencesBackupService.exportPreferences(prefs);
       final joined = mergePreferences(

@@ -8,8 +8,18 @@ import 'dart:async';
 class AutomaticWrites {
   static const _key = #automaticWrite;
 
+  static const _mergeKey = #syncMerge;
+
   static Future<T> run<T>(Future<T> Function() body) =>
       runZoned(body, zoneValues: {_key: true});
 
+  /// The hybrid sync putting in what came from the other device: automatic
+  /// too, and never sent back ([merging]), or each device would resend
+  /// what it just received.
+  static Future<T> runMerge<T>(Future<T> Function() body) =>
+      runZoned(body, zoneValues: {_key: true, _mergeKey: true});
+
   static bool get active => Zone.current[_key] == true;
+
+  static bool get merging => Zone.current[_mergeKey] == true;
 }
