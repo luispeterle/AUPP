@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:aupp/dinzo/dinzo-config.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/dinzo/dinzo-sync-engine.dart';
+import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/models/record.dart';
@@ -509,30 +510,46 @@ void main() {
 
     test('titles come in title case', () {
       expect(titleOf(named('PAÇOCA DE GOIABA', 'PACOCA')), 'Paçoca de Goiaba');
-      expect(titleOf(named('iof de compra internacional', 'IOF')),
-          'IOF de Compra Internacional');
+      expect(
+        titleOf(named('iof de compra internacional', 'IOF')),
+        'IOF de Compra Internacional',
+      );
     });
 
     test('the store leaves the title when the bank names it', () {
-      expect(titleOf(named('Shopee - Cabide', 'Shopee *Cabidex')),
-          'Cabide');
       expect(
-        titleOf(named('Shopee - Fonte 650w',
-            'Pagamento com Pix MAREE INSTITUICAO DE PAGAMENTO LTDA')),
+        titleOf(named('Shopee - Cabide', 'Shopee *Cabidex')),
+        'Cabide',
+      );
+      expect(
+        titleOf(
+          named(
+            'Shopee - Fonte 650w',
+            'Pagamento com Pix MAREE INSTITUICAO DE PAGAMENTO LTDA',
+          ),
+        ),
         'Fonte 650w',
       );
-      expect(titleOf(named('Mercado Livre - Lojax', 'MERCADOLIVRE*LOJAX')),
-          'Lojax');
+      expect(
+        titleOf(named('Mercado Livre - Lojax', 'MERCADOLIVRE*LOJAX')),
+        'Lojax',
+      );
       expect(titleOf(named('Reembolso Amazon', 'AMAZON BR')), 'Reembolso');
     });
 
-    test('the store stays when the bank does not name it, or is all there is',
-        () {
-      expect(titleOf(named('Shopee Agulha', 'PIX FULANO DE TAL')),
-          'Shopee Agulha');
-      expect(titleOf(named('Mercado Livre', 'Mercadolivre*Mercadol')),
-          'Mercado Livre');
-    });
+    test(
+      'the store stays when the bank does not name it, or is all there is',
+      () {
+        expect(
+          titleOf(named('Shopee Agulha', 'PIX FULANO DE TAL')),
+          'Shopee Agulha',
+        );
+        expect(
+          titleOf(named('Mercado Livre', 'Mercadolivre*Mercadol')),
+          'Mercado Livre',
+        );
+      },
+    );
 
     test('Nubank "Kind|Counterparty" keeps the counterparty as title', () {
       expect(
@@ -797,6 +814,69 @@ void main() {
       final item = plan([tx('y', hidden: true)], linked: [r]).items.single;
       expect(item.kind, DinzoPlanKind.remove);
       expect(item.skipReason, DinzoSkipReason.hidden);
+    });
+
+    Record kept(DinzoTransaction t) {
+      final r = imported(t);
+      r.dinzoSnapshot = DinzoLink.keep(r.dinzoSnapshot);
+      return r;
+    }
+
+    test('a kept record whose transaction is gone is not offered again', () {
+      final r = kept(tx('okx', date: '2026-10-09', amount: 500));
+      final items = plan([], linked: [r]).items;
+      expect(items.where((i) => i.kind == DinzoPlanKind.remove), isEmpty);
+      expect(items.single.kind, DinzoPlanKind.unchanged);
+    });
+
+    test('a kept record is relinked when the transaction comes back '
+        'reissued', () {
+      final r = kept(tx('okx', date: '2026-10-09', amount: 500));
+      final items = plan(
+        [tx('okx-2', date: '2026-10-08', amount: 500)],
+        linked: [r],
+      ).items;
+      expect(items.where((i) => i.kind == DinzoPlanKind.create), isEmpty);
+      final item = items.single;
+      expect(item.existing!.dinzoId, 'okx');
+      expect(item.transaction!.id, 'okx-2');
+    });
+
+    test('the same transaction back with its old id is compared as usual', () {
+      final t = tx('okx', date: '2026-10-09', amount: 500);
+      final item = plan([t], linked: [kept(t)]).items.single;
+      expect(item.kind, DinzoPlanKind.unchanged);
+    });
+
+    test('keeping a removal marks the record', () {
+      final r = imported(tx('z'));
+      final item = DinzoPlanItem(
+        kind: DinzoPlanKind.remove,
+        existing: r,
+        selected: false,
+      );
+      final snapshot = DinzoSyncService.keptSnapshot(item);
+      expect(snapshot, contains('"kept":true'));
+      expect(DinzoLink.fromJsonString(snapshot)!.kept, isTrue);
+      // Removed, or one the app skips by its own rule: nothing to keep.
+      expect(
+        DinzoSyncService.keptSnapshot(
+          DinzoPlanItem(kind: DinzoPlanKind.remove, existing: r),
+        ),
+        isNull,
+      );
+      expect(
+        DinzoSyncService.keptSnapshot(
+          DinzoPlanItem(
+            kind: DinzoPlanKind.remove,
+            transaction: tx('z', hidden: true),
+            existing: r,
+            skipReason: DinzoSkipReason.hidden,
+            selected: false,
+          ),
+        ),
+        isNull,
+      );
     });
 
     test('a pending purchase re-issued under a new id is an update, not delete + create', () {

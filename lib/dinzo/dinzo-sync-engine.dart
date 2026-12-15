@@ -128,11 +128,17 @@ class DinzoLink {
   final DinzoSnapshot source;
   final DinzoSnapshot applied;
 
-  const DinzoLink(this.source, this.applied);
+  /// The transaction is gone from the Dinzo and the user kept the record:
+  /// it is not offered for removal again, on any device (it travels with
+  /// the record). Cleared when the transaction comes back.
+  final bool kept;
+
+  const DinzoLink(this.source, this.applied, {this.kept = false});
 
   String toJsonString() => jsonEncode({
     'src': jsonDecode(source.toJsonString()),
     'app': jsonDecode(applied.toJsonString()),
+    if (kept) 'kept': true,
   });
 
   static DinzoLink? fromJsonString(String? raw) {
@@ -141,7 +147,16 @@ class DinzoLink {
     return DinzoLink(
       DinzoSnapshot.fromJsonString(jsonEncode(json['src']))!,
       DinzoSnapshot.fromJsonString(jsonEncode(json['app']))!,
+      kept: json['kept'] == true,
     );
+  }
+
+  /// [raw] marked as kept ([kept]); null stays null.
+  static String? keep(String? raw) {
+    final link = fromJsonString(raw);
+    return link == null
+        ? null
+        : DinzoLink(link.source, link.applied, kept: true).toJsonString();
   }
 }
 
@@ -1148,21 +1163,31 @@ class DinzoSyncEngine {
     }
 
     // Linked records whose transaction vanished from the fetched window.
+    // One the user kept is still paired with a reissued transaction below;
+    // otherwise it is left as it is, never offered again.
+    final kept = <DinzoPlanItem>{};
     for (final record in linkedRecords) {
       if (record.dinzoId == null || seen.contains(record.dinzoId)) continue;
       final link = DinzoLink.fromJsonString(record.dinzoSnapshot);
       final date = link?.source.date ?? DinzoSnapshot.ofRecord(record).date;
       if (date.compareTo(fromDay) < 0 || date.compareTo(toDay) > 0) continue;
-      items.add(
-        DinzoPlanItem(
-          kind: DinzoPlanKind.remove,
-          existing: record,
-          selected: !_editedLocally(record),
-        ),
+      final item = DinzoPlanItem(
+        kind: DinzoPlanKind.remove,
+        existing: record,
+        selected: link?.kept != true && !_editedLocally(record),
       );
+      if (link?.kept == true) kept.add(item);
+      items.add(item);
     }
 
     _pairReissuedTransactions(items);
+    for (var i = 0; i < items.length; i++) {
+      if (!kept.contains(items[i])) continue;
+      items[i] = DinzoPlanItem(
+        kind: DinzoPlanKind.unchanged,
+        existing: items[i].existing,
+      );
+    }
     return DinzoSyncPlan(items);
   }
 
