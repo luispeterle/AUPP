@@ -1,5 +1,6 @@
-// The AUPP sync server: sealed files per space in R2. The custom domain is
-// not here (it carries the owner's name): deploy.sh reads private/sync.env.
+// The AUPP sync server (sealed files per space in R2) and the web app. The
+// domains are not here (they carry the owner's name): deploy.sh reads
+// private/sync.env.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "aupp-sync",
@@ -11,5 +12,13 @@
   "ratelimits": [
     { "name": "AUTH_FAILURES", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
   ],
+  // The web app: a placeholder here (tests); deploy.sh sends the real build
+  // (build/web). The API always runs first, never as a file.
+  "assets": {
+    "directory": "./app",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
   "observability": { "enabled": false }
 }
