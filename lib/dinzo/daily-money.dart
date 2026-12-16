@@ -274,6 +274,18 @@ class DailyMoney {
     person: person,
   ).fold(0.0, (sum, m) => sum + m.amount);
 
+  /// Whether each person's money can be told apart: with one person always;
+  /// with more, only when the connections are known here and every position
+  /// with a bank says which connection holds it (a cache from before they
+  /// were kept does not). Otherwise someone's money would be counted as the
+  /// first person's.
+  static bool canSplit(Iterable<DinzoInvestment> positions) =>
+      !People.several ||
+      (ConnectionsCache.last.isNotEmpty &&
+          positions.every(
+            (i) => i.archived || i.broker == null || i.connectionId != null,
+          ));
+
   /// The positions of [person].
   static List<DinzoInvestment> positionsOf(
     Iterable<DinzoInvestment> investments,
@@ -484,6 +496,8 @@ class DailyMoney {
         );
         return;
       }
+      // Not knowing whose each thing is, the wallets to invest wait.
+      if (!canSplit(snapshot.investments)) return;
       for (final person in PersonSync.peopleOf(snapshot.accounts)) {
         final balances = DailyMoney.balances(
           snapshot.accounts,

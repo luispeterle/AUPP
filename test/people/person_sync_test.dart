@@ -201,4 +201,23 @@ void main() {
       expect(balanceOf(w.id), w.balance ?? w.initialAmount);
     }
   });
+
+  test('money is split by person only when whose is known', () {
+    DinzoInvestment position(String? connection) => DinzoInvestment.fromJson({
+      'id': 'i', 'asset_key': 'k', 'name': 'CDB', 'type': 'FIXED_INCOME',
+      'balance': 10, 'broker': 'Nubank',
+      'broker_connection': ?connection,
+    });
+    expect(DailyMoney.canSplit([position('c1')]), isTrue);
+    // A position whose connection is not known could be anyone's.
+    expect(DailyMoney.canSplit([position(null)]), isFalse);
+    ConnectionsCache.use(const []);
+    expect(DailyMoney.canSplit(const []), isFalse);
+  });
+
+  test('one person: always', () async {
+    await People.remove(ana.id);
+    ConnectionsCache.use(const []);
+    expect(DailyMoney.canSplit(const []), isTrue);
+  });
 }

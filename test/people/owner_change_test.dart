@@ -124,4 +124,35 @@ void main() {
     await OwnerChange.removePerson(ana.id, accounts: accounts, now: now);
     expect(await balances(), before);
   });
+
+  test('the giver\'s default wallet drops by the connection\'s money', () async {
+    final before = await balances();
+    final ana = await People.add('Ana');
+    await OwnerChange.connection('c2', ana.id, accounts: accounts, now: now);
+    final after = await balances();
+    // a2 had 300: that much leaves the main default wallet, and nothing
+    // goes through his adjustment.
+    expect(after['Conta corrente'], closeTo(before['Conta corrente']! - 300, 0.001));
+    expect(after[Wallet.toInvestName], closeTo(before[Wallet.toInvestName]!, 0.001));
+  });
+
+  test('the install lock is chosen only before any data', () async {
+    final ana = await People.add('Ana');
+    // setUp brought records from the Dinzo: the lock is fixed.
+    expect(await OwnerChange.canChangeLock(), isFalse);
+    await expectLater(OwnerChange.setLock(ana.id), throwsStateError);
+    expect(People.locked, isNull);
+    final before = await balances();
+    expect(await balances(), before);
+  });
+
+  test('a fresh install can be locked, and unlocked', () async {
+    await TestDatabaseHelper.setupTestDatabase();
+    final ana = await People.add('Ana');
+    expect(await OwnerChange.canChangeLock(), isTrue);
+    await OwnerChange.setLock(ana.id);
+    expect(People.locked, ana.id);
+    await OwnerChange.setLock(null);
+    expect(People.locked, isNull);
+  });
 }

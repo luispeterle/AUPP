@@ -1,3 +1,5 @@
+import 'package:aupp/people/people.dart';
+import 'package:aupp/people/person-wallets.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 
 import 'dart:math' as math;
@@ -180,12 +182,16 @@ class _DiagramPageState extends State<DiagramPage> {
 
   Future<void> _load() async {
     await _syncAbroad();
-    final snapshot = await InvestmentsCache.loadForView();
+    final snapshot = await InvestmentsCache.loadFor(People.mainPerson);
     final now = DateTime.now();
     final overview = snapshot == null
         ? null
         : InvestmentsOverview.from(snapshot.investments, now);
-    final wallets = await ServiceConfig.database.getWalletsBalanceAsOf(now);
+    // The AUVP portfolio is the main person's: only her wallets.
+    final wallets = [
+      for (final w in await ServiceConfig.database.getWalletsBalanceAsOf(now))
+        if (PersonWallets.personOf(w) == People.mainPerson) w,
+    ];
     final defaultWallet = await ServiceConfig.database.getDefaultWallet();
     // A coin without a quote yet (first start, the demo) is worth nothing
     // until CoinGecko answers: then the page loads again, once.

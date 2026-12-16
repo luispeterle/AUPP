@@ -140,10 +140,12 @@ class InvestmentsCache {
   /// [load], with only what the person shown has ([PersonView]): her
   /// positions, her accounts' balances and the income of her assets. What
   /// the screens use; the money rules read everything ([load]).
-  static Future<InvestmentsSnapshot?> loadForView() async {
-    final snapshot = await load();
-    return snapshot?.forPerson(PersonView.current);
-  }
+  static Future<InvestmentsSnapshot?> loadForView() =>
+      loadFor(PersonView.current);
+
+  /// [load], with only [person]'s (everyone's for null).
+  static Future<InvestmentsSnapshot?> loadFor(String? person) async =>
+      (await load())?.forPerson(person);
 
   /// Bumped on every save: the pages built from the positions stay open
   /// while a sync brings new ones and must load them again.
@@ -321,6 +323,8 @@ class InvestmentsCache {
     }
     final api = DinzoApi(key);
     try {
+      // Whose each account is, before each person's money is recomputed.
+      await ConnectionsCache.store(await api.connections());
       final accounts = await api.accounts();
       final investments = await fetch(api, restart: restart);
       final balances = DailyMoney.balances(

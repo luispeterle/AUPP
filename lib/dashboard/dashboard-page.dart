@@ -1,4 +1,5 @@
 import 'package:aupp/people/person-view.dart';
+import 'package:aupp/people/view-wallets.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:aupp/fiscal/fiscal-engine.dart';
 import 'package:aupp/fiscal/fiscal-page.dart';
@@ -30,7 +31,6 @@ import 'package:aupp/statistics/statistics-page.dart';
 import 'package:aupp/records/controllers/tab_records_controller.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/recurrent-record-service.dart';
-import 'package:aupp/services/total-wallets.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/wallets/wallets-tab-page.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
@@ -202,7 +202,11 @@ class DashboardPageState extends State<DashboardPage> {
     // other wallets count as expense/income (see Record.countsAsExpense);
     // records in other wallets stay out.
     final wallets = await db.getAllWallets();
-    final spendingIds = TotalWallets.idsIn(wallets, defaultWallet?.id);
+    // The person shown: her spending wallets (each one's, together).
+    final spendingIds = ViewWallets.split(
+      wallets,
+      PersonView.current,
+    ).spendingIds;
     // The whole month, as in the Extrato: the estimates not linked yet and
     // the upcoming recurrent records count too.
     // Far enough for the next days' boletos too, when the month ends sooner.
@@ -271,23 +275,22 @@ class DashboardPageState extends State<DashboardPage> {
 
     double? free;
     double toInvest = 0;
+    var defaultIds = <int>{};
     if (defaultWallet != null) {
-      for (final w in await db.getWalletsBalanceAsOf(
-        now)) {
-        final balance = w.balance ?? w.initialAmount;
-        if (w.id == defaultWallet.id) {
-          free = balance;
-        } else if (!w.isArchived && w.isInvestmentReserve) {
-          toInvest += balance;
-        }
-      }
+      final parts = ViewWallets.split(
+        await db.getWalletsBalanceAsOf(now),
+        PersonView.current,
+      );
+      free = parts.spending;
+      toInvest = parts.toInvest;
+      defaultIds = parts.defaultIds;
     }
 
     var freePending = 0.0;
     for (final r in upcoming.where(inMonth)) {
       if (r.value == null || r.estimateMatch != null) continue;
-      if (r.walletId == defaultWallet?.id) freePending += r.value!;
-      if (r.transferWalletId == defaultWallet?.id) {
+      if (defaultIds.contains(r.walletId)) freePending += r.value!;
+      if (defaultIds.contains(r.transferWalletId)) {
         freePending -= r.value!;
       }
     }

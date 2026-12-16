@@ -55,20 +55,32 @@ Future<int> reassignOwners() async {
     } catch (_) {
       continue;
     }
-    // Moved by hand since the sync put it there: it stays.
-    if (link.applied.walletId != record.walletId) continue;
-    final wallet = wallets[record.walletId];
-    final kind = wallet == null ? null : kindOf(wallet);
+    // The wallet the sync chose (the link's source): the old owner's.
+    final chosen = wallets[link.source.walletId];
+    final kind = chosen == null ? null : kindOf(chosen);
     if (kind == null) continue;
     final owner = People.ownerOfAccount(link.source.accountId);
     if (!PersonSync.includes(link.source.accountId)) continue;
-    if (PersonWallets.personOf(wallet!) == owner) continue;
+    if (PersonWallets.personOf(chosen!) == owner) continue;
     final to =
         target[(owner, kind)] ??
         (kind == 'default'
             ? (await PersonWallets.ensure(owner)).id
             : (await PersonWallets.toInvestOf(owner))?.id);
-    if (to == null || to == record.walletId) continue;
+    if (to == null) continue;
+    if (link.applied.walletId != record.walletId) {
+      // Moved by hand since the sync put it there: it stays, and the sync
+      // learns the new owner's wallet is what it would choose now (so it
+      // sees no change from the Dinzo, nor a conflict).
+      record.dinzoSnapshot = DinzoLink(
+        _withWallet(link.source, to),
+        link.applied,
+        kept: link.kept,
+      ).toJsonString();
+      await db.updateRecordById(record.id, record);
+      continue;
+    }
+    if (to == record.walletId) continue;
     record.walletId = to;
     record.dinzoSnapshot = DinzoLink(
       _withWallet(link.source, to),
