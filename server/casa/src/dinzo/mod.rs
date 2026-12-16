@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod catalogo;
+pub mod categorias_dinzo;
 pub mod config;
 pub mod impostos;
 pub mod limite;
