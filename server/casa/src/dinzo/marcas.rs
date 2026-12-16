@@ -45,12 +45,17 @@ const PUBLICAS: &[(&str, &str, Option<&str>)] = &[
     ("mercadopago", r#"MERCADO ?PAGO"#, None),
 ];
 
+/// O `\\b` do Dart só conta letras ASCII como palavra: o mesmo aqui.
+fn ascii(padrao: &str) -> String {
+    padrao.replace(r"\b", r"(?-u:\b)")
+}
+
 fn marca(id: &str, padrao: &str, nome: Option<&str>) -> Option<Marca> {
     Some(Marca {
         id: id.into(),
-        padrao: Regex::new(&format!("(?i){padrao}")).ok()?,
-        nome: nome.and_then(|n| Regex::new(&format!("(?i){n}")).ok()),
-        nome_texto: nome.map(str::to_string),
+        padrao: Regex::new(&format!("(?i){}", ascii(padrao))).ok()?,
+        nome: nome.and_then(|n| Regex::new(&format!("(?i){}", ascii(n))).ok()),
+        nome_texto: nome.map(ascii),
     })
 }
 
@@ -70,8 +75,8 @@ fn do_texto(texto: &str) -> Option<&'static Marca> {
 /// O título sem o nome da loja que o texto do banco cita (`withoutBrand`); vazio sobrando, o título como estava.
 pub fn sem_marca(titulo: &str, texto_do_banco: Option<&str>) -> String {
     let Some(n) = texto_do_banco.and_then(do_texto).and_then(|m| m.nome_texto.as_deref()) else { return titulo.to_string() };
-    let inicio = Regex::new(&format!(r"(?i)^\s*(?:{n})\b\s*[-–:|*]?\s*")).expect("padrão");
-    let fim = Regex::new(&format!(r"(?i)\s*[-–]?\s*\b(?:{n})\s*$")).expect("padrão");
+    let inicio = Regex::new(&format!(r"(?i)^\s*(?:{n})(?-u:\b)\s*[-–:|*]?\s*")).expect("padrão");
+    let fim = Regex::new(&format!(r"(?i)\s*[-–]?\s*(?-u:\b)(?:{n})\s*$")).expect("padrão");
     let sobra = fim.replacen(&inicio.replacen(titulo, 1, ""), 1, "").trim().to_string();
     if sobra.is_empty() { titulo.to_string() } else { sobra }
 }
