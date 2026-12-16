@@ -256,4 +256,22 @@ void main() {
     );
     expect(await titles(), ['dela']);
   });
+
+  test('a device with data on an empty server sends nothing until asked', () async {
+    // This device has its data (synced before by a folder), the server none.
+    await ServiceConfig.sharedPreferences!.setBool('espacosEscolhidos', true);
+    await Spaces.setHere(['eu']);
+    addUser('eu', 'senha muito boa do dono', {'eu': myKey});
+    fake.spaces = ['eu'];
+    expect(
+      await HybridSync.login(url: fake.url, user: 'eu', password: 'senha muito boa do dono'),
+      isNull,
+    );
+    await HybridSync.check();
+    expect(fake.file(HybridSync.fileName), isNull);
+    expect(HybridSync.awaitingUpload, ['eu']);
+    expect(await HybridSync.uploadLocal(), isNull);
+    expect(fake.file(HybridSync.fileName), isNotNull);
+    expect(HybridSync.awaitingUpload, isEmpty);
+  });
 }

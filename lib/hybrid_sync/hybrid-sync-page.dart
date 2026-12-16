@@ -220,6 +220,98 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
     );
   }
 
+  /// This device's data not on the server yet: sent only when asked, then
+  /// the old folder copy can go.
+  Widget _upload(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      color: theme.colorScheme.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.cloud_upload_outlined, color: theme.colorScheme.onSecondaryContainer),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Os dados deste aparelho ainda não estão no servidor',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _busy ? null : _sendLocal,
+              icon: const Icon(Icons.upload),
+              label: const Text('Enviar para o servidor'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _sendLocal() async {
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Enviar para o servidor'),
+        content: const Text(
+          'Os dados deste aparelho passam a ser os do servidor, '
+          'para os outros aparelhos e o navegador.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Enviar'),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    setState(() => _busy = true);
+    final error = await HybridSync.uploadLocal();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
+    if (error != null || HybridSync.folderPath == null && HybridSync.folderUri == null) {
+      return;
+    }
+    final retire = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Enviado'),
+        content: const Text(
+          'Apagar a cópia antiga da pasta (Syncthing)? Assim ela não volta a '
+          'ser usada sem querer. Os dados deste aparelho continuam.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Manter'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Apagar'),
+          ),
+        ],
+      ),
+    );
+    if (retire == true) await HybridSync.retireFolder();
+    if (mounted) setState(() => _path = HybridSync.folderPath);
+  }
+
   /// The folder (local mode): optional, synced by Syncthing.
   List<Widget> _manualForm(BuildContext context) {
     final theme = Theme.of(context);
@@ -346,9 +438,14 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
             ),
           _section(context, _cloud ? 'Conta' : 'Pasta sincronizada'),
           if (login) ...[
-            if (HybridSync.signedIn)
-              _account(context)
-            else
+            if (HybridSync.signedIn) ...[
+              _account(context),
+              if (HybridSync.awaitingUpload.isNotEmpty) _upload(context),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+              ],
+            ] else
               LoginForm(onDone: () => setState(() {})),
           ] else
             ..._manualForm(context),

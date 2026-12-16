@@ -51,4 +51,13 @@ void main() {
     expect(find.text('srv.exemplo'), findsOneWidget);
     expect(find.text('Entrar'), findsNothing);
   });
+
+  testWidgets('data not on the server: offers to send it', (tester) async {
+    await ServiceConfig.sharedPreferences!.setString('hybridSyncServer', 'https://srv.exemplo');
+    await ServiceConfig.sharedPreferences!.setBool('servidorAguardandoEnvio', true);
+    await Secrets.write(Secrets.syncToken, 'tok');
+    await open(tester);
+    expect(find.text('Os dados deste aparelho ainda não estão no servidor'), findsOneWidget);
+    expect(find.text('Enviar para o servidor'), findsOneWidget);
+  });
 }

@@ -1,3 +1,4 @@
+import 'package:aupp/services/web/tab-busy-app.dart';
 import 'package:aupp/services/web/tab-lock.dart';
 import 'package:http/http.dart' as http;
 import 'package:aupp/services/relay-client.dart';
@@ -96,8 +97,12 @@ Future<void> _main() async {
   // Background isolates' plugins: there are none in the browser.
   if (!AppPlatform.isWeb) DartPluginRegistrant.ensureInitialized();
   if (AppPlatform.isWeb) {
-    // One tab at a time: the others leave before this one opens the data.
-    claimTab();
+    // One tab at a time: another one open asks before taking over.
+    if (await otherTabOpen()) {
+      runApp(const TabBusyApp());
+      return;
+    }
+    holdTab();
     // The browser's sqlite, before anything (the caches too) opens a database.
     databaseFactory = webDatabaseFactory();
   }

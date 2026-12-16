@@ -1,2 +1,6 @@
 /// Only the browser has tabs.
-void claimTab() {}
+Future<bool> otherTabOpen() async => false;
+
+void holdTab() {}
+
+Future<void> takeOver() async {}
