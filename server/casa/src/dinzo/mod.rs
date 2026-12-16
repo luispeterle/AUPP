@@ -1,6 +1,7 @@
 //! A Dinzo, do lado do servidor: o cliente da API, os modelos, o limite de pedidos e as contas sobre o que ela diz.
 
 pub mod api;
+pub mod catalogo;
 pub mod impostos;
 pub mod limite;
 pub mod modelos;
