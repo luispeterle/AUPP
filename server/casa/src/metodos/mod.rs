@@ -5,6 +5,9 @@ use serde_json::Value;
 
 use crate::bancos::Erro;
 
+pub mod categorias;
+pub mod util;
+
 /// Quem pediu: o nome do aparelho, para o Histórico.
 pub struct Contexto {
     pub aparelho: String,
@@ -30,7 +33,10 @@ impl Resposta {
     }
 }
 
-pub fn chamar(con: &mut Connection, m: &str, a: &Value, _ctx: &Contexto) -> Result<Resposta, Erro> {
+pub fn chamar(con: &mut Connection, m: &str, a: &Value, ctx: &Contexto) -> Result<Resposta, Erro> {
+    if let Some(r) = categorias::chamar(con, m, a, ctx) {
+        return r;
+    }
     match m {
         "ping" => Ok(Resposta::leitura("pong".into())),
         #[cfg(test)]
@@ -44,5 +50,32 @@ pub fn chamar(con: &mut Connection, m: &str, a: &Value, _ctx: &Contexto) -> Resu
             let _ = (con, a);
             Err(Erro::Argumento(format!("método desconhecido: {m}")))
         }
+    }
+}
+
+#[cfg(test)]
+pub mod teste {
+    use super::*;
+    use crate::bancos::teste::banco_vazio;
+
+    pub fn banco() -> (tempfile::TempDir, Connection) {
+        let dir = tempfile::tempdir().unwrap();
+        let p = banco_vazio(dir.path(), "eu");
+        (dir, Connection::open(p).unwrap())
+    }
+
+    /// Um pedido como o app faria, do aparelho "Teste".
+    pub fn pedir(con: &mut Connection, m: &str, a: Value) -> Result<Value, Erro> {
+        chamar(con, m, &a, &Contexto { aparelho: "Teste".into() }).map(|r| r.valor)
+    }
+
+    pub fn contar(con: &Connection, tabela: &str) -> i64 {
+        con.query_row(&format!("SELECT count(*) FROM {tabela}"), [], |r| r.get(0)).unwrap()
+    }
+
+    /// (ação, alvo, título) de cada entrada do Histórico.
+    pub fn entradas(con: &Connection) -> Vec<(String, String, String)> {
+        let mut st = con.prepare("SELECT action, target, title FROM change_log ORDER BY id").unwrap();
+        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().map(Result::unwrap).collect()
     }
 }
