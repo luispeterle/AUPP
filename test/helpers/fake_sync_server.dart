@@ -9,6 +9,9 @@ class FakeServer {
   /// between.
   Future<void> Function()? beforePut;
   var requests = 0;
+
+  /// Reads answered 304: the app already had that version.
+  var notModified = 0;
   late HttpServer server;
   final files = <String, (String, String)>{};
   final seen = <HttpHeaders>[];
@@ -102,6 +105,11 @@ class FakeServer {
         final f = files[name];
         if (f == null) {
           res.statusCode = 404;
+        } else if (req.headers.value('If-None-Match') == f.$2) {
+          // As the Worker: the version the app has, nothing again.
+          res.statusCode = 304;
+          res.headers.set('ETag', f.$2);
+          notModified++;
         } else {
           res.headers.set('ETag', f.$2);
           res.write(f.$1);

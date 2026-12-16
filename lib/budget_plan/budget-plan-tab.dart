@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:flutter/material.dart';
 
 import 'budget-plan-groups.dart';
@@ -16,7 +17,11 @@ class BudgetPlanTab extends StatefulWidget {
   State<BudgetPlanTab> createState() => _BudgetPlanTabState();
 }
 
-class _BudgetPlanTabState extends State<BudgetPlanTab> {
+class _BudgetPlanTabState extends State<BudgetPlanTab>
+    with ReloadOnDataChange<BudgetPlanTab> {
+  @override
+  Future<void> reloadData() async => await _load();
+
   BudgetPlanSnapshot? _snap;
   Object? _error;
 

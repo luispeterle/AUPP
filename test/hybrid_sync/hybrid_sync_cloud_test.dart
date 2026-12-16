@@ -148,6 +148,23 @@ void main() {
     expect(puts, isNotEmpty);
   });
 
+  test('a check with nothing new downloads nothing; news still come', () async {
+    await HybridSync.check();
+    await HybridSync.check();
+    final before = fake.notModified;
+    await HybridSync.check();
+    expect(fake.notModified, before + 1);
+    // After this device sends, the next read is of what it sent.
+    await addRecord('meu');
+    await HybridSync.flush();
+    final afterSend = fake.notModified;
+    await HybridSync.check();
+    expect(fake.notModified, afterSend + 1);
+    await otherDeviceWrites('do celular');
+    await HybridSync.check();
+    expect(await titles(), containsAll(['segredo local', 'meu', 'do celular']));
+  });
+
   test('both send at once and nothing is lost', () async {
     await HybridSync.check();
     await addRecord('meu');
@@ -247,6 +264,8 @@ void main() {
         ServiceConfig.sharedPreferences!.getBool('hybridSyncApplyPending'),
         isNot(true),
       );
+      // What came is not sent back.
+      expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'), isNot(true));
     });
 
     test('opening the app never waits for the server', () async {

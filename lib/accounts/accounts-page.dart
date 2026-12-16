@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/accounts/extrato-accounts.dart';
 import 'package:aupp/accounts/money-accounts.dart';
@@ -34,7 +35,11 @@ class AccountsPage extends StatefulWidget {
   State<AccountsPage> createState() => _AccountsPageState();
 }
 
-class _AccountsPageState extends State<AccountsPage> {
+class _AccountsPageState extends State<AccountsPage>
+    with ReloadOnDataChange<AccountsPage> {
+  @override
+  Future<void> reloadData() async => await _load();
+
   static final _logger = Logger.withClass(AccountsPage);
   static const _together = '*';
 

@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/services/database/database-interface.dart';
 import 'package:aupp/services/service-config.dart';
@@ -7,7 +8,11 @@ class TagsPageView extends StatefulWidget {
   TagsPageViewState createState() => TagsPageViewState();
 }
 
-class TagsPageViewState extends State<TagsPageView> {
+class TagsPageViewState extends State<TagsPageView>
+    with ReloadOnDataChange<TagsPageView> {
+  @override
+  Future<void> reloadData() async => await fetchTagsFromDatabase();
+
   Set<String>? tags;
   Set<String> selectedTags = <String>{};
   bool isSelectionMode = false;

@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:aupp/components/on-the-way-chip.dart';
@@ -103,7 +104,11 @@ class PortfolioTab extends StatefulWidget {
   State<PortfolioTab> createState() => _PortfolioTabState();
 }
 
-class _PortfolioTabState extends State<PortfolioTab> {
+class _PortfolioTabState extends State<PortfolioTab>
+    with ReloadOnDataChange<PortfolioTab> {
+  @override
+  Future<void> reloadData() async => await _loadHistories();
+
   Set<PortfolioClass> _shown = PortfolioClass.shownByDefault;
   bool _sinceStart = false;
   BenchmarkRates? _rates;

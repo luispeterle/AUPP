@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -84,7 +85,11 @@ class PatternsPageView extends StatefulWidget {
   PatternsPageViewState createState() => PatternsPageViewState();
 }
 
-class PatternsPageViewState extends State<PatternsPageView> {
+class PatternsPageViewState extends State<PatternsPageView>
+    with ReloadOnDataChange<PatternsPageView> {
+  @override
+  Future<void> reloadData() async => await fetchRecurrentRecordPatternsFromDatabase();
+
   List<RecurrentRecordPattern>? _recurrentRecordPatterns;
   DatabaseInterface database = ServiceConfig.database;
   _Filter _filter = _Filter.all;

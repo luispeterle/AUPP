@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:aupp/components/known-tags.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
@@ -16,7 +17,11 @@ class ExtratoAccounts extends StatefulWidget {
   State<ExtratoAccounts> createState() => _ExtratoAccountsState();
 }
 
-class _ExtratoAccountsState extends State<ExtratoAccounts> {
+class _ExtratoAccountsState extends State<ExtratoAccounts>
+    with ReloadOnDataChange<ExtratoAccounts> {
+  @override
+  Future<void> reloadData() async => await _load();
+
   /// Every bank account the records have, by catalogue name.
   List<String> _banks = [];
   List<Company> _companies = [];

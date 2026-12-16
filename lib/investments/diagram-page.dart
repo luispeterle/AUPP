@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/people/view-wallets.dart';
 import 'package:aupp/accounts/money-accounts.dart';
@@ -106,7 +107,11 @@ class DiagramPage extends StatefulWidget {
   State<DiagramPage> createState() => _DiagramPageState();
 }
 
-class _DiagramPageState extends State<DiagramPage> {
+class _DiagramPageState extends State<DiagramPage>
+    with ReloadOnDataChange<DiagramPage> {
+  @override
+  Future<void> reloadData() async => await _load();
+
   DiagramState _state = DiagramState.load();
   List<DiagramAsset> _base = const [];
   final _prices = <String, double>{};

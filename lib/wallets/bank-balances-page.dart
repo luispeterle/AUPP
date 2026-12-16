@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:flutter/material.dart';
@@ -115,7 +116,11 @@ class BankBalancesPage extends StatefulWidget {
   State<BankBalancesPage> createState() => _BankBalancesPageState();
 }
 
-class _BankBalancesPageState extends State<BankBalancesPage> {
+class _BankBalancesPageState extends State<BankBalancesPage>
+    with ReloadOnDataChange<BankBalancesPage> {
+  @override
+  Future<void> reloadData() async => await _load();
+
   static final _logger = Logger.withClass(BankBalancesPage);
 
   DashboardData? _dashboard;

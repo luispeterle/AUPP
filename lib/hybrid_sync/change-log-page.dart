@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/services/database/change-log.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
@@ -10,7 +11,11 @@ class ChangeLogPage extends StatefulWidget {
   State<ChangeLogPage> createState() => _ChangeLogPageState();
 }
 
-class _ChangeLogPageState extends State<ChangeLogPage> {
+class _ChangeLogPageState extends State<ChangeLogPage>
+    with ReloadOnDataChange<ChangeLogPage> {
+  @override
+  Future<void> reloadData() async => await _load();
+
   List<ChangeLogEntry>? _entries;
 
   static const _targets = {

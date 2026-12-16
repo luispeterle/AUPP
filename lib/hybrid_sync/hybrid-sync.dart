@@ -90,6 +90,9 @@ class _SpaceSync {
   String? remoteEtag;
 }
 
+/// What the sync is moving now, for the cloud next to the person button.
+enum SyncTransfer { up, down }
+
 class HybridSync {
   static final _states = <String, _SpaceSync>{};
   static _SpaceSync get _s =>
@@ -177,6 +180,29 @@ class HybridSync {
   /// Raised after another device's data was joined into this one's while the
   /// app runs: the screens reload.
   static final dataArrived = ValueNotifier<int>(0);
+
+  /// Sending (any file: data, backups) or receiving (data that came being
+  /// put in); null when idle. Sending shows over receiving.
+  static final transfer = ValueNotifier<SyncTransfer?>(null);
+  static int _sending = 0;
+  static int _receiving = 0;
+
+  static Future<T> _moving<T>(SyncTransfer kind, Future<T> Function() work) async {
+    kind == SyncTransfer.up ? _sending++ : _receiving++;
+    _showTransfer();
+    try {
+      return await work();
+    } finally {
+      kind == SyncTransfer.up ? _sending-- : _receiving--;
+      _showTransfer();
+    }
+  }
+
+  static void _showTransfer() => transfer.value = _sending > 0
+      ? SyncTransfer.up
+      : _receiving > 0
+      ? SyncTransfer.down
+      : null;
 
   /// Something changed (even by the app itself) since today's backup.
 
@@ -330,19 +356,20 @@ class HybridSync {
   /// Version of the main file last read from the server; null when there was
   /// none (or the folder, which has no versions).
 
-  static Future<void> _writeRemote(String text) async {
-    final cloud = store is CloudStore;
-    final etag = await store.write(
-      fileName,
-      text,
-      ifMatch: cloud ? _s.remoteEtag : null,
-      create: cloud && _s.remoteEtag == null,
-    );
-    _s.remoteEtag = etag;
-  }
+  static Future<void> _writeRemote(String text) =>
+      _moving(SyncTransfer.up, () async {
+        final cloud = store is CloudStore;
+        final etag = await store.write(
+          fileName,
+          text,
+          ifMatch: cloud ? _s.remoteEtag : null,
+          create: cloud && _s.remoteEtag == null,
+        );
+        _s.remoteEtag = etag;
+      });
 
   static Future<void> _write(String name, String text) =>
-      store.write(name, text);
+      _moving(SyncTransfer.up, () => store.write(name, text));
 
   static Future<List<String>> _listNames() => store.list();
 
@@ -629,9 +656,10 @@ class HybridSync {
             DinzoAutoSync.whenIdle(),
             SyncExtensions.whenIdle(),
           ]);
-          await _apply(remote!);
+          await _moving(SyncTransfer.down, () => _apply(remote!));
           await SpacePrefs.load();
-          SqliteDatabase.notifyChanged();
+          // What came is not a change of this device's to send back.
+          await AutomaticWrites.runMerge(() async => SqliteDatabase.notifyChanged());
           SqliteDatabase.forScreens(() => dataArrived.value++);
         case SyncAction.apply || SyncAction.conflict:
           final ancestor = await _ancestorFor(remote!.header);
@@ -640,7 +668,10 @@ class HybridSync {
               DinzoAutoSync.whenIdle(),
               SyncExtensions.whenIdle(),
             ]);
-            final merged = await _merge(remote, ancestor);
+            final merged = await _moving(
+              SyncTransfer.down,
+              () => _merge(remote, ancestor),
+            );
             if (merged && _isHome) await onHomeMerged?.call();
             if (merged) {
               await SpacePrefs.load();
@@ -2108,9 +2139,10 @@ class HybridSync {
       if (remote == null) return;
       // In now, with the app open: the screens reload.
       await Future.wait([DinzoAutoSync.whenIdle(), SyncExtensions.whenIdle()]);
-      await _apply(remote);
+      await _moving(SyncTransfer.down, () => _apply(remote));
       await SpacePrefs.load();
-      SqliteDatabase.notifyChanged();
+      // What came is not a change of this device's to send back.
+      await AutomaticWrites.runMerge(() async => SqliteDatabase.notifyChanged());
       SqliteDatabase.forScreens(() => dataArrived.value++);
     });
   }

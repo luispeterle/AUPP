@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:aupp/dinzo/dinzo-settings-page.dart';
@@ -40,7 +41,11 @@ enum _PositionSort {
 }
 
 /// What each part of the money is for: the wallets divide it, see [DailyMoney].
-class InvestmentsPageState extends State<InvestmentsPage> {
+class InvestmentsPageState extends State<InvestmentsPage>
+    with ReloadOnDataChange<InvestmentsPage> {
+  @override
+  Future<void> reloadData() async => await _reload();
+
   InvestmentsSnapshot? _snapshot;
   InvestmentsOverview? _overview;
   bool _loading = true;
