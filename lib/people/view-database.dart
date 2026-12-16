@@ -1,3 +1,4 @@
+import 'package:aupp/casa/casa-database.dart';
 import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/models/record-tag-association.dart';
@@ -20,7 +21,7 @@ class ViewDatabase implements DatabaseInterface {
   static final instance = ViewDatabase._();
 
   DatabaseInterface get _db =>
-      Spaces.together ? CombinedDatabase.instance : SqliteDatabase.instance;
+      Spaces.together ? CombinedDatabase.instance : spaceDatabase;
 
   @override
   Future<List<Category?>> getAllCategories() =>

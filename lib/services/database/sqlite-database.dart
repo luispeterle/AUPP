@@ -11,7 +11,6 @@ import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:aupp/demo/demo-mode.dart';
-import 'package:aupp/helpers/datetime-utility-functions.dart';
 import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/models/record.dart';
@@ -23,13 +22,13 @@ import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import 'package:timezone/timezone.dart' as tz;
 import 'package:uuid/uuid.dart';
 
 import '../../models/record-tag-association.dart';
 import '../../models/wallet.dart';
 import '../logger.dart';
 import 'exceptions.dart';
+import 'row-models.dart';
 
 class SqliteDatabase implements DatabaseInterface {
   /// SqliteDatabase is an implementation of DatabaseService using sqlite3 database.
@@ -840,11 +839,7 @@ class SqliteDatabase implements DatabaseInterface {
         [sameDateTime, sameValue, sameCategoryName, sameCategoryType],
       );
     }
-    var matching = List.generate(maps.length, (i) {
-      Map<String, dynamic> currentRowMap = Map<String, dynamic>.from(maps[i]);
-      currentRowMap["category"] = Category.fromNullableMap(currentRowMap);
-      return Record.fromMap(currentRowMap);
-    });
+    var matching = List.generate(maps.length, (i) => recordFromRow(maps[i]));
     return (matching.isEmpty) ? null : matching.first;
   }
 
@@ -867,11 +862,7 @@ class SqliteDatabase implements DatabaseInterface {
                 ON m.id = rt.record_id
             GROUP BY m.id
         """);
-    return List.generate(maps.length, (i) {
-      Map<String, dynamic> currentRowMap = Map<String, dynamic>.from(maps[i]);
-      currentRowMap["category"] = Category.fromNullableMap(currentRowMap);
-      return Record.fromMap(currentRowMap);
-    });
+    return List.generate(maps.length, (i) => recordFromRow(maps[i]));
   }
 
   @override
@@ -989,13 +980,10 @@ class SqliteDatabase implements DatabaseInterface {
   ) async {
     final db = (await database)!;
 
-    final fromUtc = localDateTimeFrom!
-        .subtract(const Duration(days: 1))
-        .toUtc();
-    final toUtc = localDateTimeTo!.add(const Duration(days: 1)).toUtc();
-
-    final fromUnix = fromUtc.millisecondsSinceEpoch;
-    final toUnix = toUtc.millisecondsSinceEpoch;
+    final (:fromUnix, :toUnix) = intervalBounds(
+      localDateTimeFrom!,
+      localDateTimeTo!,
+    );
 
     var maps = await db.rawQuery(
       """
@@ -1019,31 +1007,9 @@ class SqliteDatabase implements DatabaseInterface {
       [fromUnix, toUnix],
     );
 
-    final records = List.generate(maps.length, (i) {
-      Map<String, dynamic> currentRowMap = Map<String, dynamic>.from(maps[i]);
-      currentRowMap["category"] = Category.fromNullableMap(currentRowMap);
-      return Record.fromMap(currentRowMap);
-    });
+    final records = List.generate(maps.length, (i) => recordFromRow(maps[i]));
 
-    final filteredRecords = records.where((record) {
-      // Get the record's local date based on its stored timeZoneName.
-      final recordLocation = getLocation(record.timeZoneName!);
-      final recordLocalTime = tz.TZDateTime.from(
-        record.utcDateTime,
-        recordLocation,
-      );
-      final recordDate = DateTime(
-        recordLocalTime.year,
-        recordLocalTime.month,
-        recordLocalTime.day,
-        recordLocalTime.hour,
-        recordLocalTime.minute,
-      );
-      return !recordDate.isBefore(localDateTimeFrom) &&
-          !recordDate.isAfter(localDateTimeTo);
-    }).toList();
-
-    return filteredRecords;
+    return inLocalInterval(records, localDateTimeFrom, localDateTimeTo);
   }
 
   @override
@@ -1053,11 +1019,7 @@ class SqliteDatabase implements DatabaseInterface {
   ) async {
     final db = (await database)!;
 
-    final fromUtc = from!.subtract(const Duration(days: 1)).toUtc();
-    final toUtc = to!.add(const Duration(days: 1)).toUtc();
-
-    final fromUnix = fromUtc.millisecondsSinceEpoch;
-    final toUnix = toUtc.millisecondsSinceEpoch;
+    final (:fromUnix, :toUnix) = intervalBounds(from!, to!);
 
     final List<Map<String, dynamic>> maps = await db.rawQuery(
       """
@@ -1517,11 +1479,7 @@ class SqliteDatabase implements DatabaseInterface {
       [id],
     );
 
-    var results = List.generate(maps.length, (i) {
-      Map<String, dynamic> currentRowMap = Map<String, dynamic>.from(maps[i]);
-      currentRowMap["category"] = Category.fromNullableMap(currentRowMap);
-      return Record.fromMap(currentRowMap);
-    });
+    var results = List.generate(maps.length, (i) => recordFromRow(maps[i]));
 
     return results.isNotEmpty ? results[0] : null;
   }
@@ -1710,11 +1668,7 @@ class SqliteDatabase implements DatabaseInterface {
             FROM recurrent_record_patterns as m LEFT JOIN categories as c ON m.category_name = c.name AND m.category_type = c.category_type
         """);
 
-    var results = List.generate(maps.length, (i) {
-      Map<String, dynamic> currentRowMap = Map<String, dynamic>.from(maps[i]);
-      currentRowMap["category"] = Category.fromNullableMap(currentRowMap);
-      return RecurrentRecordPattern.fromMap(currentRowMap);
-    });
+    var results = List.generate(maps.length, (i) => patternFromRow(maps[i]));
 
     return results;
   }
@@ -1733,11 +1687,7 @@ class SqliteDatabase implements DatabaseInterface {
       [recurrentPatternId],
     );
 
-    var results = List.generate(maps.length, (i) {
-      Map<String, dynamic> currentRowMap = Map<String, dynamic>.from(maps[i]);
-      currentRowMap["category"] = Category.fromNullableMap(currentRowMap);
-      return RecurrentRecordPattern.fromMap(currentRowMap);
-    });
+    var results = List.generate(maps.length, (i) => patternFromRow(maps[i]));
 
     return results.isNotEmpty ? results[0] : null;
   }
@@ -1822,11 +1772,7 @@ class SqliteDatabase implements DatabaseInterface {
         LIMIT 1
       """);
 
-    var results = List.generate(maps!.length, (i) {
-      Map<String, dynamic> currentRowMap = Map<String, dynamic>.from(maps[i]);
-      currentRowMap["category"] = Category.fromNullableMap(currentRowMap);
-      return Record.fromMap(currentRowMap);
-    });
+    var results = List.generate(maps!.length, (i) => recordFromRow(maps[i]));
 
     return results.isNotEmpty ? results[0].utcDateTime : null;
   }
