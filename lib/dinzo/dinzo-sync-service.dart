@@ -1,3 +1,4 @@
+import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/people/person-wallets.dart';
 import 'package:aupp/people/person-sync.dart';
@@ -290,6 +291,8 @@ class DinzoSyncService {
   }
 
   static Future<void> setApiKey(String? key) async {
+    // The browser only uses the bridge: the key stays in the Worker.
+    if (AppPlatform.isWeb) return;
     final value = key == null || key.trim().isEmpty ? null : key.trim();
     if (Secrets.available) {
       try {
