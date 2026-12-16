@@ -1,3 +1,4 @@
+import 'package:aupp/casa/casa-database.dart';
 import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/models/record-tag-association.dart';
@@ -5,7 +6,6 @@ import 'package:aupp/models/record.dart';
 import 'package:aupp/models/recurrent-record-pattern.dart';
 import 'package:aupp/models/wallet.dart';
 import 'package:aupp/services/database/database-interface.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
 
 import 'spaces.dart';
 
@@ -32,7 +32,7 @@ class CombinedDatabase implements DatabaseInterface {
     for (var i = 0; i < _spaces.length; i++)
       await Spaces.runInSpace(
         _spaces[i],
-        () => read(i, SqliteDatabase.instance),
+        () => read(i, spaceDatabase),
       ),
   ];
 
@@ -63,7 +63,7 @@ class CombinedDatabase implements DatabaseInterface {
 
   static Future<T> _at<T>(int id, Future<T> Function(int own, DatabaseInterface db) read) {
     final (space, own) = _in(id);
-    return Spaces.runInSpace(space, () => read(own, SqliteDatabase.instance));
+    return Spaces.runInSpace(space, () => read(own, spaceDatabase));
   }
 
   /// [record] of [space], with the ids it has in this view.
@@ -256,7 +256,7 @@ class CombinedDatabase implements DatabaseInterface {
   Future<Wallet?> getPredefinedWallet() async {
     final w = await Spaces.runInSpace(
       _spaces.first,
-      () => SqliteDatabase.instance.getPredefinedWallet(),
+      () => spaceDatabase.getPredefinedWallet(),
     );
     return w == null ? null : _wallet(w, 0);
   }
@@ -265,7 +265,7 @@ class CombinedDatabase implements DatabaseInterface {
   Future<Wallet?> getDefaultWallet({String? person}) async {
     final w = await Spaces.runInSpace(
       _spaces.first,
-      () => SqliteDatabase.instance.getDefaultWallet(),
+      () => spaceDatabase.getDefaultWallet(),
     );
     return w == null ? null : _wallet(w, 0);
   }

@@ -1,3 +1,4 @@
+import 'package:aupp/casa/casa-client.dart';
 import 'package:aupp/services/web/tab-busy-app.dart';
 import 'package:aupp/services/web/tab-lock.dart';
 import 'package:http/http.dart' as http;
@@ -148,6 +149,8 @@ Future<void> _main() async {
     // preferences, so this must come before the first getInstance().
     await DemoMode.bootstrap();
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    // The home server, when this install uses one: the database is there.
+    CasaClient.configure();
     // Keys and tokens out of the plain-text preferences, into the vault.
     await Secrets.load();
     if (!DemoMode.active) await Secrets.migrateFromPreferences();
