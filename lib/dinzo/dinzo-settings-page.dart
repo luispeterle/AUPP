@@ -240,7 +240,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
     return PopScope(
       onPopInvokedWithResult: (_, __) => _save(),
       child: Scaffold(
-        appBar: AppBar(title: const Text('Integrações com API')),
+        appBar: AppBar(title: const Text('Dinzo e cotações')),
         body: ListView(
           children: [
             // Connected to the server: the keys live there, nothing to type.

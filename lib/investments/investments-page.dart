@@ -103,7 +103,7 @@ class InvestmentsPageState extends State<InvestmentsPage> {
       await _apply(await InvestmentsCache.refresh(restart: restart));
     } on DinzoApiException catch (e) {
       _error = e.code == 'missing_key'
-          ? 'Configure a chave da API da Dinzo em Configurações → Integrações com API.'
+          ? 'Entre no servidor ou configure a chave da Dinzo em Ajustes → Servidor e integrações.'
           : 'A Dinzo respondeu com erro: ${e.message}';
     } catch (e) {
       _error = 'Não foi possível atualizar: $e';

@@ -412,7 +412,7 @@ class ShellState extends State<Shell> {
             InvestmentsCache.resumePending();
             WidgetsBinding.instance.addPostFrameCallback((_) {
               // The Dinzo is optional: without a key there is nothing to
-              // sync (connecting it in Configurações → Integrações com API starts the
+              // sync (connecting it in Configurações → Servidor e integrações → Dinzo e cotações starts the
               // first sync there).
               if (DinzoSyncService.apiKey != null) DinzoAutoSync.run();
               // The funds' reports, so the Ficha has them when it opens; each

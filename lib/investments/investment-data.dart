@@ -10,7 +10,7 @@ import 'package:aupp/services/logger.dart';
 /// brapi's lists, downloaded when the app opens (so a screen has it when it
 /// opens), one after the other: a phone's connection shared by all of them at
 /// once leaves each one waiting. Each store fetches only what changed, unless
-/// [preload] is forced (Integrações com API → Dados de investimentos).
+/// [preload] is forced (Servidor e integrações → Dinzo e cotações → Dados de investimentos).
 class InvestmentData {
   static final _logger = Logger.withClass(InvestmentData);
 

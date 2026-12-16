@@ -6,7 +6,7 @@ import 'package:aupp/services/database/sqlite-database.dart';
 
 /// A source of records that lives outside this repository and syncs next to
 /// the Dinzo: it runs on app open/resume and on pull to refresh, shows up in
-/// the Extrato's sync pill and has a section in Configurações → Integrações com API.
+/// the Extrato's sync pill and has a section in Configurações → Servidor e integrações → Dinzo e cotações.
 /// Registered by `registerPrivateExtensions`; none in the public build.
 abstract class SyncExtension {
   /// Full name, for the sync notification.
