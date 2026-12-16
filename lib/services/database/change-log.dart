@@ -1,3 +1,4 @@
+import 'package:aupp/services/app-platform.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -71,7 +72,11 @@ class ChangeLog {
   static const _ignored = {'_rowid', 'dinzo_snapshot'};
 
   static String get device =>
-      Platform.isAndroid ? 'Celular' : 'Computador (${Platform.localHostname})';
+      AppPlatform.isWeb
+      ? 'Navegador'
+      : AppPlatform.isAndroid
+      ? 'Celular'
+      : 'Computador (${Platform.localHostname})';
 
   /// Reads the rows a write is about to touch. Null for what the app does by
   /// itself. A failure here never stops the write.

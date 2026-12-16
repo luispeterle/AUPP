@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:aupp/services/app-platform.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -30,7 +30,7 @@ class SyncNotifications {
   /// Starts following the sync statuses. Android only; asks for the
   /// notification permission when there is a sync to follow.
   static void attach() {
-    if (_attached || kIsWeb || !Platform.isAndroid) return;
+    if (_attached || kIsWeb || !AppPlatform.isAndroid) return;
     _attached = true;
     _askPermission();
     for (final (notifier, _) in _notifiers) {

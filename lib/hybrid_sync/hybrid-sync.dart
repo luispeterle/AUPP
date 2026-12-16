@@ -1,3 +1,4 @@
+import 'package:aupp/services/app-platform.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -247,7 +248,11 @@ class HybridSync {
 
   /// Written in the readable header: the kind of device only, never the
   /// computer's name.
-  static String get deviceName => Platform.isAndroid ? 'Celular' : 'Computador';
+  static String get deviceName => AppPlatform.isWeb
+      ? 'Navegador'
+      : AppPlatform.isAndroid
+      ? 'Celular'
+      : 'Computador';
 
   static Future<void> _event(String message) async {
     final text = '$message · ${_clock(DateTime.now())}';
@@ -325,7 +330,8 @@ class HybridSync {
   // Daily backups
 
   static String get _deviceSlug {
-    if (Platform.isAndroid) return 'celular';
+    if (AppPlatform.isAndroid) return 'celular';
+    if (AppPlatform.isWeb) return 'navegador';
     final host = Platform.localHostname.toLowerCase().replaceAll(
       RegExp(r'[^a-z0-9-]'),
       '-',

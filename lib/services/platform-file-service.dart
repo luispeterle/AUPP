@@ -1,3 +1,4 @@
+import 'package:aupp/services/app-platform.dart';
 import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
@@ -11,7 +12,7 @@ class PlatformFileService {
   /// Check if we're running on a desktop platform
   static bool get isDesktop {
     if (kIsWeb) return false;
-    return Platform.isLinux || Platform.isWindows || Platform.isMacOS;
+    return AppPlatform.isLinux || AppPlatform.isWindows || AppPlatform.isMacOS;
   }
 
   /// Share or save a file depending on platform
