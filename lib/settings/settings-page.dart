@@ -1,3 +1,4 @@
+import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-page.dart';
 import 'package:aupp/budget_plan/budget-plan-page.dart';
 import 'package:aupp/categories/categories-tab-page-edit.dart';
@@ -149,6 +150,9 @@ class TabSettings extends StatelessWidget {
               subtitle: 'Gerencie suas tags existentes',
               onPressed: () async => await goToTagsPage(context)),
           Divider(),
+          // The browser has no disguise, demo nor backup file: the data is
+          // on the server, and the demo restarts the app with its own files.
+          if (!AppPlatform.isWeb)
           SettingsItem(
               icon: Icon(
                 Icons.calculate,
@@ -174,6 +178,7 @@ class TabSettings extends StatelessWidget {
                     context,
                     MaterialPageRoute(
                         builder: (_) => const SiteDataPage()))),
+          if (!AppPlatform.isWeb)
           SettingsItem(
               icon: Icon(
                 Icons.backup,
