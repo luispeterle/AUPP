@@ -90,4 +90,5 @@ DinzoSnapshot _withWallet(DinzoSnapshot s, int walletId) => DinzoSnapshot(
   walletId: walletId,
   tags: s.tags,
   accountId: s.accountId,
+  cardFinal: s.cardFinal,
 );

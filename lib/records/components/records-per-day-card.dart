@@ -441,7 +441,10 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
         : widget.isSelectMode &&
             movement.id != null &&
             widget.selectedRecordIds.contains(movement.id);
-    final canSelect = !movement.isFutureRecord && movement.id != null;
+    // Only looked at: an occurrence not stored yet, or a purchase on someone
+    // else's card.
+    final viewOnly = movement.isFutureRecord || movement.otherCardView;
+    final canSelect = !viewOnly && movement.id != null;
 
     final VoidCallback? holdAction = !widget.isSelectMode &&
             !linking &&
@@ -450,7 +453,7 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
         ? () => widget.onEstimateLongPressed!(movement)
         : widget.isSelectMode ||
                 linking ||
-                movement.isFutureRecord ||
+                viewOnly ||
                 movement.id == null
             ? null
             : () => widget.onRecordLongPressed?.call(movement.id!);
@@ -483,7 +486,7 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
                     context,
                     (context) => EditRecordPage(
                       passedRecord: recordToEdit,
-                      readOnly: movement.isFutureRecord,
+                      readOnly: viewOnly,
                     ),
                   );
                   if (widget.onListBackCallback != null)
@@ -607,7 +610,10 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
     );
 
     // Apply reduced opacity for future and hidden records
-    if ((movement.isFutureRecord || movement.isHidden) && !isSelected) {
+    if ((movement.isFutureRecord ||
+            movement.isHidden ||
+            movement.otherCardView) &&
+        !isSelected) {
       return Opacity(
         opacity: 0.5,
         child: result,

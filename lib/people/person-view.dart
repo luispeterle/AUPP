@@ -1,4 +1,5 @@
 import 'package:aupp/accounts/money-accounts.dart';
+import 'package:aupp/dinzo/dinzo-sync-engine.dart';
 import 'package:aupp/investments/investments-cache.dart';
 import 'package:aupp/models/record.dart';
 import 'package:aupp/models/wallet.dart';
@@ -81,15 +82,65 @@ class PersonView {
     return person == null || (!People.several && People.locked == null);
   }
 
-  /// [records] of the person shown.
+  static final _cardLine = RegExp(
+    '^${RegExp.escape(DinzoSyncEngine.cardPrefix)}(\\S+)',
+    multiLine: true,
+  );
+
+  /// Who made [record]'s purchase on someone else's card (an additional
+  /// card): that person, when it is not the record's owner; null otherwise.
+  /// A link from before the final was kept reads it from the note.
+  static String? buyerOf(Record record) {
+    if (record.dinzoSnapshot == null) return null;
+    final String? account;
+    String? last;
+    try {
+      final source = DinzoLink.fromJsonString(record.dinzoSnapshot)?.source;
+      account = source?.accountId;
+      last = source?.cardFinal;
+    } catch (_) {
+      return null;
+    }
+    if (account == null) return null;
+    last ??= _cardLine.firstMatch(record.description ?? '')?.group(1);
+    if (last == null) return null;
+    final user = People.userOfCard(account, last);
+    return user == personOfRecord(record) ? null : user;
+  }
+
+  /// [records] of the person shown, and, faded ([Record.otherCardView]),
+  /// what she bought on someone else's card.
   static List<T> filter<T extends Record?>(List<T> records) {
     if (_all) return records;
     final person = current;
-    return [
-      for (final r in records)
-        if (r == null || personOfRecord(r) == person) r,
-    ];
+    final cards = People.anyCardUsers;
+    final result = <T>[];
+    for (final r in records) {
+      if (r == null || personOfRecord(r) == person) {
+        result.add(r);
+      } else if (cards && buyerOf(r) == person) {
+        result.add(_onOtherCard(r) as T);
+      }
+    }
+    return result;
   }
+
+  static Record _onOtherCard(Record r) {
+    final owner = People.nameOf(personOfRecord(r));
+    final lines = (r.description ?? '')
+        .split('\n')
+        .where(
+          (l) =>
+              l.trim().isNotEmpty &&
+              !l.startsWith(DinzoSyncEngine.buyerPrefix),
+        )
+        .toList()
+      ..add('$otherCardPrefix$owner');
+    return r.copyWith(description: lines.join('\n'))..otherCardView = true;
+  }
+
+  /// The note line of a purchase on someone else's card, for the buyer.
+  static const otherCardPrefix = 'No cartão de: ';
 
   static bool includesWallet(Wallet wallet) =>
       _all || PersonWallets.personOf(wallet) == current;

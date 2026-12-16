@@ -1,3 +1,4 @@
+import 'package:aupp/people/other-cards.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/fiscal/fiscal-estimates.dart';
@@ -145,6 +146,7 @@ main() async {
     // Whose each Dinzo account is, before any screen splits by person.
     await ConnectionsCache.load();
     await PersonView.refresh();
+    if (People.locked != null) await OtherCards.load();
     // Estimates linked to the company's taxes get their amounts.
     await FiscalEstimates.init();
 

@@ -122,6 +122,11 @@ class Record extends Model {
   // wallet filter at all - are visible. Not persisted.
   bool isSingleSideTransferView = false;
 
+  // Transient: a purchase made by the person shown on someone else's card
+  // (an additional card), shown faded: she spent it, but it did not leave
+  // her money. Never counts in her totals. Not persisted.
+  bool otherCardView = false;
+
   Record(
     this.value,
     this.title,
@@ -227,6 +232,7 @@ class Record extends Model {
   /// user's own wallets nets to zero, so it only counts when a wallet filter
   /// shows just one of its sides ([countsAsSetAside]).
   bool get countsTowardTotals =>
+      !otherCardView &&
       !isAdjustment &&
       estimateMatch == null &&
       !isRefundPair &&
@@ -236,12 +242,14 @@ class Record extends Model {
   /// gone, at full value (a purchase paid partly with a caixinha too). A
   /// transfer is never one of them: see [countsAsSetAside].
   bool get countsAsExpense =>
+      !otherCardView &&
       estimateMatch == null &&
       !isRefundPair &&
       !isTransfer &&
       category?.categoryType == CategoryType.expense;
 
   bool get countsAsIncome =>
+      !otherCardView &&
       estimateMatch == null &&
       !isRefundPair &&
       !isTransfer &&
@@ -341,6 +349,7 @@ class Record extends Model {
     copy.markedPaid = markedPaid;
     copy.occurrenceUtc = occurrenceUtc;
     copy.dueDateUnknown = dueDateUnknown;
+    copy.otherCardView = otherCardView;
     return copy;
   }
 

@@ -1,5 +1,6 @@
 import 'package:aupp/people/person-wallets.dart';
 import 'package:aupp/people/person-sync.dart';
+import 'package:aupp/people/other-cards.dart';
 import 'package:aupp/people/people.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/material.dart';
@@ -368,9 +369,17 @@ class DinzoSyncService {
             ? 'Buscando todos os lançamentos…'
             : 'Buscando lançamentos dos últimos $quickWindowDays dias…',
       );
-      final transactions = PersonSync.visibleTransactions(
-        await api.transactions(from, to),
-      );
+      final fetched = await api.transactions(from, to);
+      final transactions = PersonSync.visibleTransactions(fetched);
+      // A locked install keeps apart what its person bought on someone
+      // else's card.
+      if (People.locked != null) {
+        await OtherCards.update(
+          PersonSync.otherCardTransactions(fetched),
+          from,
+          to,
+        );
+      }
       // Investments (Investments tab cache) only on a full sync: the tab
       // refreshes them on its own.
       var investments = <DinzoInvestment>[];
@@ -411,6 +420,7 @@ class DinzoSyncService {
         defaultWalletOf: defaultWalletOf,
         toInvestWalletOf: toInvestWalletOf,
         aportesFromOf: aportesFromOf,
+        buyerOf: PersonSync.buyerNameOf,
       );
       final linked = await linkedRecords();
       final plan = engine.plan(
@@ -673,7 +683,7 @@ class DinzoSyncService {
       await db.deleteRecordsInBatch(toDelete);
       result.removed = toDelete.length;
     }
-    await writeBankNames(prepared.plan);
+    await writeBankNames(prepared.plan, buyerOf: prepared.engine.buyerNameOf);
     result.items.addAll(await _syncBrokerOrders(prepared));
     result.items.addAll(await _fileAportes(prepared));
 
@@ -786,7 +796,10 @@ class DinzoSyncService {
   /// ([DinzoSyncEngine.notesWithBankName]), new ones already have it. The
   /// app does it by itself: each device redoes it, nothing to review.
   @visibleForTesting
-  static Future<void> writeBankNames(DinzoSyncPlan plan) async {
+  static Future<void> writeBankNames(
+    DinzoSyncPlan plan, {
+    String? Function(DinzoTransaction tx)? buyerOf,
+  }) async {
     final notes = <int, String?>{};
     for (final item in plan.items) {
       final record = item.existing;
@@ -799,6 +812,7 @@ class DinzoSyncService {
       final updated = DinzoSyncEngine.notesWithBankName(
         record!.description,
         tx,
+        buyer: buyerOf?.call(tx),
       );
       if (updated == record.description) continue;
       record.description = updated;
