@@ -55,6 +55,8 @@ class PreferencesKeys {
   static const dinzoApiKey = 'dinzoApiKey'; // never exported to backups
   static const brapiApiKey = 'brapiApiKey'; // never exported to backups
   static const dinzoConfig = 'dinzoConfig';
+  // This device reaches the Dinzo through the sync server (device only).
+  static const dinzoBridge = 'dinzoPonte';
   static const dinzoLastSync = 'dinzoLastSync';
   static const dailyBanks = 'dailyBanks';
   static const dailyProducts = 'dailyProducts';

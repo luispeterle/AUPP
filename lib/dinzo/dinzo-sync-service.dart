@@ -1,3 +1,4 @@
+import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/people/person-wallets.dart';
 import 'package:aupp/people/person-sync.dart';
 import 'package:aupp/people/other-cards.dart';
@@ -270,8 +271,23 @@ class DinzoSyncService {
     return hsl.withLightness(lightness.toDouble()).toColor();
   }
 
-  /// The Dinzo API key, from the system's vault ([Secrets]).
-  static String? get apiKey => Secrets.cached(Secrets.dinzoKey);
+  /// How this device reaches the Dinzo: its own key, from the system's
+  /// vault ([Secrets]); else, with the bridge turned on here
+  /// ([PreferencesKeys.dinzoBridge]) and the sync server set up,
+  /// [DinzoApi.bridgeKey]; else null (no Dinzo on this device).
+  static String? get apiKey {
+    final local = Secrets.cached(Secrets.dinzoKey);
+    if (local != null) return local;
+    final bridge =
+        ServiceConfig.sharedPreferences?.getBool(PreferencesKeys.dinzoBridge) ??
+        false;
+    if (bridge &&
+        HybridSync.server != null &&
+        Secrets.cached(Secrets.syncToken) != null) {
+      return DinzoApi.bridgeKey;
+    }
+    return null;
+  }
 
   static Future<void> setApiKey(String? key) async {
     final value = key == null || key.trim().isEmpty ? null : key.trim();

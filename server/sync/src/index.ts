@@ -118,6 +118,32 @@ async function files(request: Request, env: Env, space: string, rest: string[]):
   }
 }
 
+const DINZO = "https://api.dinzo.com.br";
+
+/** The Dinzo, called with the server's key. Only its API paths. */
+async function dinzo(request: Request, env: Env, rest: string[], search: string): Promise<Response> {
+  const path = rest.join("/");
+  if (!(path === "mcp" || (rest[0] === "v1" && rest.length > 1))) return json(404, { error: "not found" });
+  if (!env.DINZO_KEY) return json(503, { error: "unavailable" });
+  const headers = new Headers({ Authorization: `Bearer ${env.DINZO_KEY}` });
+  for (const name of ["Content-Type", "Accept"]) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  const hasBody = !["GET", "HEAD"].includes(request.method);
+  const upstream = await fetch(`${DINZO}/${path}${search}`, {
+    method: request.method,
+    headers,
+    body: hasBody ? await request.arrayBuffer() : undefined,
+  });
+  const out = new Headers({ "Cache-Control": "no-store" });
+  for (const name of ["Content-Type", "Retry-After", "RateLimit", "RateLimit-Policy"]) {
+    const value = upstream.headers.get(name);
+    if (value) out.set(name, value);
+  }
+  return new Response(upstream.body, { status: upstream.status, headers: out });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -136,6 +162,11 @@ export default {
 
     if (parts[1] === "spaces" && parts.length === 2 && request.method === "GET") {
       return json(200, { spaces: scopes.filter((s) => s !== DINZO_SCOPE) });
+    }
+
+    if (parts[1] === "dinzo") {
+      if (!scopes.includes(DINZO_SCOPE)) return denied(403);
+      return dinzo(request, env, parts.slice(2), url.search);
     }
 
     if (parts[1] === "s" && parts[3] === "files") {
