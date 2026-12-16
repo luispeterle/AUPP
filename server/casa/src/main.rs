@@ -12,6 +12,7 @@ async fn main() -> anyhow::Result<()> {
     tracing::info!("Espaços: {:?}", estado.bancos.espacos());
     let ouvinte = tokio::net::TcpListener::bind(("127.0.0.1", config.porta)).await?;
     tracing::info!("Ouvindo em 127.0.0.1:{}", config.porta);
+    aupp_casa::trabalhos::iniciar(estado.clone());
     servir(ouvinte, estado).await?;
     Ok(())
 }

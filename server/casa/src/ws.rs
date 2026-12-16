@@ -45,6 +45,13 @@ impl Avisos {
         }
     }
 
+    /// Uma mensagem pronta (o andamento de um trabalho) para os aparelhos do espaço.
+    pub fn enviar(&self, espaco: &str, texto: String) {
+        if let Some(canal) = self.canais.get(espaco) {
+            let _ = canal.send(texto);
+        }
+    }
+
     fn assinar(&self, espaco: &str) -> Option<broadcast::Receiver<String>> {
         self.canais.get(espaco).map(|c| c.subscribe())
     }
@@ -74,6 +81,30 @@ pub async fn conectar(State(estado): State<Arc<Estado>>, cabecalhos: HeaderMap, 
         return StatusCode::UNAUTHORIZED.into_response();
     };
     upgrade.protocols(["aupp"]).on_upgrade(move |socket| atender(socket, estado, token, sessao))
+}
+
+/// Os pedidos que não são do banco: os trabalhos (que esperam a Dinzo) e as pendências.
+async fn especiais(estado: &Arc<Estado>, p: &Pedido) -> Option<Result<Value, crate::bancos::Erro>> {
+    if p.m.starts_with("trabalho.") {
+        return crate::trabalhos::pedido(estado, &p.s, &p.m, &p.a).await;
+    }
+    match p.m.as_str() {
+        "pendencias.listar" => Some(estado.bancos.com(&p.s, |con| crate::pendencias::listar(con))),
+        "pendencias.resolver" => {
+            let (chave, escolha) = (p.a["chave"].as_str().unwrap_or("").to_string(), p.a["escolha"].as_str().unwrap_or("").to_string());
+            let r = estado.bancos.com(&p.s, |con| crate::pendencias::decidir(con, &chave, &escolha));
+            if r.is_ok() {
+                estado.avisos.avisar(&p.s, &["space_prefs"]);
+                // A escolha entra já, numa sincronização rápida.
+                let (estado, espaco) = (estado.clone(), p.s.clone());
+                tokio::spawn(async move {
+                    let _ = crate::trabalhos::sincronizar(&estado, &espaco, false, "decisão").await;
+                });
+            }
+            Some(r.map(|_| Value::Null))
+        }
+        _ => None,
+    }
 }
 
 /// O quadro de uma resposta: texto, ou gzip quando é grande.
@@ -151,6 +182,11 @@ async fn atender(socket: WebSocket, estado: Arc<Estado>, token: String, sessao: 
             let id = pedido.id;
             let resposta = if !escopos.contains(&pedido.s) {
                 json!({"id": id, "e": {"code": "negado", "msg": "Sem acesso a este espaço"}})
+            } else if let Some(r) = especiais(&estado, &pedido).await {
+                match r {
+                    Ok(v) => json!({"id": id, "r": v}),
+                    Err(e) => json!({"id": id, "e": {"code": e.codigo(), "msg": e.to_string()}}),
+                }
             } else {
                 let estado2 = estado.clone();
                 let espaco = pedido.s.clone();

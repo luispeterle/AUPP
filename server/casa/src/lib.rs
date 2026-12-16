@@ -6,8 +6,10 @@ pub mod config;
 pub mod dinzo;
 pub mod historico;
 pub mod metodos;
+pub mod pendencias;
 pub mod recorrentes_gerar;
 pub mod segredos;
+pub mod trabalhos;
 pub mod ws;
 
 use std::sync::Arc;
@@ -24,6 +26,7 @@ pub struct Estado {
     pub bancos: bancos::Bancos,
     pub acesso: acesso::Acesso,
     pub avisos: ws::Avisos,
+    pub trabalhos: trabalhos::Trabalhos,
 }
 
 impl Estado {
@@ -34,6 +37,7 @@ impl Estado {
             bancos,
             acesso: acesso::Acesso::abrir(dados)?,
             avisos,
+            trabalhos: trabalhos::Trabalhos::abrir(dados)?,
         })
     }
 }
