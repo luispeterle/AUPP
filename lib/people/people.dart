@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/dinzo/dinzo-taxes.dart';
@@ -164,7 +165,7 @@ class People {
   }
 
   /// The owner of the wallets with no person on this install.
-  static String get mainPerson => locked ?? all.first.id;
+  static String get mainPerson => Spaces.zone ?? locked ?? Spaces.active;
 
   static Future<void> _set(String key, String id, String personId) async {
     final json = _read();

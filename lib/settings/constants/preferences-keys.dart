@@ -42,6 +42,10 @@ class PreferencesKeys {
   // portable); the person this install is locked to and the person the
   // screens show (device only).
   static const people = 'pessoas';
+  // The spaces (one database per person) this install holds, and the one
+  // the screens show (device only).
+  static const spacesHere = 'espacosDaInstalacao';
+  static const activeSpace = 'espacoAtivo';
   static const installationPerson = 'pessoaDaInstalacao';
   static const personView = 'pessoaVisao';
   static const walletsTabWalletFilter = 'walletsTabWalletFilter_1';

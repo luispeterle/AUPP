@@ -1,3 +1,4 @@
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/records/refund-link.dart';
 import 'dart:async';
@@ -36,9 +37,15 @@ class SqliteDatabase implements DatabaseInterface {
   SqliteDatabase._privateConstructor();
   static final SqliteDatabase instance = SqliteDatabase._privateConstructor();
   static int get version => 38;
-  static Database? _db;
+  /// The open database of each space ([Spaces]): the current space's.
+  static final Map<String, Database?> _dbs = {};
+  static Database? get _db => _dbs[Spaces.current];
+  static set _db(Database? db) => _dbs[Spaces.current] = db;
 
   static const String databaseFileName = 'movements.db';
+
+  /// The current space's database file ([Spaces.fileOf]).
+  static String get currentFileName => Spaces.fileOf(Spaces.current);
 
   /// SQLite journal sidecars that may sit next to the database file.
   static const List<String> _journalSuffixes = ['-wal', '-shm', '-journal'];
@@ -139,7 +146,7 @@ class SqliteDatabase implements DatabaseInterface {
     await _db?.close();
     _db = null;
     for (final suffix in ['', ..._journalSuffixes]) {
-      final file = File(join(dir, '$databaseFileName$suffix'));
+      final file = File(join(dir, '$currentFileName$suffix'));
       if (await file.exists()) await file.delete();
     }
   }
@@ -151,22 +158,26 @@ class SqliteDatabase implements DatabaseInterface {
   static Future<bool> relocateDatabase(String targetDir) async {
     try {
       final currentDir = await getDatabaseDirectory();
-      final currentFile = File(join(currentDir, databaseFileName));
+      final currentFile = File(join(currentDir, Spaces.fileOf(Spaces.home)));
       if (!await currentFile.exists()) {
         _logger.warning('No database file to relocate at ${currentFile.path}');
         return false;
       }
       final target = Directory(targetDir);
-      if (join(target.path, databaseFileName) == currentFile.path) {
+      if (join(target.path, basename(currentFile.path)) == currentFile.path) {
         return true;
       }
       if (!await target.exists()) {
         await target.create(recursive: true);
       }
-      for (final suffix in ['', ..._journalSuffixes]) {
-        final source = File('${currentFile.path}$suffix');
-        if (await source.exists()) {
-          await source.copy(join(target.path, '$databaseFileName$suffix'));
+      // Every space's database moves together.
+      for (final space in Spaces.here) {
+        final name = Spaces.fileOf(space);
+        for (final suffix in ['', ..._journalSuffixes]) {
+          final source = File(join(currentDir, '$name$suffix'));
+          if (await source.exists()) {
+            await source.copy(join(target.path, '$name$suffix'));
+          }
         }
       }
       _logger.info('Database relocated to ${target.path}');
@@ -248,7 +259,7 @@ class SqliteDatabase implements DatabaseInterface {
     final open = _db;
     _db = null;
     await open?.close();
-    final target = join(await getDatabaseDirectory(), databaseFileName);
+    final target = join(await getDatabaseDirectory(), currentFileName);
     for (final suffix in _journalSuffixes) {
       final sidecar = File('$target$suffix');
       if (await sidecar.exists()) await sidecar.delete();
@@ -282,7 +293,7 @@ class SqliteDatabase implements DatabaseInterface {
       }
 
       final databasePath = await getDatabaseDirectory();
-      String _path = join(databasePath, databaseFileName);
+      String _path = join(databasePath, Spaces.fileOf(Spaces.current));
       _logger.debug('Database path: $_path');
 
       if (readOnly) {
