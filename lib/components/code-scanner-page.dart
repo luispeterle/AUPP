@@ -5,13 +5,20 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 /// Camera reading a Pix QR code or a boleto barcode; pops with the code
 /// (the boleto as its digitable line). Phone only.
 class CodeScannerPage extends StatefulWidget {
-  const CodeScannerPage({super.key});
+  const CodeScannerPage({super.key, this.title = 'Escanear Pix ou boleto'});
+
+  final String title;
 
   /// Opens the camera and returns what it read, or null.
-  static Future<String?> scan(BuildContext context) => Navigator.push<String>(
-    context,
-    MaterialPageRoute(builder: (_) => const CodeScannerPage()),
-  );
+  static Future<String?> scan(BuildContext context, {String? title}) =>
+      Navigator.push<String>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => title == null
+              ? const CodeScannerPage()
+              : CodeScannerPage(title: title),
+        ),
+      );
 
   @override
   State<CodeScannerPage> createState() => _CodeScannerPageState();
@@ -49,7 +56,7 @@ class _CodeScannerPageState extends State<CodeScannerPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Escanear Pix ou boleto'),
+        title: Text(widget.title),
         actions: [
           IconButton(
             tooltip: 'Lanterna',
