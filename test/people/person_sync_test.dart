@@ -93,18 +93,20 @@ void main() {
       tx('t2', 'a2'),
     ]);
     expect(visible.map((t) => t.id), ['t2']);
+    DinzoSnapshot snapshot(String account) => DinzoSnapshot(
+      title: 'x',
+      value: -10,
+      date: '2026-12-05',
+      accountId: account,
+    );
     Record linked(String account) => Record(
       -10,
       'x',
       null,
       DateTime.utc(2026, 12, 5),
       dinzoId: 'd-$account',
-      dinzoSnapshot: DinzoSnapshot(
-        title: 'x',
-        value: -10,
-        date: '2026-12-05',
-        accountId: account,
-      ).toJsonString(),
+      dinzoSnapshot: DinzoLink(snapshot(account), snapshot(account))
+          .toJsonString(),
     );
     expect(
       PersonSync.visibleRecords([linked('a1'), linked('a2')])
