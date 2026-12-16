@@ -9,6 +9,7 @@ pub mod historico;
 pub mod metodos;
 pub mod pendencias;
 pub mod recorrentes_gerar;
+pub mod relay;
 pub mod segredos;
 pub mod trabalhos;
 pub mod ws;
@@ -28,6 +29,8 @@ pub struct Estado {
     pub acesso: acesso::Acesso,
     pub avisos: ws::Avisos,
     pub trabalhos: trabalhos::Trabalhos,
+    /// O cliente HTTP do relay (as conexões ficam abertas entre pedidos).
+    pub cliente: reqwest::Client,
 }
 
 impl Estado {
@@ -39,6 +42,7 @@ impl Estado {
             acesso: acesso::Acesso::abrir(dados)?,
             avisos,
             trabalhos: trabalhos::Trabalhos::abrir(dados)?,
+            cliente: reqwest::Client::new(),
         })
     }
 }
@@ -53,6 +57,7 @@ pub fn rotas(estado: Arc<Estado>) -> Router {
         .route("/v1/health", get(|| async { "ok" }))
         .route("/v1/login", post(login))
         .route("/v1/ws", get(ws::conectar))
+        .route("/v1/ext/{*resto}", axum::routing::any(relay::rota))
         .with_state(estado)
 }
 
