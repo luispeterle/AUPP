@@ -1,3 +1,4 @@
+import 'package:aupp/services/app-platform.dart';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -25,7 +26,7 @@ class PaymentCodeReader {
   static const _maxPages = 3;
 
   /// The phone's barcode reader (ML Kit) exists on the phone only.
-  static bool get _phoneReader => Platform.isAndroid || Platform.isIOS;
+  static bool get _phoneReader => AppPlatform.isAndroid || AppPlatform.isIOS;
 
   /// Sharp enough for a boleto's narrow bars (0.25 mm, 3 pixels).
   static const _dpi = 300.0;

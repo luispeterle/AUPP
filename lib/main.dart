@@ -1,3 +1,4 @@
+import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/people/space-split.dart';
 import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/services/secrets.dart';
@@ -102,7 +103,7 @@ main() async {
     } catch (_) {
       // Fallback for platforms where flutter_timezone does not work.
       // On Linux, try to read /etc/timezone which contains the IANA name.
-      if (Platform.isLinux) {
+      if (AppPlatform.isLinux) {
         try {
           final tzFile = File('/etc/timezone');
           if (await tzFile.exists()) {
@@ -164,7 +165,7 @@ main() async {
     await FiscalEstimates.init();
 
     // Display mode is only available on Android
-    if (Platform.isAndroid) {
+    if (AppPlatform.isAndroid) {
       await FlutterDisplayMode.setHighRefreshRate();
       logger.debug('High refresh rate enabled (Android)');
     }

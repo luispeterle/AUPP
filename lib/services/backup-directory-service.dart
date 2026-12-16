@@ -1,3 +1,4 @@
+import 'package:aupp/services/app-platform.dart';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -70,8 +71,8 @@ class BackupDirectoryService {
   @visibleForTesting
   static bool? debugOverrideIsIOS;
 
-  static bool get _isAndroid => debugOverrideIsAndroid ?? Platform.isAndroid;
-  static bool get _isIOS => debugOverrideIsIOS ?? Platform.isIOS;
+  static bool get _isAndroid => debugOverrideIsAndroid ?? AppPlatform.isAndroid;
+  static bool get _isIOS => debugOverrideIsIOS ?? AppPlatform.isIOS;
 
   /// Custom backup folders need direct filesystem access that iOS does not
   /// grant to third-party apps (file_picker returns a security-scoped URL

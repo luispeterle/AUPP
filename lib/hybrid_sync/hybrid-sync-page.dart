@@ -1,3 +1,4 @@
+import 'package:aupp/services/app-platform.dart';
 import 'dart:io';
 import 'package:aupp/hybrid_sync/sync-pairing.dart';
 import 'package:aupp/components/code-scanner-page.dart';
@@ -276,7 +277,7 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
           obscureText: true,
           decoration: InputDecoration(
             labelText: 'Chave',
-            suffixIcon: Platform.isAndroid
+            suffixIcon: AppPlatform.isAndroid
                 ? IconButton(
                     icon: const Icon(Icons.qr_code_scanner),
                     tooltip: 'Ler QR',
@@ -373,7 +374,7 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
           ),
           const SizedBox(height: 16),
           if (_cloud) ...[
-            if (Platform.isAndroid)
+            if (AppPlatform.isAndroid)
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(

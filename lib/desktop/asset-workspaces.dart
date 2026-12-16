@@ -1,5 +1,5 @@
+import 'package:aupp/services/app-platform.dart';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -125,7 +125,7 @@ class AssetWorkspaces extends ChangeNotifier {
     InvestmentsCache.revision.addListener(refreshHeld);
     AssetLots.revision.addListener(refreshHeld);
     await _loadHeld();
-    if (!Platform.isLinux) return;
+    if (!AppPlatform.isLinux) return;
     try {
       _channel.setMethodCallHandler(_onNativeCall);
       await _channel.invokeMethod<void>('supported');

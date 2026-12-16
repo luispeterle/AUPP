@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:aupp/services/app-platform.dart';
 
 import 'package:flutter/material.dart';
 
@@ -41,7 +41,7 @@ class MaterialThemeInstance {
   }
 
   static bool get _desktop =>
-      Platform.isLinux || Platform.isWindows || Platform.isMacOS;
+      AppPlatform.isLinux || AppPlatform.isWindows || AppPlatform.isMacOS;
 
   static getMaterialThemeData(Brightness brightness) async {
     var colorScheme = await getColorScheme(brightness);

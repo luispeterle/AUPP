@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+import 'package:aupp/services/app-platform.dart';
+import 'package:aupp/services/web/web-database-factory.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/records/refund-link.dart';
@@ -122,7 +125,9 @@ class SqliteDatabase implements DatabaseInterface {
   /// A custom folder that no longer exists falls back to the default so a
   /// stale preference can never prevent the app from starting.
   static Future<String> getDatabaseDirectory() async {
-    if (Platform.isLinux || Platform.isWindows || Platform.isMacOS) {
+    // The browser keeps its databases by name (IndexedDB).
+    if (AppPlatform.isWeb) return DemoMode.databaseDirectory('/aupp');
+    if (AppPlatform.isDesktop) {
       final prefs = await SharedPreferences.getInstance();
       final custom = prefs.getString(PreferencesKeys.databaseFolderPath);
       if (custom != null && custom.isNotEmpty) {
@@ -267,6 +272,39 @@ class SqliteDatabase implements DatabaseInterface {
   /// Puts the file at [incoming] (already checked, in the database directory)
   /// in place of the live database. The rename is atomic: a crash leaves one
   /// whole database or the other, never a mix.
+  /// The current space's database as bytes: a consistent copy, how the
+  /// browser (which has no files) packs and keeps it.
+  static Future<Uint8List?> databaseBytes() async {
+    final db = await instance.database;
+    if (db == null) return null;
+    if (AppPlatform.isWeb) return databaseFactory.readDatabaseBytes(db.path);
+    final dir = await Directory.systemTemp.createTemp('aupp_bytes');
+    try {
+      final copy = join(dir.path, 'copia.db');
+      await db.execute("VACUUM INTO '${copy.replaceAll("'", "''")}'");
+      return await File(copy).readAsBytes();
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  }
+
+  /// Puts [bytes] in place of the current space's database and opens it.
+  static Future<void> replaceWithBytes(Uint8List bytes) async {
+    final open = _db;
+    final path =
+        open?.path ?? join(await getDatabaseDirectory(), currentFileName);
+    _db = null;
+    await open?.close();
+    if (!AppPlatform.isWeb) {
+      for (final suffix in _journalSuffixes) {
+        final sidecar = File('$path$suffix');
+        if (await sidecar.exists()) await sidecar.delete();
+      }
+    }
+    await databaseFactory.writeDatabaseBytes(path, bytes);
+    await instance.database;
+  }
+
   static Future<void> swapDatabaseFile(File incoming) async {
     final open = _db;
     _db = null;
@@ -298,7 +336,9 @@ class SqliteDatabase implements DatabaseInterface {
     try {
       _logger.info('Initializing database...');
 
-      if (Platform.isLinux || Platform.isWindows || Platform.isMacOS) {
+      if (AppPlatform.isWeb) {
+        databaseFactory = webDatabaseFactory();
+      } else if (AppPlatform.isDesktop) {
         _logger.debug('Initializing sqflite FFI for desktop platform');
         sqfliteFfiInit();
         databaseFactory = databaseFactoryFfi;

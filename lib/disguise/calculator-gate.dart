@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'package:aupp/services/app-platform.dart';
 
 import 'dart:async';
 
@@ -24,7 +24,7 @@ class CalculatorGate {
   /// Phone only: the preference travels in backups, and the computer has
   /// no recents screen or launcher shortcuts to hide from.
   static bool get enabled =>
-      Platform.isAndroid &&
+      AppPlatform.isAndroid &&
       (ServiceConfig.sharedPreferences?.getBool(
             PreferencesKeys.disguiseEnabled,
           ) ??

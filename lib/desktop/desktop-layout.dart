@@ -1,3 +1,4 @@
+import 'package:aupp/services/app-platform.dart';
 import 'dart:io';
 import 'dart:ui';
 
@@ -13,8 +14,9 @@ bool isWideLayout(BuildContext context) =>
 /// Running on a computer. The tests run on one too, but exercise the phone's
 /// behavior (in-app keyboard, payment button).
 bool get isComputer =>
-    (Platform.isLinux || Platform.isWindows || Platform.isMacOS) &&
-    !Platform.environment.containsKey('FLUTTER_TEST');
+    AppPlatform.isWeb ||
+    (AppPlatform.isDesktop &&
+        !Platform.environment.containsKey('FLUTTER_TEST'));
 
 /// Two columns of cards when there is room, otherwise one, in [narrow] order.
 class AdaptiveColumns extends StatelessWidget {

@@ -1,3 +1,4 @@
+import 'package:aupp/services/app-platform.dart';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -15,7 +16,7 @@ class DatabaseDirectoryService {
   /// Custom database folders need direct filesystem access that mobile
   /// platforms do not grant to SQLite, so the option is desktop-only.
   static bool get isSupported =>
-      Platform.isLinux || Platform.isWindows || Platform.isMacOS;
+      AppPlatform.isLinux || AppPlatform.isWindows || AppPlatform.isMacOS;
 
   /// Opens the native directory picker and verifies that a database file
   /// can be created in the chosen folder. Returns the path, or null when

@@ -1,6 +1,6 @@
+import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/accounts/money-accounts.dart';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:home_widget/home_widget.dart';
@@ -45,7 +45,7 @@ class HomeWidgetService {
   static const _overdueDays = 7;
 
   /// Widgets are an Android-only feature in this app.
-  static bool get isSupported => Platform.isAndroid;
+  static bool get isSupported => AppPlatform.isAndroid;
 
   static DatabaseInterface get _database => ServiceConfig.database;
 
