@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:aupp/services/secrets.dart';
+import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/services/logger.dart';
 
@@ -120,6 +122,13 @@ class DinzoApi {
   static final _logger = Logger.withClass(DinzoApi);
   static const String baseUrl = 'https://api.dinzo.com.br';
 
+  /// Stands for the key when this device reaches the Dinzo through the sync
+  /// server ([DinzoSyncService.apiKey]): the server adds the Dinzo key, and
+  /// this device sends only its own token.
+  static const String bridgeKey = 'ponte:servidor';
+
+  bool get _bridge => apiKey == bridgeKey;
+
   final String apiKey;
   final HttpClient _client;
 
@@ -155,9 +164,13 @@ class DinzoApi {
       );
     }
     await DinzoRateLimiter.acquire();
-    final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
+    final base = _bridge ? '${HybridSync.server}/v1/dinzo' : baseUrl;
+    final uri = Uri.parse('$base$path').replace(queryParameters: query);
     final request = await _client.openUrl(method, uri);
-    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $apiKey');
+    request.headers.set(
+      HttpHeaders.authorizationHeader,
+      'Bearer ${_bridge ? Secrets.cached(Secrets.syncToken) : apiKey}',
+    );
     // The MCP endpoint answers JSON-RPC as a server-sent event.
     request.headers.set(
       HttpHeaders.acceptHeader,

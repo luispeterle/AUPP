@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:aupp/settings/constants/preferences-keys.dart';
+import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:aupp/accounts/accounts-page.dart';
@@ -200,6 +202,37 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
     if (mounted) setState(() {});
   }
 
+  bool get _bridgeOn => DinzoSyncService.apiKey == DinzoApi.bridgeKey;
+
+  /// Turns the Dinzo bridge on (checked with one call, then the local key is
+  /// deleted) or off (the key must be typed again).
+  Future<void> _setBridge(bool on) async {
+    final prefs = ServiceConfig.sharedPreferences!;
+    final messenger = ScaffoldMessenger.of(context);
+    if (!on) {
+      await prefs.setBool(PreferencesKeys.dinzoBridge, false);
+      if (mounted) setState(() {});
+      return;
+    }
+    await prefs.setBool(PreferencesKeys.dinzoBridge, true);
+    final api = DinzoApi(DinzoApi.bridgeKey);
+    try {
+      await api.me();
+      await DinzoSyncService.setApiKey(null);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Dinzo pela ponte; a chave saiu deste aparelho')),
+      );
+    } catch (e) {
+      await prefs.setBool(PreferencesKeys.dinzoBridge, false);
+      messenger.showSnackBar(
+        SnackBar(content: Text('A ponte não respondeu: $e')),
+      );
+    } finally {
+      api.close();
+    }
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final hasKey = DinzoSyncService.apiKey != null;
@@ -209,13 +242,30 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
         appBar: AppBar(title: const Text('Integrações com API')),
         body: ListView(
           children: [
-            SettingsItem(
-              icon: const Icon(Icons.key, color: Colors.white),
-              iconBackgroundColor: Colors.deepPurple.shade400,
-              title: 'Chave da Dinzo',
-              subtitle: hasKey ? 'Configurada' : 'Não configurada',
-              onPressed: _editKey,
-            ),
+            if (_bridgeOn)
+              SettingsItem(
+                icon: const Icon(Icons.cloud_done_outlined, color: Colors.white),
+                iconBackgroundColor: Colors.deepPurple.shade400,
+                title: 'Dinzo pela ponte do servidor',
+                subtitle: 'A chave fica só no servidor',
+                onPressed: () => _setBridge(false),
+              )
+            else
+              SettingsItem(
+                icon: const Icon(Icons.key, color: Colors.white),
+                iconBackgroundColor: Colors.deepPurple.shade400,
+                title: 'Chave da Dinzo',
+                subtitle: hasKey ? 'Configurada' : 'Não configurada',
+                onPressed: _editKey,
+              ),
+            if (!_bridgeOn && HybridSync.server != null)
+              SettingsItem(
+                icon: const Icon(Icons.cloud_outlined, color: Colors.white),
+                iconBackgroundColor: Colors.deepPurple.shade200,
+                title: 'Usar a ponte do servidor',
+                subtitle: 'Tira a chave da Dinzo deste aparelho',
+                onPressed: () => _setBridge(true),
+              ),
             SettingsItem(
               icon: const Icon(Icons.show_chart, color: Colors.white),
               iconBackgroundColor: Colors.green.shade600,

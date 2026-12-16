@@ -21,6 +21,21 @@ export default defineConfig(async () => ({
           }),
           DINZO_KEY: "dz_live_servidor",
         },
+        // What the Worker sends out comes back as an echo: the tests see
+        // exactly what the Dinzo would receive.
+        outboundService: async (request: Request) =>
+          new Response(
+            JSON.stringify({
+              url: request.url,
+              method: request.method,
+              authorization: request.headers.get("Authorization"),
+              body: request.method === "GET" ? null : await request.text(),
+            }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json", RateLimit: "limit=120, remaining=119", "Retry-After": "7" },
+            },
+          ),
       },
     }),
   ],
