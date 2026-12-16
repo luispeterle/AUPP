@@ -3,8 +3,10 @@
 pub mod acesso;
 pub mod bancos;
 pub mod config;
+pub mod dinzo;
 pub mod historico;
 pub mod metodos;
+pub mod segredos;
 pub mod ws;
 
 use std::sync::Arc;
