@@ -12,6 +12,7 @@ import 'package:aupp/investments/investments-analytics.dart';
 import 'package:aupp/investments/investments-cache.dart';
 import 'package:aupp/investments/investments-page.dart' show InstitutionLogo;
 import 'package:aupp/people/owner-change.dart';
+import 'package:aupp/people/owner-move.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/people/person-build.dart';
 import 'package:aupp/people/person-view.dart';
@@ -181,7 +182,8 @@ class _AccountsPageState extends State<AccountsPage> {
       );
       if (ok != true) return;
       if (PersonView.current == person.id) await PersonView.set(null);
-      await OwnerChange.removePerson(person.id);
+      // Her database stays on this device; she leaves this install's list.
+      await People.remove(person.id);
     }
     _changed();
   }
@@ -326,7 +328,7 @@ class _AccountsPageState extends State<AccountsPage> {
             tooltip: 'Dono',
             icon: Icons.manage_accounts_outlined,
             current: People.ownerOfAccount(a.id),
-            onPick: (id) => _moved(OwnerChange.account(a.id, id)),
+            onPick: (id) => _moved(OwnerMove.account(a.id, id)),
           ),
         ),
     ];
@@ -426,7 +428,7 @@ class _AccountsPageState extends State<AccountsPage> {
                 tooltip: 'Dono',
                 icon: Icons.manage_accounts_outlined,
                 current: owner,
-                onPick: (id) => _moved(OwnerChange.connection(c.id, id)),
+                onPick: (id) => _moved(OwnerMove.connection(c.id, id)),
               ),
         shape: const Border(),
         childrenPadding: const EdgeInsets.only(bottom: 8),

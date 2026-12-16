@@ -24,6 +24,7 @@ class SpacePrefs {
     PreferencesKeys.totalWallets,
     PreferencesKeys.cashWallet,
     PreferencesKeys.budgetPlan,
+    'outrosCartoes',
   };
 
   /// The lists among [keys], stored as JSON.

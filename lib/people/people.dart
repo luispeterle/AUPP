@@ -103,6 +103,10 @@ class People {
         'p-${List.generate(8, (_) => random.nextInt(16).toRadixString(16)).join()}';
     final person = Person(id, name.trim());
     await _savePeople(_read(), [...all, person]);
+    // On the owner's install, each person gets her own database.
+    if (locked == null && !Spaces.here.contains(id)) {
+      await Spaces.setHere([...Spaces.here, id]);
+    }
     return person;
   }
 
@@ -143,6 +147,12 @@ class People {
         if (e.key != id) e.key: e.value,
     };
     if (locked == id) await lock(null);
+    if (Spaces.here.contains(id)) {
+      await Spaces.setHere([
+        for (final s in Spaces.here)
+          if (s != id) s,
+      ]);
+    }
     await _savePeople(json, [
       for (final p in all)
         if (p.id != id) p,
