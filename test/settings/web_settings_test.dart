@@ -22,7 +22,7 @@ void main() {
   testWidgets('the browser shows only what works there', (tester) async {
     AppPlatform.webForTesting = true;
     await open(tester);
-    expect(find.text('Celular e computador'), findsOneWidget);
+    expect(find.text('Servidor e integrações'), findsOneWidget);
     // The whole list, to its end.
     await tester.scrollUntilVisible(find.text('Etiquetas'), 200);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));

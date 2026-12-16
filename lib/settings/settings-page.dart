@@ -1,5 +1,4 @@
 import 'package:aupp/services/app-platform.dart';
-import 'package:aupp/hybrid_sync/hybrid-sync-page.dart';
 import 'package:aupp/budget_plan/budget-plan-page.dart';
 import 'package:aupp/categories/categories-tab-page-edit.dart';
 import 'package:aupp/disguise/disguise-settings-page.dart';
@@ -77,18 +76,6 @@ class TabSettings extends StatelessWidget {
                   MaterialPageRoute(builder: (_) => const WelcomePage()))),
           Divider(),
           const IntegrationsItem(),
-          SettingsItem(
-              icon: Icon(
-                Icons.devices,
-                color: Colors.white,
-              ),
-              iconBackgroundColor: Colors.indigo.shade400,
-              title: 'Celular e computador',
-              subtitle: 'Servidor próprio (login) ou pasta local',
-              onPressed: () async => await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const HybridSyncPage()))),
           if (DatabaseDirectoryService.isSupported)
             SettingsItem(
                 icon: Icon(

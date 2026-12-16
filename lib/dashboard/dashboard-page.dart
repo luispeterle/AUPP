@@ -181,7 +181,7 @@ class DashboardPageState extends State<DashboardPage> {
       if (mounted) setState(() => _data = data);
     } on DinzoApiException catch (e) {
       _error = e.code == 'missing_key'
-          ? 'Configure a chave da Dinzo em Configurações → Integrações com API.'
+          ? 'Entre no servidor ou configure a chave da Dinzo em Ajustes → Servidor e integrações.'
           : 'Dinzo indisponível agora (${e.code}).';
     } catch (_) {
       _error = 'Sem conexão: mostrando os dados salvos.';
