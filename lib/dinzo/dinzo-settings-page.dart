@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:aupp/accounts/accounts-sheet.dart';
+import 'package:aupp/accounts/accounts-page.dart';
 import 'package:aupp/investments/brapi-api.dart';
 import 'package:aupp/investments/investment-data.dart';
 import 'package:aupp/models/category-type.dart';
@@ -19,7 +19,6 @@ import 'dinzo-rate-limit.dart';
 import 'dinzo-sync-history-page.dart';
 import 'dinzo-sync-page.dart';
 import 'dinzo-sync-service.dart';
-import 'daily-banks-page.dart';
 
 /// Dinzo integration settings.
 class DinzoSettingsPage extends StatefulWidget {
@@ -262,26 +261,15 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
             ),
             const Divider(),
             SettingsItem(
-              icon: const Icon(Icons.account_balance, color: Colors.white),
-              iconBackgroundColor: Colors.indigo.shade400,
-              title: 'Bancos do dia a dia',
-              subtitle: 'Em cada banco, o que é dinheiro e o que é investimento',
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const DailyBanksPage()),
-              ),
-            ),
-            SettingsItem(
               icon: const Icon(Icons.person, color: Colors.white),
               iconBackgroundColor: Colors.teal.shade600,
-              title: 'Contas e empresas',
-              subtitle: 'Suas contas e as de cada empresa, com nomes e '
-                  'documentos de cada uma',
+              title: 'Contas e bancos',
+              subtitle: 'Pessoas, conexões, dia a dia e empresas',
               onPressed: () async {
                 await _save();
                 if (!mounted) return;
-                await AccountsSheet.show(context);
-                // The sheet saved the names and documents into the config.
+                await AccountsPage.open(context);
+                // The page saved the names and documents into the config.
                 _config.selfIdentifiers =
                     DinzoSyncService.loadConfig().selfIdentifiers;
                 if (mounted) setState(() {});
