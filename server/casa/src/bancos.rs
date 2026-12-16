@@ -74,7 +74,10 @@ impl Bancos {
                 continue;
             }
             let nome = caminho.file_stem().and_then(|n| n.to_str()).expect("nome do banco").to_string();
-            espacos.insert(nome, Mutex::new(abrir_banco(&caminho)?));
+            let con = abrir_banco(&caminho)?;
+            let agora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis() as i64;
+            crate::historico::podar(&con, agora)?;
+            espacos.insert(nome, Mutex::new(con));
         }
         Ok(Bancos { espacos })
     }
