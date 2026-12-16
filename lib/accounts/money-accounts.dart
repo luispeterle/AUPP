@@ -1,3 +1,4 @@
+import 'package:aupp/casa/portable-prefs.dart';
 import 'dart:convert';
 
 import 'package:aupp/components/known-tags.dart';
@@ -93,7 +94,7 @@ class MoneyAccounts {
   }
 
   static List<Company>? _savedCompanies() {
-    final raw = ServiceConfig.sharedPreferences?.getString(
+    final raw = PortablePrefs.getString(
       PreferencesKeys.companies,
     );
     if (raw == null) return null;
@@ -108,7 +109,7 @@ class MoneyAccounts {
   }
 
   static Future<void> saveCompanies(List<Company> companies) async {
-    await ServiceConfig.sharedPreferences?.setString(
+    await PortablePrefs.setString(
       PreferencesKeys.companies,
       jsonEncode({'empresas': [for (final c in companies) c.toJson()]}),
     );

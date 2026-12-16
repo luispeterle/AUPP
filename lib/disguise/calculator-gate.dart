@@ -1,10 +1,10 @@
+import 'package:aupp/casa/portable-prefs.dart';
 import 'package:aupp/services/app-platform.dart';
 
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
-import 'package:aupp/services/service-config.dart';
 import 'package:flutter/services.dart';
 import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/disguise/calculator-page.dart';
@@ -25,7 +25,7 @@ class CalculatorGate {
   /// no recents screen or launcher shortcuts to hide from.
   static bool get enabled =>
       AppPlatform.isAndroid &&
-      (ServiceConfig.sharedPreferences?.getBool(
+      (PortablePrefs.getBool(
             PreferencesKeys.disguiseEnabled,
           ) ??
           false);

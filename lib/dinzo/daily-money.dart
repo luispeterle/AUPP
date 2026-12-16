@@ -1,3 +1,4 @@
+import 'package:aupp/casa/portable-prefs.dart';
 import 'package:aupp/casa/casa-sql.dart';
 
 import 'dart:convert';
@@ -52,7 +53,7 @@ class DailyBanks {
   static const exchanges = {'Binance', 'OKX'};
 
   static Map<String, bool> get _choices {
-    final raw = ServiceConfig.sharedPreferences?.getString(
+    final raw = PortablePrefs.getString(
       PreferencesKeys.dailyBanks,
     );
     if (raw == null) return {};
@@ -88,7 +89,7 @@ class DailyBanks {
       _choices[bank] ?? !brokers.contains(bankOf(bank));
 
   static Future<void> choose(String bank, bool daily) async {
-    await ServiceConfig.sharedPreferences!.setString(
+    await PortablePrefs.setString(
       PreferencesKeys.dailyBanks,
       jsonEncode({..._choices, bank: daily}),
     );
@@ -96,7 +97,7 @@ class DailyBanks {
   }
 
   static Map<String, Map<String, bool>> get _productChoices {
-    final raw = ServiceConfig.sharedPreferences?.getString(
+    final raw = PortablePrefs.getString(
       PreferencesKeys.dailyProducts,
     );
     if (raw == null) return {};
@@ -141,7 +142,7 @@ class DailyBanks {
   }
 
   static Future<void> _saveProducts(Map<String, Map<String, bool>> all) async {
-    await ServiceConfig.sharedPreferences!.setString(
+    await PortablePrefs.setString(
       PreferencesKeys.dailyProducts,
       jsonEncode(all),
     );
