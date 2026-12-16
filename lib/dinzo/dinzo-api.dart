@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:aupp/services/secrets.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/demo/demo-mode.dart';
@@ -118,6 +119,14 @@ class DinzoBalances {
 /// renames or recategorises a transaction when the user changes its record,
 /// and files under Investimentos the aportes Dinzo filed elsewhere. Nothing
 /// else is ever written to Dinzo.
+/// The Dinzo could not be reached (no network, a dropped connection).
+class DinzoOffline implements IOException {
+  final String message;
+  DinzoOffline(this.message);
+  @override
+  String toString() => 'Sem conexão com a Dinzo: $message';
+}
+
 class DinzoApi {
   static final _logger = Logger.withClass(DinzoApi);
   static const String baseUrl = 'https://api.dinzo.com.br';
@@ -130,11 +139,11 @@ class DinzoApi {
   bool get _bridge => apiKey == bridgeKey;
 
   final String apiKey;
-  final HttpClient _client;
+  final http.Client _client;
 
-  DinzoApi(this.apiKey, {HttpClient? client})
-    : _client = client ?? HttpClient()
-        ..connectionTimeout = const Duration(seconds: 20);
+  /// Over `package:http`: the same calls on a device and in the browser.
+  DinzoApi(this.apiKey, {http.Client? client})
+    : _client = client ?? http.Client();
 
   void close() => _client.close();
 
@@ -166,28 +175,33 @@ class DinzoApi {
     await DinzoRateLimiter.acquire();
     final base = _bridge ? '${HybridSync.server}/v1/dinzo' : baseUrl;
     final uri = Uri.parse('$base$path').replace(queryParameters: query);
-    final request = await _client.openUrl(method, uri);
-    request.headers.set(
-      HttpHeaders.authorizationHeader,
-      'Bearer ${_bridge ? Secrets.cached(Secrets.syncToken) : apiKey}',
-    );
-    // The MCP endpoint answers JSON-RPC as a server-sent event.
-    request.headers.set(
-      HttpHeaders.acceptHeader,
-      path == '/mcp'
+    final request = http.Request(method, uri)
+      ..headers['Authorization'] =
+          'Bearer ${_bridge ? Secrets.cached(Secrets.syncToken) : apiKey}'
+      // The MCP endpoint answers JSON-RPC as a server-sent event.
+      ..headers['Accept'] = path == '/mcp'
           ? 'application/json, text/event-stream'
-          : 'application/json',
-    );
+          : 'application/json';
     if (payload != null) {
-      request.headers.contentType = ContentType.json;
-      request.write(jsonEncode(payload));
+      request.headers['Content-Type'] = 'application/json; charset=utf-8';
+      request.bodyBytes = utf8.encode(jsonEncode(payload));
     }
-    final response = await request.close().timeout(const Duration(seconds: 60));
-    final body = await response.transform(utf8.decoder).join();
-    await DinzoRateLimiter.recordServer(response.headers.value('ratelimit'));
-    final retryAfter = int.tryParse(
-      response.headers.value(HttpHeaders.retryAfterHeader) ?? '',
-    );
+    final http.Response response;
+    try {
+      final streamed = await _client
+          .send(request)
+          .timeout(const Duration(seconds: 20));
+      response = await http.Response.fromStream(
+        streamed,
+      ).timeout(const Duration(seconds: 60));
+    } on http.ClientException catch (e) {
+      // No network: an IOException, as before (the automatic sync stays
+      // quiet on those).
+      throw DinzoOffline(e.message);
+    }
+    final body = utf8.decode(response.bodyBytes);
+    await DinzoRateLimiter.recordServer(response.headers['ratelimit']);
+    final retryAfter = int.tryParse(response.headers['retry-after'] ?? '');
     // A refresh refused with 429 is Pluggy's limit for that one connection
     // (its retry_after can be hours), not our API quota: the caller skips the
     // connection; blocking here locked the whole app out of Dinzo.
