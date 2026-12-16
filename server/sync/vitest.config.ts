@@ -20,6 +20,12 @@ export default defineConfig(async () => ({
             [await sha("tok-d")]: ["eu", "dinzo"],
           }),
           DINZO_KEY: "dz_live_servidor",
+          // A made-up user: logs in with "auth-ana" (what her password derives).
+          USERS: JSON.stringify({
+            ana: { auth: await sha("auth-ana"), scopes: ["eu", "dinzo"], keys: { eu: "chave-embrulhada" } },
+          }),
+          BRAPI_TOKEN: "brapi-do-servidor",
+          SEC_CONTACT: "AUPP contato@exemplo.invalid",
           WEB_HOST: "app.example",
         },
         // What the Worker sends out comes back as an echo: the tests see
@@ -30,6 +36,7 @@ export default defineConfig(async () => ({
               url: request.url,
               method: request.method,
               authorization: request.headers.get("Authorization"),
+              userAgent: request.headers.get("User-Agent"),
               body: request.method === "GET" ? null : await request.text(),
             }),
             {
