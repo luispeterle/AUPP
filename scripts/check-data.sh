@@ -51,17 +51,26 @@ mkdir "$copy/aupp"
 sqlite3 "file:$database?mode=ro" ".backup '$copy/aupp/movements.db'"
 cp "$support/shared_preferences.json" "$copy/"
 [ -f "$support/dinzo_investments.json" ] && cp "$support/dinzo_investments.json" "$copy/"
+# Every wallet's balance, in every person's database (sorted: after the split a
+# wallet lives in its person's file), and the records of all of them.
 balances() {
-  sqlite3 "file:$1?mode=ro" "SELECT w.name, round(COALESCE(w.initial_amount,0)
-    + COALESCE((SELECT SUM(value) FROM records r WHERE r.wallet_id=w.id),0)
-    + COALESCE((SELECT SUM(ABS(value)) FROM records r WHERE r.transfer_wallet_id=w.id),0), 6)
-    FROM wallets w ORDER BY w.id; SELECT COUNT(*) FROM records;"
+  for db in "$1"/movements*.db; do
+    sqlite3 "file:$db?mode=ro" "SELECT w.name, round(COALESCE(w.initial_amount,0)
+      + COALESCE((SELECT SUM(value) FROM records r WHERE r.wallet_id=w.id),0)
+      + COALESCE((SELECT SUM(ABS(value)) FROM records r WHERE r.transfer_wallet_id=w.id),0), 6)
+      FROM wallets w ORDER BY w.id;"
+  done | sort
+  total=0
+  for db in "$1"/movements*.db; do
+    total=$((total + $(sqlite3 "file:$db?mode=ro" "SELECT COUNT(*) FROM records;")))
+  done
+  echo "records $total"
 }
 schema() { sqlite3 "file:$1?mode=ro" "PRAGMA user_version;"; }
-balances "$copy/aupp/movements.db" > "$copy/before.txt"
+balances "$copy/aupp" > "$copy/before.txt"
 schema_before=$(schema "$copy/aupp/movements.db")
 AUPP_CHECK_DIR="$copy" run_tests test/tools/real_database_check.dart
-balances "$copy/aupp/movements.db" > "$copy/after.txt"
+balances "$copy/aupp" > "$copy/after.txt"
 schema_after=$(schema "$copy/aupp/movements.db")
 if [ "$schema_before" = "$schema_after" ]; then
   if ! diff "$copy/before.txt" "$copy/after.txt"; then
@@ -83,4 +92,9 @@ else
   fi
 fi
 python3 scripts/check-db.py --db "$copy/aupp/movements.db" --support "$copy" --no-baseline
+for db in "$copy"/aupp/movements-*.db; do
+  [ -f "$db" ] || continue
+  echo "== $(basename "$db")"
+  python3 scripts/check-db.py --db "$db" --support "$copy" --no-baseline
+done
 echo "OK: code and data"

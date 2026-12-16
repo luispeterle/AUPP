@@ -163,9 +163,15 @@ def check_money_model(db, wallets, report):
     ).fetchone()[0]
     if old:
         report.error(f'{old} yield, tax or adjustment records: they should not exist')
-    to_invest = [w for w in wallets.values() if w['kind'] == 'toInvest' and not w['is_archived']]
-    if len(to_invest) > 1:
-        report.error(f'{len(to_invest)} wallets to invest: there is one')
+    # One per person (wallets.person; none is the main person's).
+    owners = {}
+    for w in wallets.values():
+        if w['kind'] == 'toInvest' and not w['is_archived']:
+            person = w['person'] if 'person' in w.keys() else None
+            owners[person] = owners.get(person, 0) + 1
+    for person, count in owners.items():
+        if count > 1:
+            report.error(f'{count} wallets to invest for one person: there is one')
     for wallet in wallets.values():
         if wallet['kind'] == 'free':
             report.error(f"Wallet {wallet['name']!r} of the free kind: it became the wallet to invest")

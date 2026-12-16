@@ -8,6 +8,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aupp/investments/asset-lots.dart';
+import 'package:aupp/people/space-split.dart';
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -43,6 +45,15 @@ void main() {
 
     expect(await ServiceConfig.database.getCountRecords(), greaterThan(0));
     await AssetLots.checkLinks();
+    // One database per person, as the app does at start.
+    final made = await splitIntoSpaces();
+    // ignore: avoid_print
+    print('Spaces made: ${made.length}');
+    for (final space in Spaces.here) {
+      await Spaces.runInSpace(space, () async {
+        if (space != Spaces.home) await AssetLots.checkLinks();
+      });
+    }
 
     final prefs = ServiceConfig.sharedPreferences!;
     await file.writeAsString(
@@ -51,6 +62,6 @@ void main() {
         for (final key in prefs.getKeys()) 'flutter.$key': prefs.get(key),
       }),
     );
-    await (await SqliteDatabase.instance.database)?.close();
+    await SqliteDatabase.closeAll();
   }, skip: copy == null ? 'Needs AUPP_CHECK_DIR' : false);
 }

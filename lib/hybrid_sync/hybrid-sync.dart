@@ -483,6 +483,8 @@ class HybridSync {
   /// Back to the app (or opened the page): new data arriving restarts the app.
   static Future<void> check() => _eachSpace(() async {
     if (!enabled && configured && password == null) {
+      // Another person's database with no key here yet: it waits for it.
+      if (!_isHome && Secrets.available) return;
       await _event('Cofre de senhas indisponível: a sincronização está parada');
       return;
     }
@@ -1376,6 +1378,50 @@ class HybridSync {
     await ServiceConfig.sharedPreferences!.setBool(_spacesChosenKey, true);
     return null;
   }
+
+  /// The key of [space] on this device, if it has one.
+  static String? keyOf(String space) =>
+      Spaces.zone == space ? password : _keyIn(space);
+
+  static String? _keyIn(String space) => Secrets.cached(
+    space == Spaces.home ? Secrets.syncKey : '${Secrets.syncKey}@$space',
+  );
+
+  /// Gives [space] its key on this device (her database on the owner's
+  /// install, after the split). Refused, keeping what was there, when it
+  /// does not open the space's file on the server.
+  static Future<String?> setSpaceKey(String space, String key) =>
+      Spaces.runInSpace(space, () async {
+        if (!Secrets.available) return 'Sem cofre de senhas no sistema.';
+        if (key.trim().length < 20) {
+          return 'Use a chave gerada (pelo menos 20 caracteres).';
+        }
+        final previous = password;
+        await _setPassword(key.trim());
+        _resetStore();
+        try {
+          final remote = await _remote();
+          if (remote != null) {
+            final opened = await _keyFor(remote.salt, remote.iterations);
+            await compute(openSnapshot, remote.openWith(opened));
+          }
+        } on SyncDenied {
+          await _setPassword(previous);
+          return 'Servidor recusou o acesso a essa pessoa.';
+        } on IOException {
+          await _setPassword(previous);
+          return 'Sem conexão com o servidor.';
+        } on TimeoutException {
+          await _setPassword(previous);
+          return 'Sem conexão com o servidor.';
+        } catch (e, st) {
+          _logger.handle(e, st, 'Could not open the snapshot with this key');
+          await _setPassword(previous);
+          return 'Essa chave não abre o arquivo que já está no servidor.';
+        }
+        if (enabled && !_s.denied) await _serialized(allowRestart: true);
+        return null;
+      });
 
   static void _resetStore() {
     _s.cloud?.close();

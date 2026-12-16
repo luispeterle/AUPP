@@ -174,4 +174,19 @@ void main() {
     await HybridSync.check();
     expect(fake.file(HybridSync.fileName, space: her), before);
   });
+
+  test('her key on his install: a wrong one is refused, the right one syncs', () async {
+    await HybridSync.check();
+    final sent = fake.file(HybridSync.fileName, space: her);
+    await Spaces.runInSpace(her, () => Secrets.write('${Secrets.syncKey}@$her', null));
+    expect(HybridSync.keyOf(her), isNull);
+    expect(
+      await HybridSync.setSpaceKey(her, 'OUTRACHAVECOMMAISDEVINTECARACTERESAQUI'),
+      'Essa chave não abre o arquivo que já está no servidor.',
+    );
+    expect(HybridSync.keyOf(her), isNull);
+    expect(await HybridSync.setSpaceKey(her, herKey), isNull);
+    expect(HybridSync.keyOf(her), herKey);
+    expect(fake.file(HybridSync.fileName, space: her), sent);
+  });
 }

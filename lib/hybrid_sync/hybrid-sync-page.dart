@@ -4,6 +4,7 @@ import 'package:aupp/components/code-scanner-page.dart';
 import 'package:aupp/services/secrets.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/hybrid_sync/sync-store.dart';
+import 'package:aupp/people/spaces.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/hybrid_sync/change-log-page.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-core.dart';
@@ -202,6 +203,18 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
       keys[space] = key;
     }
     return HybridSync.joinSpaces(url: _server.text, token: _token.text, keys: keys);
+  }
+
+  Future<void> _spaceKey(String space) async {
+    final key = await _askKey(_nameOf(space));
+    if (key == null || !mounted) return;
+    setState(() => _busy = true);
+    final error = await HybridSync.setSpaceKey(space, key);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
   }
 
   static String _nameOf(String space) {
@@ -449,6 +462,20 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
               onPressed: _busy ? null : _disable,
               child: const Text('Desativar neste aparelho'),
             ),
+          // Each other person's database has its own key.
+          if (_cloud && HybridSync.server != null)
+            for (final space in Spaces.here)
+              if (space != Spaces.home)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.key_outlined),
+                  title: Text('Chave de ${_nameOf(space)}'),
+                  subtitle: Text(
+                    HybridSync.keyOf(space) == null ? 'Falta' : 'Guardada',
+                  ),
+                  trailing: const Icon(Icons.edit_outlined),
+                  onTap: _busy ? null : () => _spaceKey(space),
+                ),
           const SizedBox(height: 16),
           ValueListenableBuilder<String?>(
             valueListenable: HybridSync.lastEvent,
