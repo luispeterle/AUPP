@@ -105,6 +105,19 @@ class People {
     return person;
   }
 
+  /// Makes sure [id] is someone, named [name] (a [PersonBuild]'s person).
+  static Future<void> ensure(String id, String name) async {
+    final people = all;
+    final there = people.where((p) => p.id == id).firstOrNull;
+    if (there?.name == name) return;
+    if (there != null) {
+      there.name = name;
+    } else {
+      people.add(Person(id, name));
+    }
+    await _savePeople(_read(), people);
+  }
+
   static Future<void> rename(String id, String name) async {
     final people = all;
     for (final p in people) {
