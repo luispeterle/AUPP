@@ -83,7 +83,8 @@ void _handlePendingQuickAction() {
 }
 
 main() async {
-  DartPluginRegistrant.ensureInitialized();
+  // Background isolates' plugins: there are none in the browser.
+  if (!AppPlatform.isWeb) DartPluginRegistrant.ensureInitialized();
   WidgetsFlutterBinding.ensureInitialized();
   registerPrivateExtensions();
 
@@ -159,10 +160,14 @@ main() async {
           logger.handle(e, st, 'The split into one database per person stopped');
         }
       }
-      HybridSync.onHomeMerged = split;
-      await split();
-      await AutomaticWrites.run(HybridSync.startup);
-      await split();
+      // The browser never had the one database of before, and keeps its
+      // files elsewhere (LocalBlobs).
+      if (!AppPlatform.isWeb) {
+        HybridSync.onHomeMerged = split;
+        await split();
+        await AutomaticWrites.run(HybridSync.startup);
+        await split();
+      }
     }
     if (!DemoMode.active) await AssetWorkspaces.instance.init();
     await CategoryHierarchy.init();
