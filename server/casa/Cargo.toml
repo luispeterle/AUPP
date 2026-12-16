@@ -11,6 +11,8 @@ base64 = "0.23.1"
 flate2 = "1"
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 getrandom = "0.3"
+hmac = "0.13"
+pbkdf2 = "0.13"
 parking_lot = "0.12"
 rusqlite = { version = "0.39", features = ["bundled", "preupdate_hook"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -23,3 +25,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 [dev-dependencies]
 tempfile = "3"
 tokio-tungstenite = "0.30.0"
+
+# O login faz no servidor o PBKDF2 que o app fazia: sem otimização ele leva segundos nos testes.
+[profile.dev.package."*"]
+opt-level = 3

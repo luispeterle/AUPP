@@ -219,6 +219,7 @@ mod testes {
             user: Some("teste".into()),
             auth: Some("abc".into()),
             device: Some("app".into()),
+            password: None,
         };
         let token = estado.acesso.login(&pedido, "127.0.0.1").unwrap().token;
         let ouvinte = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

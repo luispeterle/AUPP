@@ -10,6 +10,8 @@ Passa a existir **um banco só, no PC de casa** (o mesmo que já é o servidor d
 
 ## Regras
 
+- **Sem criptografia no servidor** (decisão do Luis, 16/12): o banco no PC é legível, nada de chave por espaço nem cifra de pedaço; o que trafega vai pelo TLS do túnel com o token da sessão. **Só o backup que sai de casa (R2) é cifrado.**
+
 - **Banco só no servidor.** Nada de sqflite, SQLite no navegador, LocalBlobs de dados, cópia local, base de merge, pedaços ou `aupp_sync.enc` no app. O que o Flutter guarda é só preferência de tela do aparelho (tema, ordem de lista) e o token da sessão.
 - **Tudo que grava dado roda no servidor:** lançamentos à mão, sincronização da Dinzo, recorrentes, ajuste do dinheiro do dia, carteira de investimentos, backups.
 - **Laís** usa o mesmo servidor; o espaço dela (`p-de9c87fc`) fica legível no PC (ela concordou). Cada sessão só vê os espaços do seu usuário.
@@ -53,7 +55,7 @@ Mesma pilha do Aratraz, que já roda nesta máquina: axum 0.8 (`ws`), tokio, rus
 
 ### Protocolo
 
-- `POST /v1/login`: o mesmo do Worker de hoje. O app deriva `auth` da senha (PBKDF2, `login-crypto.dart`), o servidor compara `sha256(auth)` com o guardado e devolve `{token, scopes, expires}`. As sessões ficam em `casa.db` (hash do token, usuário, escopos, validade de 365 dias no app e 30 no navegador, e a marca da senha, para trocar a senha derrubar a sessão).
+- `POST /v1/login`: o app manda `{user, password, device}` (pelo TLS do túnel) e o servidor faz a conta que o app fazia: `auth` = PBKDF2 da senha (`login-crypto.dart`: 600 mil voltas, sal `aupp-login:<usuário>`, HMAC com o rótulo `auth`), comparado com o `sha256(auth)` guardado. O celular deixa de gastar cerca de 1,7 s no login; os usuários continuam os mesmos (`usuarios.json` igual ao `USERS` do Worker). O antigo `{user, auth}` continua aceito. Resposta `{token, scopes, expires}`; as sessões ficam em `casa.db` (hash do token, usuário, escopos, validade de 365 dias no app e 30 no navegador, e a marca da senha, para trocar a senha derrubar a sessão).
 - `GET /v1/ws`: WebSocket com `Sec-WebSocket-Protocol: aupp, <token>`.
   - pedido: `{"id": 7, "s": "eu", "m": "records.interval", "a": {...}}`;
   - resposta: `{"id": 7, "r": ...}` ou `{"id": 7, "e": {"code": "...", "msg": "..."}}`;
@@ -69,7 +71,7 @@ O servidor grava o Histórico, não o app: cada pedido de gravação leva o nome
 
 - Serve o app web (`WEB_HOST`), para o aviso de servidor fora aparecer mesmo com o PC desligado.
 - `/v1/login` e `/v1/dinzo/...` continuam, só para o modo "Consultar extrato".
-- O R2 guarda os backups diários **cifrados** que o servidor de casa envia (o código de `DailyBackup` e `SealedSnapshot` vai para o Rust). Os arquivos do sync antigo ficam como arquivo morto.
+- O R2 guarda os backups diários **cifrados** que o servidor de casa envia (AES-256-GCM, como os de hoje: o código de `DailyBackup` e `SealedSnapshot` vai para o Rust). Os arquivos do sync antigo ficam como arquivo morto.
 - Saem: pedaços, avisos (Durable Object `Notices`), `/v1/s/<espaço>/files` para o sync.
 
 ### Flutter
