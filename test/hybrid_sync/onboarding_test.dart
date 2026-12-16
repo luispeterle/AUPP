@@ -1,5 +1,9 @@
 // A new install: pulls from the server and keeps only the spaces it chooses,
 // once (made-up people, data and keys; a local stand-in server).
+// Each key is 600k PBKDF2 rounds: slow under the whole suite's load.
+@Timeout(Duration(minutes: 2))
+library;
+
 import 'dart:io';
 
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';

@@ -160,14 +160,14 @@ main() async {
           logger.handle(e, st, 'The split into one database per person stopped');
         }
       }
-      // The browser never had the one database of before, and keeps its
-      // files elsewhere (LocalBlobs).
-      if (!AppPlatform.isWeb) {
+      // The browser never had the one database of before: nothing to split.
+      final device = !AppPlatform.isWeb;
+      if (device) {
         HybridSync.onHomeMerged = split;
         await split();
-        await AutomaticWrites.run(HybridSync.startup);
-        await split();
       }
+      await AutomaticWrites.run(HybridSync.startup);
+      if (device) await split();
     }
     if (!DemoMode.active) await AssetWorkspaces.instance.init();
     await CategoryHierarchy.init();
