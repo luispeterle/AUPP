@@ -1255,6 +1255,14 @@ fn meio_no_c6(tx: &Transacao) -> Option<String> {
     Some("Pix".into())
 }
 
+/// `DinzoSyncService.keptSnapshot`: o vínculo marcado como mantido, quando a aplicação deixa sem marcar a remoção de
+/// uma transação que sumiu da Dinzo; nenhum nos outros casos.
+pub fn retrato_mantido(item: &Item) -> Option<String> {
+    (item.tipo == Tipo::Apagar && !item.selecionado && item.motivo.is_none() && item.transacao.is_none())
+        .then(|| Vinculo::manter(item.existente.as_ref()?.retrato.as_deref()))
+        .flatten()
+}
+
 /// `_editedLocally`.
 fn editado_aqui(r: &Registro) -> bool {
     let Some(v) = Vinculo::de_texto(r.retrato.as_deref()) else { return false };

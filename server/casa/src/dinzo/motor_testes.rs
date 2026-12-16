@@ -12,7 +12,12 @@ pub const LIVRE: i64 = 1;
 pub const CAIXINHA_CARRO: i64 = 4;
 
 pub fn conta(id: &str, tipo: &str, titulo: &str) -> Conta {
-    Conta { id: id.into(), tipo: tipo.into(), titulo: titulo.into(), ..Default::default() }
+    Conta {
+        id: id.into(),
+        tipo: tipo.into(),
+        titulo: titulo.into(),
+        ..Default::default()
+    }
 }
 
 pub fn contas() -> Vec<Conta> {
@@ -20,7 +25,12 @@ pub fn contas() -> Vec<Conta> {
 }
 
 pub fn categoria(id: &str, titulo: &str, pai: Option<&str>) -> Categoria {
-    Categoria { id: id.into(), titulo: titulo.into(), pai: pai.map(str::to_string), cor: None }
+    Categoria {
+        id: id.into(),
+        titulo: titulo.into(),
+        pai: pai.map(str::to_string),
+        cor: None,
+    }
 }
 
 pub fn categorias() -> Vec<Categoria> {
@@ -165,7 +175,18 @@ fn criados(p: &Plano) -> Vec<&Item> {
 
 #[test]
 fn installment_1_n_becomes_one_record_with_the_full_amount() {
-    let p = plano(&[Tx { id: "a", amount: 163.08, current: Some(1), total: Some(10), ..Default::default() }.t()], &[], None);
+    let p = plano(
+        &[Tx {
+            id: "a",
+            amount: 163.08,
+            current: Some(1),
+            total: Some(10),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        None,
+    );
     let item = criados(&p)[0];
     assert_eq!(item.desejado.as_ref().unwrap().valor, -1630.80);
     assert_eq!(item.desejado.as_ref().unwrap().data, "2026-10-05");
@@ -176,8 +197,24 @@ fn installment_1_n_becomes_one_record_with_the_full_amount() {
 fn a_later_installment_gives_the_exact_total_of_the_purchase() {
     let p = plano(
         &[
-            Tx { id: "a", date: "2026-10-05", amount: 27.03, current: Some(1), total: Some(12), ..Default::default() }.t(),
-            Tx { id: "a2", date: "2026-11-05", amount: 26.99, current: Some(2), total: Some(12), ..Default::default() }.t(),
+            Tx {
+                id: "a",
+                date: "2026-10-05",
+                amount: 27.03,
+                current: Some(1),
+                total: Some(12),
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "a2",
+                date: "2026-11-05",
+                amount: 26.99,
+                current: Some(2),
+                total: Some(12),
+                ..Default::default()
+            }
+            .t(),
         ],
         &[],
         None,
@@ -187,15 +224,44 @@ fn a_later_installment_gives_the_exact_total_of_the_purchase() {
 
 #[test]
 fn without_a_later_installment_the_total_is_estimated() {
-    let p = plano(&[Tx { id: "a", amount: 27.03, current: Some(1), total: Some(12), ..Default::default() }.t()], &[], None);
+    let p = plano(
+        &[Tx {
+            id: "a",
+            amount: 27.03,
+            current: Some(1),
+            total: Some(12),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        None,
+    );
     assert_eq!(criados(&p)[0].desejado.as_ref().unwrap().valor, -324.36);
 }
 
 #[test]
 fn the_exact_total_updates_a_record_imported_with_the_estimate() {
-    let primeira = Tx { id: "a", amount: 27.03, current: Some(1), total: Some(12), ..Default::default() }.t();
+    let primeira = Tx {
+        id: "a",
+        amount: 27.03,
+        current: Some(1),
+        total: Some(12),
+        ..Default::default()
+    }
+    .t();
     let p = plano(
-        &[primeira.clone(), Tx { id: "a2", date: "2026-10-30", amount: 26.99, current: Some(2), total: Some(12), ..Default::default() }.t()],
+        &[
+            primeira.clone(),
+            Tx {
+                id: "a2",
+                date: "2026-10-30",
+                amount: 26.99,
+                current: Some(2),
+                total: Some(12),
+                ..Default::default()
+            }
+            .t(),
+        ],
         &[importado(&primeira, None, None)],
         None,
     );
@@ -208,11 +274,52 @@ fn the_exact_total_updates_a_record_imported_with_the_estimate() {
 fn installments_of_other_purchases_are_not_mixed_in() {
     let p = plano(
         &[
-            Tx { id: "a", amount: 57.16, current: Some(1), total: Some(6), ..Default::default() }.t(),
-            Tx { id: "x", description: "OUTRA".into(), amount: 57.12, current: Some(2), total: Some(6), date: "2026-11-05", ..Default::default() }.t(),
-            Tx { id: "y", account: "pf", amount: 57.12, current: Some(2), total: Some(6), date: "2026-11-05", ..Default::default() }.t(),
-            Tx { id: "z", amount: 57.12, current: Some(2), total: Some(3), date: "2026-11-05", ..Default::default() }.t(),
-            Tx { id: "w", amount: 50.0, current: Some(2), total: Some(6), date: "2026-11-05", ..Default::default() }.t(),
+            Tx {
+                id: "a",
+                amount: 57.16,
+                current: Some(1),
+                total: Some(6),
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "x",
+                description: "OUTRA".into(),
+                amount: 57.12,
+                current: Some(2),
+                total: Some(6),
+                date: "2026-11-05",
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "y",
+                account: "pf",
+                amount: 57.12,
+                current: Some(2),
+                total: Some(6),
+                date: "2026-11-05",
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "z",
+                amount: 57.12,
+                current: Some(2),
+                total: Some(3),
+                date: "2026-11-05",
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "w",
+                amount: 50.0,
+                current: Some(2),
+                total: Some(6),
+                date: "2026-11-05",
+                ..Default::default()
+            }
+            .t(),
         ],
         &[],
         None,
@@ -222,21 +329,53 @@ fn installments_of_other_purchases_are_not_mixed_in() {
 
 #[test]
 fn interest_charged_on_a_card_is_an_expense_not_an_investment() {
-    let p = plano(&[Tx { id: "j", category: Some("juros"), amount: 7.44, description: "Juros de dívida encerrada".into(), ..Default::default() }.t()], &[], None);
+    let p = plano(
+        &[Tx {
+            id: "j",
+            category: Some("juros"),
+            amount: 7.44,
+            description: "Juros de dívida encerrada".into(),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        None,
+    );
     assert_eq!(p.itens[0].tipo, Tipo::Criar);
     assert_eq!(p.itens[0].desejado.as_ref().unwrap().valor, -7.44);
 }
 
 #[test]
 fn installments_2_n_never_create_records() {
-    let p = plano(&[Tx { id: "b", current: Some(3), total: Some(10), ..Default::default() }.t()], &[], None);
+    let p = plano(
+        &[Tx {
+            id: "b",
+            current: Some(3),
+            total: Some(10),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        None,
+    );
     assert!(criados(&p).is_empty());
     assert_eq!(p.itens[0].motivo, Some(Motivo::ParcelaSeguinte));
 }
 
 #[test]
 fn transactions_before_the_start_date_are_left_out_entirely() {
-    let p = plano(&[Tx { id: "c", date: "2026-09-30", current: Some(1), total: Some(12), ..Default::default() }.t()], &[], None);
+    let p = plano(
+        &[Tx {
+            id: "c",
+            date: "2026-09-30",
+            current: Some(1),
+            total: Some(12),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        None,
+    );
     assert!(p.itens.is_empty());
 }
 
@@ -247,7 +386,17 @@ fn projections_are_left_out_entirely() {
 
 #[test]
 fn hidden_transactions_are_skipped() {
-    let p = plano(&[Tx { id: "e", hidden: true, description: "Aplicação RDB".into(), ..Default::default() }.t()], &[], None);
+    let p = plano(
+        &[Tx {
+            id: "e",
+            hidden: true,
+            description: "Aplicação RDB".into(),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        None,
+    );
     assert_eq!(p.itens[0].motivo, Some(Motivo::Escondida));
 }
 
@@ -255,9 +404,28 @@ fn hidden_transactions_are_skipped() {
 fn transfers_to_and_from_the_user_come_in_marked_a_bill_is_left_out() {
     let p = plano(
         &[
-            Tx { id: "f", account: "pj", description: "Transferência enviada pelo Pix|Fulano de Tal".into(), ..Default::default() }.t(),
-            Tx { id: "g", account: "pf", kind: "CREDIT", description: "Transferência Recebida|12.345.678 FULANO".into(), ..Default::default() }.t(),
-            Tx { id: "h", account: "pf", description: "Pagamento efetuado|BANCO C6 S.A.".into(), ..Default::default() }.t(),
+            Tx {
+                id: "f",
+                account: "pj",
+                description: "Transferência enviada pelo Pix|Fulano de Tal".into(),
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "g",
+                account: "pf",
+                kind: "CREDIT",
+                description: "Transferência Recebida|12.345.678 FULANO".into(),
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "h",
+                account: "pf",
+                description: "Pagamento efetuado|BANCO C6 S.A.".into(),
+                ..Default::default()
+            }
+            .t(),
         ],
         &[],
         None,
@@ -275,11 +443,51 @@ fn a_refund_follows_the_debit_it_undoes() {
     let enviada = "Transferência enviada Fulano de Tal";
     let p = plano(
         &[
-            Tx { id: "out", account: "pf", amount: 31.36, hidden: true, description: enviada.into(), ..Default::default() }.t(),
-            Tx { id: "back", account: "pf", kind: "CREDIT", amount: 31.36, date: "2026-10-06", description: format!("Reembolso de {enviada}"), ..Default::default() }.t(),
-            Tx { id: "pix", account: "pf", amount: 20.0, description: "Pix enviado Beltrano".into(), ..Default::default() }.t(),
-            Tx { id: "pixBack", account: "pf", kind: "CREDIT", amount: 20.0, description: "Estorno de Pix enviado Beltrano".into(), ..Default::default() }.t(),
-            Tx { id: "other", account: "pf", kind: "CREDIT", amount: 5.0, description: "Estorno de compra".into(), ..Default::default() }.t(),
+            Tx {
+                id: "out",
+                account: "pf",
+                amount: 31.36,
+                hidden: true,
+                description: enviada.into(),
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "back",
+                account: "pf",
+                kind: "CREDIT",
+                amount: 31.36,
+                date: "2026-10-06",
+                description: format!("Reembolso de {enviada}"),
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "pix",
+                account: "pf",
+                amount: 20.0,
+                description: "Pix enviado Beltrano".into(),
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "pixBack",
+                account: "pf",
+                kind: "CREDIT",
+                amount: 20.0,
+                description: "Estorno de Pix enviado Beltrano".into(),
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "other",
+                account: "pf",
+                kind: "CREDIT",
+                amount: 5.0,
+                description: "Estorno de compra".into(),
+                ..Default::default()
+            }
+            .t(),
         ],
         &[],
         None,
@@ -292,7 +500,18 @@ fn a_refund_follows_the_debit_it_undoes() {
 
 #[test]
 fn a_refund_of_an_own_transfer_comes_in_marked() {
-    let p = plano(&[Tx { id: "back", account: "pf", kind: "CREDIT", description: "Reembolso de transferência enviada Fulano de Tal".into(), ..Default::default() }.t()], &[], None);
+    let p = plano(
+        &[Tx {
+            id: "back",
+            account: "pf",
+            kind: "CREDIT",
+            description: "Reembolso de transferência enviada Fulano de Tal".into(),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        None,
+    );
     assert!(p.itens[0].origem.as_ref().unwrap().tags.contains(&ENTRE_CONTAS.to_string()));
 }
 
@@ -300,8 +519,24 @@ fn a_refund_of_an_own_transfer_comes_in_marked() {
 fn a_card_bill_paid_from_a_bank_account_is_internal_on_both_sides() {
     let p = plano(
         &[
-            Tx { id: "pay", account: "pf", amount: 5628.89, description: "C6 BANK".into(), date: "2026-10-08", ..Default::default() }.t(),
-            Tx { id: "inc", account: "card", kind: "CREDIT", amount: 5628.89, description: "Inclusao de Pagamento Ciclo Corrente".into(), ..Default::default() }.t(),
+            Tx {
+                id: "pay",
+                account: "pf",
+                amount: 5628.89,
+                description: "C6 BANK".into(),
+                date: "2026-10-08",
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "inc",
+                account: "card",
+                kind: "CREDIT",
+                amount: 5628.89,
+                description: "Inclusao de Pagamento Ciclo Corrente".into(),
+                ..Default::default()
+            }
+            .t(),
         ],
         &[],
         None,
@@ -311,7 +546,19 @@ fn a_card_bill_paid_from_a_bank_account_is_internal_on_both_sides() {
 
 #[test]
 fn a_refund_on_the_card_is_still_imported() {
-    let p = plano(&[Tx { id: "ref", account: "card", kind: "CREDIT", amount: 81.54, description: "Refund".into(), ..Default::default() }.t()], &[], None);
+    let p = plano(
+        &[Tx {
+            id: "ref",
+            account: "card",
+            kind: "CREDIT",
+            amount: 81.54,
+            description: "Refund".into(),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        None,
+    );
     assert_eq!(criados(&p).len(), 1);
 }
 
@@ -319,10 +566,42 @@ fn a_refund_on_the_card_is_still_imported() {
 fn investment_moves_and_yield_are_left_to_the_free_wallet_adjustment() {
     let p = plano(
         &[
-            Tx { id: "y1", account: "pf", kind: "CREDIT", amount: 0.29, description: "Rendimentos".into(), category: Some("proventos"), ..Default::default() }.t(),
-            Tx { id: "y2", account: "pf", kind: "CREDIT", amount: 5235.45, description: "Valor recebido de Investimentos".into(), ..Default::default() }.t(),
-            Tx { id: "y3", account: "pf", amount: 52.98, description: "Valor transferido para Investimentos".into(), ..Default::default() }.t(),
-            Tx { id: "y4", account: "pf", amount: 2714.79, description: "Compra de Renda Variável".into(), category: Some("super"), ..Default::default() }.t(),
+            Tx {
+                id: "y1",
+                account: "pf",
+                kind: "CREDIT",
+                amount: 0.29,
+                description: "Rendimentos".into(),
+                category: Some("proventos"),
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "y2",
+                account: "pf",
+                kind: "CREDIT",
+                amount: 5235.45,
+                description: "Valor recebido de Investimentos".into(),
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "y3",
+                account: "pf",
+                amount: 52.98,
+                description: "Valor transferido para Investimentos".into(),
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "y4",
+                account: "pf",
+                amount: 2714.79,
+                description: "Compra de Renda Variável".into(),
+                category: Some("super"),
+                ..Default::default()
+            }
+            .t(),
         ],
         &[],
         None,
@@ -332,7 +611,19 @@ fn investment_moves_and_yield_are_left_to_the_free_wallet_adjustment() {
 
 #[test]
 fn cashback_is_income_not_an_investment_move() {
-    let p = plano(&[Tx { id: "cb", account: "pf", kind: "CREDIT", amount: 1.04, description: "Resgate de Cashback".into(), ..Default::default() }.t()], &[], None);
+    let p = plano(
+        &[Tx {
+            id: "cb",
+            account: "pf",
+            kind: "CREDIT",
+            amount: 1.04,
+            description: "Resgate de Cashback".into(),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        None,
+    );
     assert_eq!(criados(&p).len(), 1);
 }
 
@@ -342,9 +633,30 @@ fn a_name_only_matches_when_it_opens_the_counterparty() {
     c.meus_documentos.push("Maria Souza".into());
     let p = plano(
         &[
-            Tx { id: "self", account: "pf", kind: "CREDIT", description: "Transferência enviada pelo Pix|Maria Souza".into(), ..Default::default() }.t(),
-            Tx { id: "dad", account: "pf", kind: "CREDIT", description: "Transferência Recebida|JOSE MARIA SOUZA".into(), ..Default::default() }.t(),
-            Tx { id: "doc", account: "pf", kind: "CREDIT", description: "Pix recebido de 12.345.678 OUTRO NOME".into(), ..Default::default() }.t(),
+            Tx {
+                id: "self",
+                account: "pf",
+                kind: "CREDIT",
+                description: "Transferência enviada pelo Pix|Maria Souza".into(),
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "dad",
+                account: "pf",
+                kind: "CREDIT",
+                description: "Transferência Recebida|JOSE MARIA SOUZA".into(),
+                ..Default::default()
+            }
+            .t(),
+            Tx {
+                id: "doc",
+                account: "pf",
+                kind: "CREDIT",
+                description: "Pix recebido de 12.345.678 OUTRO NOME".into(),
+                ..Default::default()
+            }
+            .t(),
         ],
         &[],
         Some(c),
@@ -358,7 +670,17 @@ fn a_name_only_matches_when_it_opens_the_counterparty() {
 
 #[test]
 fn a_pix_to_someone_else_is_a_normal_expense() {
-    let p = plano(&[Tx { id: "i", account: "pf", description: "Pix enviado Outra Pessoa".into(), ..Default::default() }.t()], &[], None);
+    let p = plano(
+        &[Tx {
+            id: "i",
+            account: "pf",
+            description: "Pix enviado Outra Pessoa".into(),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        None,
+    );
     assert_eq!(criados(&p).len(), 1);
 }
 
@@ -395,7 +717,18 @@ fn the_notes_keep_what_the_bank_wrote_even_when_renamed() {
 
 #[test]
 fn the_bank_name_comes_after_installments_also_when_not_renamed() {
-    let p = plano(&[Tx { id: "a", amount: 163.08, current: Some(1), total: Some(10), ..Default::default() }.t()], &[], None);
+    let p = plano(
+        &[Tx {
+            id: "a",
+            amount: 163.08,
+            current: Some(1),
+            total: Some(10),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        None,
+    );
     assert_eq!(criados(&p)[0].descricao.as_deref(), Some("Parcelado em 10x de 163,08\nNo banco: LOJA"));
 }
 
@@ -412,15 +745,25 @@ fn the_bank_line_joins_the_notes_without_touching_the_rest() {
 
 #[test]
 fn the_card_used_goes_in_the_notes_below_the_bank_line() {
-    let t = Transacao::de(&serde_json::json!({"id": "c", "date": "2026-10-05", "type": "DEBIT", "amount": 20, "description": "LOJA", "account_id": "card", "card_number": "4321"}));
+    let t = Transacao::de(
+        &serde_json::json!({"id": "c", "date": "2026-10-05", "type": "DEBIT", "amount": 20, "description": "LOJA", "account_id": "card", "card_number": "4321"}),
+    );
     assert_eq!(criados(&plano(std::slice::from_ref(&t), &[], None))[0].descricao.as_deref(), Some("No banco: LOJA\nCartão final 4321"));
     assert_eq!(notas_com_banco(Some("minha nota\nNo banco: LOJA"), &t, None).as_deref(), Some("minha nota\nNo banco: LOJA\nCartão final 4321"));
-    assert_eq!(notas_com_banco(Some("No banco: LOJA\nCartão final 1111\nminha nota"), &t, None).as_deref(), Some("No banco: LOJA\nCartão final 4321\nminha nota"));
+    assert_eq!(
+        notas_com_banco(Some("No banco: LOJA\nCartão final 1111\nminha nota"), &t, None).as_deref(),
+        Some("No banco: LOJA\nCartão final 4321\nminha nota")
+    );
     assert_eq!(criados(&plano(&[tx("p")], &[], None))[0].descricao.as_deref(), Some("No banco: LOJA"));
 }
 
 fn nomeada(descricao: &str, original: &str) -> Transacao {
-    Transacao { id: "n".into(), descricao: descricao.into(), descricao_original: Some(original.into()), ..renomeada("") }
+    Transacao {
+        id: "n".into(),
+        descricao: descricao.into(),
+        descricao_original: Some(original.into()),
+        ..renomeada("")
+    }
 }
 
 fn titulo_de(t: Transacao) -> String {
@@ -455,7 +798,19 @@ fn nubank_kind_counterparty_keeps_the_counterparty_as_title() {
 
 #[test]
 fn credits_are_positive_income_debits_negative_expenses() {
-    let p = plano(&[Tx { id: "k", account: "pj", kind: "CREDIT", amount: 9000.0, category: Some("trabalho"), ..Default::default() }.t()], &[], None);
+    let p = plano(
+        &[Tx {
+            id: "k",
+            account: "pj",
+            kind: "CREDIT",
+            amount: 9000.0,
+            category: Some("trabalho"),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        None,
+    );
     let item = criados(&p)[0];
     assert_eq!(item.desejado.as_ref().unwrap().valor, 9000.0);
     assert_eq!(item.tipo_categoria, Some(RECEITA));
@@ -464,15 +819,391 @@ fn credits_are_positive_income_debits_negative_expenses() {
 
 #[test]
 fn a_mapped_parent_category_covers_its_subcategories() {
-    let p = plano(&[Tx { id: "l", category: Some("luz"), ..Default::default() }.t()], &[], None);
+    let p = plano(
+        &[Tx {
+            id: "l",
+            category: Some("luz"),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        None,
+    );
     assert_eq!(p.itens[0].desejado.as_ref().unwrap().categoria.as_deref(), Some("Custos de Moradia"));
 }
 
 #[test]
 fn the_record_gets_the_dinzo_subcategory_aupp_knows_its_parent() {
-    let c = Config { inicio: NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(), ..Config::default() };
+    let c = Config {
+        inicio: NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),
+        ..Config::default()
+    };
     let mut m = motor(Some(c));
-    let p = m.plano(&[Tx { id: "m", category: Some("luz"), ..Default::default() }.t()], &[], de(), ate());
+    let p = m.plano(
+        &[Tx {
+            id: "m",
+            category: Some("luz"),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        de(),
+        ate(),
+    );
     assert_eq!(p.itens[0].desejado.as_ref().unwrap().categoria.as_deref(), Some("Luz"));
     assert_eq!(m.titulos_dos_pais()["Luz"], "Moradia");
+}
+
+#[test]
+fn tags_tell_the_bank_and_how_the_money_moved() {
+    let com_banco = |id: &str, tipo: &str, titulo: &str, banco: &str| Conta {
+        banco: Some(banco.into()),
+        ..conta(id, tipo, titulo)
+    };
+    let mut m = Motor::novo(
+        config(),
+        vec![
+            com_banco("c6card", "CREDIT", "BANDEIRADO", "C6 Bank"),
+            com_banco("c6", "BANK", "C6 BANK", "C6 Bank"),
+            com_banco("nupj", "BANK", "Nu", "Nubank Empresas"),
+            com_banco("mp", "BANK", "MP", "Mercado Pago"),
+        ],
+        categorias(),
+        Some(LIVRE),
+    );
+    m.plano(&[], &[], de(), ate());
+    let tags = |conta: &'static str, d: &str, tipo: &'static str| {
+        m.tags_sincronizadas(
+            &Tx {
+                id: "x",
+                account: conta,
+                description: d.into(),
+                kind: tipo,
+                ..Default::default()
+            }
+            .t(),
+        )
+    };
+    assert_eq!(tags("c6card", "POSTO CENTRAL", "DEBIT"), ["C6", "Crédito"]);
+    assert_eq!(tags("nupj", "Transferência enviada pelo Pix|COOPLUZ", "DEBIT"), ["Nubank PJ", "Pix"]);
+    assert_eq!(tags("mp", "Pagamento de conta LOJAS", "DEBIT"), ["Boleto", "Mercado Pago"]);
+    assert_eq!(tags("nupj", "Transferência Recebida|LOJAS EXEMPLO", "DEBIT"), ["Nubank PJ", "Transferência"]);
+    assert_eq!(tags("c6", "CLINICA DR. EXEMPLO", "DEBIT"), ["C6", "Pix"]);
+    assert_eq!(tags("c6", "LOJA EXEMPLO*LOJA EXE CAMPINAS      BRA", "DEBIT"), ["C6", "Débito"]);
+    assert_eq!(tags("c6", "ABC1D23-VIA EXEMPLO  BR000 1 NORTE CIDADE", "DEBIT"), ["C6", "Débito"]);
+    assert_eq!(tags("c6", "C6TAG PEDAGIO", "DEBIT"), ["C6", "Débito"]);
+    assert_eq!(tags("c6", "CDB C6 LIM. GARANT.", "DEBIT"), ["C6"]);
+    assert_eq!(tags("mp", "Pagamento Mercado Livre", "DEBIT"), ["Débito", "Mercado Pago"]);
+    assert_eq!(tags("nupj", "Resgate de Cashback", "CREDIT"), ["Nubank PJ"]);
+    assert_eq!(tags("c6", "MARIA EXEMPLO", "CREDIT"), ["C6", "Pix"]);
+}
+
+#[test]
+fn a_bank_method_change_in_dinzo_updates_the_tags() {
+    let r = importado(&tx("tg"), None, None);
+    let p = plano(&[Tx { id: "tg", account: "pf", ..Default::default() }.t()], &[r], None);
+    assert_eq!(p.itens[0].tipo, Tipo::Atualizar);
+    assert!(!p.itens[0].desejado.as_ref().unwrap().tags.contains(&"Crédito".to_string()));
+}
+
+#[test]
+fn transactions_dinzo_has_not_categorised_go_to_sem_categoria() {
+    assert_eq!(plano(&[tx("m2")], &[], None).itens[0].desejado.as_ref().unwrap().categoria.as_deref(), Some(SEM_CATEGORIA));
+}
+
+#[test]
+fn a_merchant_rule_wins_over_the_category_map_wallet_included() {
+    let mut c = config();
+    c.regras_das_lojas.insert(
+        "oficina".into(),
+        RegraDaLoja {
+            categoria: Some("Despesas Carro".into()),
+            carteira: Some(CAIXINHA_CARRO),
+        },
+    );
+    let p = plano(
+        &[Tx {
+            id: "n",
+            description: "OFICINA 123".into(),
+            category: Some("super"),
+            ..Default::default()
+        }
+        .t()],
+        &[],
+        Some(c),
+    );
+    let d = p.itens[0].desejado.as_ref().unwrap();
+    assert_eq!(d.categoria.as_deref(), Some("Despesas Carro"));
+    assert_eq!(d.carteira, Some(CAIXINHA_CARRO));
+}
+
+#[test]
+fn new_records_go_to_the_default_wallet() {
+    assert_eq!(plano(&[tx("o")], &[], None).itens[0].desejado.as_ref().unwrap().carteira, Some(LIVRE));
+}
+
+// syncing again
+
+fn origem(t: &Transacao) -> Retrato {
+    let mut m = motor(None);
+    m.plano(std::slice::from_ref(t), &[], de(), ate());
+    m.origem_de(t)
+}
+
+#[test]
+fn nothing_changed_unchanged() {
+    let t = Tx {
+        id: "p",
+        category: Some("super"),
+        ..Default::default()
+    }
+    .t();
+    assert_eq!(plano(std::slice::from_ref(&t), &[importado(&t, None, None)], None).itens[0].tipo, Tipo::Igual);
+}
+
+#[test]
+fn merge_screen_choices_survive_a_later_sync() {
+    let t = tx("q");
+    let r = importado(&t, Some(com_mudancas(&origem(&t), None, None, Some("Despesas Carro"), Some(CAIXINHA_CARRO))), None);
+    assert_eq!(plano(&[t], &[r], None).itens[0].tipo, Tipo::Igual);
+}
+
+#[test]
+fn a_dinzo_change_on_an_untouched_field_updates_only_that_field() {
+    let t = Tx { id: "r", amount: 10.0, ..Default::default() }.t();
+    let r = importado(&t, Some(com_mudancas(&origem(&t), None, None, Some("Despesas Carro"), Some(CAIXINHA_CARRO))), None);
+    let p = plano(&[Tx { id: "r", amount: 12.0, ..Default::default() }.t()], &[r], None);
+    let item = &p.itens[0];
+    assert_eq!(item.tipo, Tipo::Atualizar);
+    assert!(item.selecionado);
+    let d = item.desejado.as_ref().unwrap();
+    assert_eq!(d.valor, -12.0);
+    assert_eq!(d.categoria.as_deref(), Some("Despesas Carro"));
+    assert_eq!(d.carteira, Some(CAIXINHA_CARRO));
+}
+
+#[test]
+fn a_dinzo_change_on_a_locally_edited_field_is_a_conflict_local_wins_by_default() {
+    let t = Tx {
+        id: "s",
+        category: Some("super"),
+        ..Default::default()
+    }
+    .t();
+    let mut r = importado(&t, None, None);
+    r.categoria = Some("Restaurante".into());
+    let p = plano(
+        &[Tx {
+            id: "s",
+            category: Some("luz"),
+            ..Default::default()
+        }
+        .t()],
+        &[r],
+        None,
+    );
+    assert_eq!(p.itens[0].tipo, Tipo::Conflito);
+    assert!(!p.itens[0].selecionado);
+}
+
+#[test]
+fn a_local_edit_with_no_dinzo_change_stays_untouched() {
+    let t = Tx {
+        id: "t",
+        category: Some("super"),
+        ..Default::default()
+    }
+    .t();
+    let mut r = importado(&t, None, None);
+    r.titulo = Some("Mercado do bairro".into());
+    assert_eq!(plano(&[t], &[r], None).itens[0].tipo, Tipo::Igual);
+}
+
+#[test]
+fn a_wallet_changed_on_the_record_survives_dinzo_updates() {
+    let t = Tx { id: "w1", amount: 10.0, ..Default::default() }.t();
+    let mut r = importado(&t, None, None);
+    r.carteira = Some(CAIXINHA_CARRO);
+    let p = plano(&[Tx { id: "w1", amount: 15.0, ..Default::default() }.t()], &[r], None);
+    let item = &p.itens[0];
+    assert_eq!(item.tipo, Tipo::Atualizar);
+    assert!(item.selecionado);
+    assert_eq!(item.desejado.as_ref().unwrap().valor, -15.0);
+    assert_eq!(item.desejado.as_ref().unwrap().carteira, Some(CAIXINHA_CARRO));
+}
+
+#[test]
+fn categorising_in_dinzo_later_updates_the_record() {
+    let c = || Config {
+        inicio: NaiveDate::from_ymd_opt(2026, 10, 1).unwrap(),
+        ..Config::default()
+    };
+    let r = importado(&tx("u"), None, Some(c()));
+    let p = plano(
+        &[Tx {
+            id: "u",
+            category: Some("luz"),
+            ..Default::default()
+        }
+        .t()],
+        &[r],
+        Some(c()),
+    );
+    assert_eq!(p.itens[0].tipo, Tipo::Atualizar);
+    assert_eq!(p.itens[0].desejado.as_ref().unwrap().categoria.as_deref(), Some("Luz"));
+}
+
+// removals
+
+#[test]
+fn a_linked_transaction_missing_from_the_window_is_removed() {
+    let r = importado(&Tx { id: "v", date: "2026-10-03", ..Default::default() }.t(), None, None);
+    let p = plano(&[], &[r], None);
+    assert_eq!(p.itens[0].tipo, Tipo::Apagar);
+    assert!(p.itens[0].selecionado);
+}
+
+#[test]
+fn records_outside_the_fetched_window_are_left_alone() {
+    let r = importado(&Tx { id: "w", date: "2026-08-15", ..Default::default() }.t(), None, None);
+    assert!(plano(&[], &[r], None).itens.is_empty());
+}
+
+#[test]
+fn a_locally_edited_record_proposed_for_removal_starts_unselected() {
+    let mut r = importado(&tx("x"), None, None);
+    r.titulo = Some("editado".into());
+    assert!(!plano(&[], &[r], None).itens[0].selecionado);
+}
+
+#[test]
+fn a_linked_transaction_that_became_hidden_is_removed() {
+    let r = importado(&tx("y"), None, None);
+    let p = plano(&[Tx { id: "y", hidden: true, ..Default::default() }.t()], &[r], None);
+    assert_eq!(p.itens[0].tipo, Tipo::Apagar);
+    assert_eq!(p.itens[0].motivo, Some(Motivo::Escondida));
+}
+
+fn mantido(t: &Transacao) -> Registro {
+    let mut r = importado(t, None, None);
+    r.retrato = Vinculo::manter(r.retrato.as_deref());
+    r
+}
+
+#[test]
+fn a_kept_record_whose_transaction_is_gone_is_not_offered_again() {
+    let r = mantido(
+        &Tx {
+            id: "sumida",
+            date: "2026-10-09",
+            amount: 50.0,
+            ..Default::default()
+        }
+        .t(),
+    );
+    let p = plano(&[], &[r], None);
+    assert!(p.do_tipo(Tipo::Apagar).next().is_none());
+    assert_eq!(p.itens.len(), 1);
+    assert_eq!(p.itens[0].tipo, Tipo::Igual);
+}
+
+#[test]
+fn a_kept_record_is_relinked_when_the_transaction_comes_back_reissued() {
+    let r = mantido(
+        &Tx {
+            id: "sumida",
+            date: "2026-10-09",
+            amount: 50.0,
+            ..Default::default()
+        }
+        .t(),
+    );
+    let p = plano(
+        &[Tx {
+            id: "sumida-2",
+            date: "2026-10-08",
+            amount: 50.0,
+            ..Default::default()
+        }
+        .t()],
+        &[r],
+        None,
+    );
+    assert!(p.do_tipo(Tipo::Criar).next().is_none());
+    assert_eq!(p.itens.len(), 1);
+    assert_eq!(p.itens[0].existente.as_ref().unwrap().dinzo_id.as_deref(), Some("sumida"));
+    assert_eq!(p.itens[0].transacao.as_ref().unwrap().id, "sumida-2");
+}
+
+#[test]
+fn the_same_transaction_back_with_its_old_id_is_compared_as_usual() {
+    let t = Tx {
+        id: "sumida",
+        date: "2026-10-09",
+        amount: 50.0,
+        ..Default::default()
+    }
+    .t();
+    let r = mantido(&t);
+    assert_eq!(plano(&[t], &[r], None).itens[0].tipo, Tipo::Igual);
+}
+
+#[test]
+fn keeping_a_removal_marks_the_record() {
+    let r = importado(&tx("z"), None, None);
+    let item = Item {
+        tipo: Tipo::Apagar,
+        transacao: None,
+        origem: None,
+        desejado: None,
+        descricao: None,
+        tipo_categoria: None,
+        existente: Some(r.clone()),
+        motivo: None,
+        selecionado: false,
+    };
+    let retrato = retrato_mantido(&item).unwrap();
+    assert!(retrato.contains("\"kept\":true"));
+    assert!(Vinculo::de_texto(Some(&retrato)).unwrap().mantido);
+    assert_eq!(retrato_mantido(&Item { selecionado: true, ..item.clone() }), None);
+    assert_eq!(
+        retrato_mantido(&Item {
+            transacao: Some(Tx { id: "z", hidden: true, ..Default::default() }.t()),
+            motivo: Some(Motivo::Escondida),
+            ..item
+        }),
+        None
+    );
+}
+
+#[test]
+fn a_pending_purchase_re_issued_under_a_new_id_is_an_update_not_delete_create() {
+    let r = importado(
+        &Tx {
+            id: "old",
+            date: "2026-10-08",
+            amount: 115.40,
+            ..Default::default()
+        }
+        .t(),
+        None,
+        None,
+    );
+    let p = plano(
+        &[Tx {
+            id: "new",
+            date: "2026-10-10",
+            amount: 116.10,
+            ..Default::default()
+        }
+        .t()],
+        &[r],
+        None,
+    );
+    assert_eq!(p.itens.len(), 1);
+    let item = &p.itens[0];
+    assert_eq!(item.tipo, Tipo::Atualizar);
+    assert_eq!(item.existente.as_ref().unwrap().dinzo_id.as_deref(), Some("old"));
+    assert_eq!(item.transacao.as_ref().unwrap().id, "new");
+    assert_eq!(item.desejado.as_ref().unwrap().valor, -116.10);
 }
