@@ -673,6 +673,8 @@ void main() {
           final first = backupFiles().single;
           final before = await File('${folder.path}/$first').readAsString();
 
+          // An hour later: the day's backup follows the data.
+          HybridSync.clock = () => DateTime(2026, 10, 30, 10);
           await addRecord('dia 30 de novo');
           await HybridSync.flush();
           expect(backupFiles(), [first]);
@@ -691,6 +693,7 @@ void main() {
         await HybridSync.flush();
         final name = backupFiles().single;
         final before = await File('${folder.path}/$name').readAsString();
+        HybridSync.clock = () => DateTime(2026, 10, 30, 10);
         await AutomaticWrites.run(() => addRecord('da dinzo'));
         await HybridSync.flush();
         expect(
@@ -728,7 +731,9 @@ void main() {
         for (final name in old) {
           await File('${folder.path}/$name').writeAsString('x');
         }
-        // Old ones are cleaned when the day's backup is written.
+        // Old ones are cleaned when the day's backup is written (at most
+        // once an hour).
+        HybridSync.clock = () => DateTime(2026, 10, 30, 10);
         await addRecord('novo');
         await HybridSync.flush();
         expect(
@@ -737,10 +742,26 @@ void main() {
         );
       });
 
+      test('within the hour the backup waits; a clock set back does not stop it', () async {
+        HybridSync.clock = () => DateTime(2026, 10, 30, 9);
+        await HybridSync.flush();
+        final name = backupFiles().single;
+        final first = await File('${folder.path}/$name').readAsString();
+        HybridSync.clock = () => DateTime(2026, 10, 30, 9, 20);
+        await addRecord('cedo');
+        await HybridSync.flush();
+        expect(await File('${folder.path}/$name').readAsString(), first);
+        HybridSync.clock = () => DateTime(2026, 10, 30, 8);
+        await addRecord('relógio para trás');
+        await HybridSync.flush();
+        expect(await File('${folder.path}/$name').readAsString(), isNot(first));
+      });
+
       test('restoring brings the data back and counts as a change', () async {
         HybridSync.clock = () => DateTime(2026, 10, 30, 9);
         await HybridSync.flush();
         final name = backupFiles().single;
+        HybridSync.clock = () => DateTime(2026, 10, 30, 10);
         await addRecord('depois do backup');
         await HybridSync.flush();
         // Today's follows the data: take the older copy as a backup of yesterday.

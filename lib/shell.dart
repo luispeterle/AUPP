@@ -12,6 +12,7 @@ import 'package:aupp/dinzo/welcome-page.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-page.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
+import 'package:aupp/hybrid_sync/sync-notices.dart';
 import 'package:aupp/investments/investments-cache.dart';
 import 'package:aupp/services/sync-notifications.dart';
 import 'package:aupp/services/sync-extensions.dart';
@@ -96,7 +97,11 @@ class ShellState extends State<Shell> {
         if (_dinzoAutoSyncStarted && !DemoMode.active) _syncInOrder();
         CryptoQuoteService.refresh();
       }),
-      onHide: HybridSync.flush,
+      onHide: () {
+        HybridSync.flush();
+        // Out of sight: no connection held; back on screen it reconnects.
+        SyncNotices.stop();
+      },
     );
     HybridSync.conflict.addListener(_showHybridConflict);
     HybridSync.incoming.addListener(_showHybridIncoming);
@@ -440,6 +445,8 @@ class ShellState extends State<Shell> {
   static Future<void> _syncInOrder() async {
     try {
       await HybridSync.check();
+      // From now on another device's send arrives at once.
+      SyncNotices.start();
       if (DinzoSyncService.apiKey != null) await DinzoAutoSync.run();
       SyncExtensions.runAll();
       await SyncExtensions.whenIdle();

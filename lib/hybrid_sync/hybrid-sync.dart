@@ -134,6 +134,11 @@ class HybridSync {
   static String get _restorePendingKey => _scoped('hybridSyncRestorePending');
   static String get _restoreOldPendingKey => _scoped('hybridSyncRestoreOldPending');
   static String get _backupDayKey => _scoped('hybridSyncBackupDay');
+  static String get _backupAtKey => _scoped('hybridSyncBackupAt');
+
+  /// The day's backup, once made, is brought up to date at most this often:
+  /// each change goes to the server at once, the safety copy need not.
+  static const _backupEvery = Duration(hours: 1);
   static const _prefsHashVersionKey = 'hybridSyncPrefsHashVersion';
   static String get _lastEditKey => _scoped('hybridSyncLastEdit');
   static const _keepBases = 6;
@@ -395,9 +400,14 @@ class HybridSync {
     final prefs = ServiceConfig.sharedPreferences!;
     final today = clock();
     final name = DailyBackup.nameFor(today, _deviceSlug);
-    if (sealed == null &&
-        !_s.backupStale &&
-        prefs.getString(_backupDayKey) == name) {
+    final madeToday = prefs.getString(_backupDayKey) == name;
+    if (sealed == null && !_s.backupStale && madeToday) return;
+    final lastAt = prefs.getInt(_backupAtKey);
+    // A clock set back counts as time gone by, or it would wait for ever.
+    final since = lastAt == null
+        ? null
+        : today.difference(DateTime.fromMillisecondsSinceEpoch(lastAt));
+    if (madeToday && since != null && !since.isNegative && since < _backupEvery) {
       return;
     }
     if (await _localIsEmpty()) return;
@@ -407,6 +417,7 @@ class HybridSync {
       sealed ?? await _sealCurrent(rev: 'backup', chain: const []),
     );
     await prefs.setString(_backupDayKey, name);
+    await prefs.setInt(_backupAtKey, today.millisecondsSinceEpoch);
     for (final old in backupsToDelete(await _listNames(), today)) {
       await _delete(old);
     }
@@ -601,6 +612,16 @@ class HybridSync {
     if (!enabled || _s.denied) return;
     await _serialized(allowRestart: true);
   });
+
+  /// The server says [space]'s [name] is now at [etag] ([SyncNotices]):
+  /// fetched now, unless it is the version this device has (its own send).
+  static Future<void> noticeFromServer(String space, String name, String etag) async {
+    if (name != fileName || !Spaces.here.contains(space)) return;
+    await Spaces.runInSpace(space, () async {
+      if (etag == _s.remoteEtag || !enabled || _s.denied) return;
+      await _serialized(allowRestart: false);
+    });
+  }
 
   static Future<void> _serialized({required bool allowRestart}) async {
     if (_s.running != null) {
