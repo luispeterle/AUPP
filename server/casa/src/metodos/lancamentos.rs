@@ -113,49 +113,54 @@ fn etiquetar(tx: &Transaction, lote: &[Value], depois_de: i64) -> Result<(), Err
     Ok(())
 }
 
+/// Os lançamentos do lote em [tx] (`addRecordsInBatch` com [checar], `…NoDuplicateCheck` sem), com as etiquetas.
+pub fn inserir_lote(tx: &Transaction, itens: &[Value], checar: bool) -> Result<(), Erro> {
+    let depois_de = maior_id(tx)?;
+    let colunas = COLUNAS.join(", ");
+    let marcas = vec!["?"; COLUNAS.len()].join(", ");
+    for item in itens {
+        let r = item["record"].as_object().ok_or_else(|| Erro::Argumento("records: cada item tem record".into()))?;
+        let mut v = valores(r);
+        let dinzo = sql(r.get("dinzo_id").unwrap_or(&Value::Null));
+        if checar {
+            // O que já estava antes deste lote (o mesmo backup restaurado duas vezes) fica de fora: da Dinzo pelo
+            // dinzo_id, os outros pelos campos. Iguais dentro do lote entram todos.
+            let campo = |c: &str| sql(r.get(c).unwrap_or(&Value::Null));
+            v.extend([
+                Sql::Integer(depois_de),
+                dinzo.clone(),
+                dinzo.clone(),
+                dinzo,
+                campo("datetime"),
+                campo("value"),
+                campo("title"),
+                campo("category_name"),
+                campo("category_type"),
+                campo("wallet_id"),
+                campo("description"),
+            ]);
+            tx.prepare_cached(&format!(
+                "INSERT INTO records ({colunas}) SELECT {marcas} WHERE NOT EXISTS (SELECT 1 FROM records WHERE id <= ? AND ((? IS NOT NULL AND dinzo_id = ?) \
+                 OR (? IS NULL AND datetime = ? AND value = ? AND title IS ? AND category_name IS ? AND category_type IS ? AND wallet_id IS ? \
+                 AND COALESCE(description, '') = COALESCE(?, ''))))"
+            ))?
+            .execute(rusqlite::params_from_iter(v))?;
+        } else {
+            // Uma transação da Dinzo que já está aqui continua um lançamento só: fica de fora, sem falhar o lote.
+            let ou = if dinzo == Sql::Null { "" } else { " OR IGNORE" };
+            tx.prepare_cached(&format!("INSERT{ou} INTO records ({colunas}) VALUES ({marcas})"))?
+                .execute(rusqlite::params_from_iter(v))?;
+        }
+    }
+    etiquetar(tx, itens, depois_de)
+}
+
 fn lote(con: &mut Connection, a: &Value, ctx: &Contexto, checar: bool) -> Result<Resposta, Erro> {
     let itens = lista(a, "records")?;
     registrando(con, &ctx.aparelho, |tx, reg| {
         reg.sem_automatico();
-        let depois_de = maior_id(tx)?;
-        let colunas = COLUNAS.join(", ");
-        let marcas = vec!["?"; COLUNAS.len()].join(", ");
-        for item in itens {
-            let r = item["record"].as_object().ok_or_else(|| Erro::Argumento("records: cada item tem record".into()))?;
-            let mut v = valores(r);
-            let dinzo = sql(r.get("dinzo_id").unwrap_or(&Value::Null));
-            if checar {
-                // O que já estava antes deste lote (o mesmo backup restaurado duas vezes) fica de fora: da Dinzo pelo
-                // dinzo_id, os outros pelos campos. Iguais dentro do lote entram todos.
-                let campo = |c: &str| sql(r.get(c).unwrap_or(&Value::Null));
-                v.extend([
-                    Sql::Integer(depois_de),
-                    dinzo.clone(),
-                    dinzo.clone(),
-                    dinzo,
-                    campo("datetime"),
-                    campo("value"),
-                    campo("title"),
-                    campo("category_name"),
-                    campo("category_type"),
-                    campo("wallet_id"),
-                    campo("description"),
-                ]);
-                tx.prepare_cached(&format!(
-                    "INSERT INTO records ({colunas}) SELECT {marcas} WHERE NOT EXISTS (SELECT 1 FROM records WHERE id <= ? AND ((? IS NOT NULL AND dinzo_id = ?) \
-                     OR (? IS NULL AND datetime = ? AND value = ? AND title IS ? AND category_name IS ? AND category_type IS ? AND wallet_id IS ? \
-                     AND COALESCE(description, '') = COALESCE(?, ''))))"
-                ))?
-                .execute(rusqlite::params_from_iter(v))?;
-            } else {
-                // Uma transação da Dinzo que já está aqui continua um lançamento só: fica de fora, sem falhar o lote.
-                let ou = if dinzo == Sql::Null { "" } else { " OR IGNORE" };
-                tx.prepare_cached(&format!("INSERT{ou} INTO records ({colunas}) VALUES ({marcas})"))?
-                    .execute(rusqlite::params_from_iter(v))?;
-            }
-        }
         reg.anotar("Criou", "records", &format!("{} itens", itens.len()));
-        etiquetar(tx, itens, depois_de)
+        inserir_lote(tx, itens, checar)
     })?;
     Ok(mudou(Value::Null))
 }
