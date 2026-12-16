@@ -12,6 +12,7 @@ Passa a existir **um banco só, no PC de casa** (o mesmo que já é o servidor d
 
 - **Sem criptografia no servidor** (decisão do Luis, 16/12): o banco no PC é legível, nada de chave por espaço nem cifra de pedaço; o que trafega vai pelo TLS do túnel com o token da sessão. **Só o backup que sai de casa (R2) é cifrado.**
 
+- **Toda conta no Rust** (decisão do Luis, 16/12): saldos, totais do mês, orçamento, estatísticas, investimentos, impostos, dinheiro do dia, faturas… tudo calculado no servidor. O Flutter só mostra o que chega pronto: cada tela pede uma vez e recebe o que vai desenhar ("mastigado"), sem regra de negócio no app.
 - **Banco só no servidor.** Nada de sqflite, SQLite no navegador, LocalBlobs de dados, cópia local, base de merge, pedaços ou `aupp_sync.enc` no app. O que o Flutter guarda é só preferência de tela do aparelho (tema, ordem de lista) e o token da sessão.
 - **Tudo que grava dado roda no servidor:** lançamentos à mão, sincronização da Dinzo, recorrentes, ajuste do dinheiro do dia, carteira de investimentos, backups.
 - **Laís** usa o mesmo servidor; o espaço dela (`p-de9c87fc`) fica legível no PC (ela concordou). Cada sessão só vê os espaços do seu usuário.
@@ -88,6 +89,7 @@ O servidor grava o Histórico, não o app: cada pedido de gravação leva o nome
 2. **O resto do SQL:** os 12 arquivos acima, as preferências portáteis, a carteira e os caches da Dinzo no banco.
 3. **Trabalhos no servidor:** Dinzo (3 em 3 horas, completa no dia 1º, pendências), recorrentes, ajuste do dinheiro do dia, carteira diária, backups no R2, relay das APIs. A lógica da Dinzo (`dinzo-sync-engine`, `dinzo-sync-service`, `daily-money`, `person-sync`, `split-payment`) é portada para Rust com os testes de hoje como gabarito.
 4. **Flutter só tela:** tirar banco, sync e arquivos de dados; tela de servidor fora com "Fechar" e "Consultar extrato"; tela de pendências; Extrato sem sincronização ao entrar e puxar para baixo abrindo a recarga.
-5. **Virada:** todos os aparelhos em dia, os bancos de `~/Documents/aupp/` copiados para `bancos/` (com backup antes), serviços ligados, app publicado no Android, no computador e na web; o sync antigo desligado no Worker.
+5. **Telas prontas:** cada tela (Início, Extrato, Orçamento, Carteiras, Estatísticas, Investimentos e suas fichas, Impostos) ganha um pedido que devolve tudo calculado; a lógica de cálculo do Dart (`lib/investments`, `lib/statistics`, `lib/dashboard`, `lib/budget`…) é portada para o Rust com os testes como gabarito, e sai do app.
+6. **Virada:** todos os aparelhos em dia, os bancos de `~/Documents/aupp/` copiados para `bancos/` (com backup antes), serviços ligados, app publicado no Android, no computador e na web; o sync antigo desligado no Worker.
 
 Até a virada, o app de hoje continua funcionando como está.
