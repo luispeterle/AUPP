@@ -51,7 +51,7 @@ typedef CasaConnect = WebSocketChannel Function(
 /// a closed session (4401) stops it until the next login.
 class CasaClient {
   CasaClient(
-    Uri server,
+    this.server,
     this._token, {
     String? device,
     CasaConnect? connect,
@@ -68,6 +68,12 @@ class CasaClient {
        _retryDelays = retryDelays ?? _defaultRetry;
 
   static final _logger = Logger.withClass(CasaClient);
+
+  /// The server's address (`http(s)://…`), also the relay of the public APIs.
+  final Uri server;
+
+  /// The session, when there is one.
+  String? get token => _token();
 
   /// The client of this install, when it uses the home server.
   static CasaClient? instance;

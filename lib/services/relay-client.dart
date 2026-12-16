@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aupp/casa/casa-client.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/services/secrets.dart';
@@ -17,8 +18,8 @@ class RelayClient extends http.BaseClient {
     String? Function()? token,
     bool Function()? everything,
   }) : _inner = inner ?? Zone.root.run(http.Client.new),
-       _server = server ?? (() => HybridSync.server),
-       _token = token ?? (() => Secrets.cached(Secrets.syncToken)),
+       _server = server ?? _defaultServer,
+       _token = token ?? _defaultToken,
        _everything = everything ?? (() => AppPlatform.isWeb);
 
   final http.Client _inner;
@@ -62,9 +63,18 @@ class RelayClient extends http.BaseClient {
     'mempool.space',
   };
 
+  /// The home server when the app uses one (from home, no API blocks it),
+  /// else the sync Worker.
+  static String? _defaultServer() =>
+      CasaClient.instance?.server.toString() ?? HybridSync.server;
+
+  static String? _defaultToken() => CasaClient.instance != null
+      ? CasaClient.instance!.token
+      : Secrets.cached(Secrets.syncToken);
+
   /// With a server, the public APIs go through it.
   static bool get relaying =>
-      HybridSync.server != null && Secrets.cached(Secrets.syncToken) != null;
+      _defaultServer() != null && _defaultToken() != null;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
@@ -74,15 +84,17 @@ class RelayClient extends http.BaseClient {
     if (server == null ||
         token == null ||
         url.scheme != 'https' ||
-        !(_everything()
-            ? hosts.difference(browserDirect)
-            : keyed).contains(url.host)) {
+        !(_everything() ? hosts.difference(browserDirect) : keyed).contains(
+          url.host,
+        )) {
       return _inner.send(request);
     }
     final base = server.replaceAll(RegExp(r'/+$'), '');
     final relayed = http.Request(
       request.method,
-      Uri.parse('$base/v1/ext/${url.host}${url.path}${url.hasQuery ? '?${url.query}' : ''}'),
+      Uri.parse(
+        '$base/v1/ext/${url.host}${url.path}${url.hasQuery ? '?${url.query}' : ''}',
+      ),
     );
     request.headers.forEach((name, value) {
       // The API's own key stays out: the server puts its own.
