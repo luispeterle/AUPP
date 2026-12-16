@@ -1,0 +1,14 @@
+# Servidor de casa do AUPP: dono do banco; os aparelhos só pedem. Versão nova: scripts/casa-install.sh.
+# Mudar de máquina: parar, copiar a pasta AUPP_DADOS inteira, subir lá (docs/CASA.md).
+[Unit]
+Description=AUPP - servidor de casa
+After=network-online.target
+
+[Service]
+Environment=AUPP_DADOS=%h/.local/share/aupp-casa
+ExecStart=%h/Documents/AuppCasa/aupp-casa
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
