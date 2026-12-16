@@ -332,6 +332,11 @@ class DinzoSyncEngine {
   /// account's owner (an additional card); null otherwise.
   final String? Function(String? accountId, String? cardFinal) buyerOf;
 
+  /// The names and documents of someone else than the main person, whose
+  /// are [DinzoConfig.selfIdentifiers]: a Pix is between own accounts when
+  /// it names the account owner herself.
+  final List<String> Function(String person) identifiersOf;
+
   DinzoSyncEngine({
     required this.config,
     required List<DinzoAccount> accounts,
@@ -347,12 +352,15 @@ class DinzoSyncEngine {
     this.toInvestWalletOf = const {},
     this.aportesFromOf = const {},
     this.buyerOf = _noBuyer,
+    this.identifiersOf = _noIdentifiers,
   }) : accounts = {for (final a in accounts) a.id: a},
        categories = {for (final c in categories) c.id: c};
 
   static String? _mainPerson(String? accountId) => null;
 
   static String? _noBuyer(String? accountId, String? cardFinal) => null;
+
+  static List<String> _noIdentifiers(String person) => const [];
 
   /// [buyerOf] for [tx].
   String? buyerNameOf(DinzoTransaction tx) =>
@@ -559,7 +567,9 @@ class DinzoSyncEngine {
       counterparty(tx.description),
       if (tx.originalDescription != null) counterparty(tx.originalDescription!),
     };
-    for (final id in config.selfIdentifiers) {
+    final person = personOf(tx.accountId);
+    final ids = person == null ? config.selfIdentifiers : identifiersOf(person);
+    for (final id in ids) {
       final needle = id.trim().toLowerCase();
       if (needle.isEmpty) continue;
       // Documents (CPF/CNPJ) can sit anywhere; names must open the

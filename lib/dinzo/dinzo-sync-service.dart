@@ -421,6 +421,7 @@ class DinzoSyncService {
         toInvestWalletOf: toInvestWalletOf,
         aportesFromOf: aportesFromOf,
         buyerOf: PersonSync.buyerNameOf,
+        identifiersOf: PersonSync.identifiersOf,
       );
       final linked = await linkedRecords();
       final plan = engine.plan(

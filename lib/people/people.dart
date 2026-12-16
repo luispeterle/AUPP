@@ -124,6 +124,10 @@ class People {
           if (e.value != id) e.key: e.value,
       };
     }
+    json['documentos'] = {
+      for (final e in ((json['documentos'] as Map?) ?? const {}).entries)
+        if (e.key != id) e.key: e.value,
+    };
     if (locked == id) await lock(null);
     await _savePeople(json, [
       for (final p in all)
@@ -168,6 +172,27 @@ class People {
     String cardFinal,
     String personId,
   ) => _set('cartoes', '$accountId|$cardFinal', personId);
+
+  /// The names and documents of [personId] as bank statements show them
+  /// (who she is in a Pix between her own accounts). The main person's are
+  /// the Dinzo config's ([DinzoConfig.selfIdentifiers]).
+  static List<String> documentsOf(String personId) => [
+    for (final d in ((_read()['documentos'] as Map?)?[personId] as List?) ??
+        const [])
+      if (d is String && d.trim().isNotEmpty) d,
+  ];
+
+  static Future<void> setDocuments(String personId, List<String> ids) async {
+    final json = _read();
+    json['documentos'] = {
+      ...((json['documentos'] as Map?) ?? const {}),
+      personId: [
+        for (final d in ids)
+          if (d.trim().isNotEmpty) d.trim(),
+      ],
+    };
+    await _write(json);
+  }
 
   /// Who owns the connection, when marked.
   static String? connectionOwner(String connectionId) =>

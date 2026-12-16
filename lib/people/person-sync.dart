@@ -43,6 +43,9 @@ class PersonSync {
     ];
   }
 
+  /// For [DinzoSyncEngine.identifiersOf]: [person]'s names and documents.
+  static List<String> identifiersOf(String person) => People.documentsOf(person);
+
   /// Whether this install works with [accountId].
   static bool includes(String? accountId) {
     final locked = People.locked;
