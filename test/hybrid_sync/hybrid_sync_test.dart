@@ -699,10 +699,20 @@ void main() {
         HybridSync.clock = () => DateTime(2026, 10, 30, 9);
         await HybridSync.flush();
         final name = backupFiles().single;
-        final before = await File('${folder.path}/$name').readAsString();
         await ServiceConfig.database.deleteDatabase();
         await HybridSync.flush();
-        expect(await File('${folder.path}/$name').readAsString(), before);
+        // The data came back from the folder at once, and the day's backup
+        // holds it, never an empty database.
+        expect(await titles(), ['segredo local']);
+        final sealed = SealedSnapshot.parse(
+          await File('${folder.path}/$name').readAsString(),
+        );
+        final plain = openSnapshot(sealed.openWith(deriveKeyIterated((
+          password: password,
+          salt: sealed.salt,
+          iterations: sealed.iterations,
+        ))));
+        expect(unpackDatabase(plain).database.length, greaterThan(10000));
       });
 
       test('old ones go, keeping at least 10', () async {

@@ -1,3 +1,4 @@
+import 'package:aupp/services/logger.dart';
 import 'package:aupp/calculators/calculators-page.dart';
 import 'package:aupp/dashboard/dashboard-page.dart';
 import 'package:aupp/demo/demo-mode.dart';
@@ -91,12 +92,7 @@ class ShellState extends State<Shell> {
     _unlocked = CalculatorGate.firstUnlock;
     _lifecycleListener = AppLifecycleListener(
       onResume: () => CalculatorGate.whenUnlocked(() {
-        if (_dinzoAutoSyncStarted && !DemoMode.active) {
-          HybridSync.check();
-          DinzoAutoSync.run();
-          SyncExtensions.runAll();
-          InvestmentsCache.resumePending();
-        }
+        if (_dinzoAutoSyncStarted && !DemoMode.active) _syncInOrder();
         CryptoQuoteService.refresh();
       }),
       onHide: HybridSync.flush,
@@ -406,15 +402,9 @@ class ShellState extends State<Shell> {
           } else if (!_dinzoAutoSyncStarted) {
             _dinzoAutoSyncStarted = true;
             SyncNotifications.attach();
-            HybridSync.check();
             CryptoQuoteService.refresh();
-            SyncExtensions.runAll();
-            InvestmentsCache.resumePending();
             WidgetsBinding.instance.addPostFrameCallback((_) {
-              // The Dinzo is optional: without a key there is nothing to
-              // sync (connecting it in Configurações → Servidor e integrações → Dinzo e cotações starts the
-              // first sync there).
-              if (DinzoSyncService.apiKey != null) DinzoAutoSync.run();
+              _syncInOrder();
               // The funds' reports, so the Ficha has them when it opens; each
               // screen then only checks for news.
               InvestmentData.preload();
@@ -425,6 +415,21 @@ class ShellState extends State<Shell> {
         }
       },
     );
+  }
+
+  /// The syncs, one after the other and with the screen already up: the
+  /// database with the server first; only when it ends the Dinzo (optional:
+  /// without a key there is nothing to sync), then the extensions.
+  static Future<void> _syncInOrder() async {
+    try {
+      await HybridSync.check();
+      if (DinzoSyncService.apiKey != null) await DinzoAutoSync.run();
+      SyncExtensions.runAll();
+      await SyncExtensions.whenIdle();
+      InvestmentsCache.resumePending();
+    } catch (e, st) {
+      Logger.withContext('Shell').handle(e, st, 'A sync failed');
+    }
   }
 
   /// On the computer the tab content has a limited width, so rows don't

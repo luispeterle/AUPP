@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:aupp/hybrid_sync/pbkdf2.dart';
 import 'package:pointycastle/export.dart';
 
 /// What a person's password becomes on her device. One slow derivation
@@ -21,9 +22,12 @@ class LoginKeys {
     int iterations = LoginKeys.iterations,
   }) {
     final salt = utf8.encode('aupp-login:${user.trim().toLowerCase()}');
-    final kdf = PBKDF2KeyDerivator(HMac(SHA256Digest(), 64))
-      ..init(Pbkdf2Parameters(Uint8List.fromList(salt), iterations, 32));
-    final master = kdf.process(Uint8List.fromList(utf8.encode(password)));
+    final master = pbkdf2Sha256(
+      Uint8List.fromList(utf8.encode(password)),
+      Uint8List.fromList(salt),
+      iterations,
+      32,
+    );
     Uint8List label(String name) {
       final mac = HMac(SHA256Digest(), 64)..init(KeyParameter(master));
       return mac.process(Uint8List.fromList(utf8.encode(name)));

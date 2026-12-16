@@ -199,4 +199,12 @@ void main() {
       isNot(prefs.getStringList('hybridSyncChain@$her')),
     );
   });
+
+  test('a derived key is kept in the vault and goes with the sync', () async {
+    await HybridSync.check();
+    expect(Secrets.cached('${Secrets.syncKey}.derivadas'), isNotNull);
+    expect(Secrets.cached('${Secrets.syncKey}@$her.derivadas'), isNotNull);
+    await HybridSync.disable();
+    expect(Secrets.cached('${Secrets.syncKey}.derivadas'), isNull);
+  });
 }

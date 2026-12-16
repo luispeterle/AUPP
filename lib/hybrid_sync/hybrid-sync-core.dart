@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 // Standard gzip that also runs in the browser (dart:io has none there).
 import 'package:archive/archive.dart' show GZipDecoder, GZipEncoder;
+import 'package:aupp/hybrid_sync/pbkdf2.dart';
 import 'package:pointycastle/export.dart';
 
 /// What each snapshot says about itself. Readable without the password, so a
@@ -221,11 +222,12 @@ typedef IteratedKeyRequest = ({
   int iterations,
 });
 
-Uint8List deriveKeyIterated(IteratedKeyRequest request) {
-  final kdf = PBKDF2KeyDerivator(HMac(SHA256Digest(), 64))
-    ..init(Pbkdf2Parameters(request.salt, request.iterations, 32));
-  return kdf.process(Uint8List.fromList(utf8.encode(request.password)));
-}
+Uint8List deriveKeyIterated(IteratedKeyRequest request) => pbkdf2Sha256(
+  Uint8List.fromList(utf8.encode(request.password)),
+  request.salt,
+  request.iterations,
+  32,
+);
 
 /// A key for a sync space: 32 random bytes in base32 (52 characters, no
 /// padding). Not a person's password: nothing to guess offline.

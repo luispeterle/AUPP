@@ -1,3 +1,4 @@
+import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/people/owner-move.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/services/automatic-writes.dart';
@@ -100,6 +101,8 @@ class DinzoAutoSync {
       AutomaticWrites.run(() => _run(force: force));
 
   static Future<void> _run({required bool force}) async {
+    // The database sync first: never over data arriving from the server.
+    await HybridSync.whenIdle();
     if (_running != null ||
         _paused > 0 ||
         DemoMode.active ||
