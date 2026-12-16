@@ -404,6 +404,27 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
     );
   }
 
+  bool _checking = false;
+
+  /// The monthly check, now: every piece again from the server, compared
+  /// with this device's data.
+  Future<void> _checkAll() async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _checking = true);
+    try {
+      final found = await HybridSync.monthlyCheck(force: true);
+      messenger.showSnackBar(SnackBar(
+        content: Text(
+          found.isEmpty
+              ? 'Igual ao servidor'
+              : '${found.length} ${found.length == 1 ? 'diferença' : 'diferenças'}: veja o Histórico',
+        ),
+      ));
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -451,6 +472,23 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
             ..._manualForm(context),
           if (HybridSync.enabled || HybridSync.lastEvent.value != null) ...[
             _section(context, 'Sincronização'),
+            if (HybridSync.enabled)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: _checking
+                    ? const SizedBox.square(
+                        dimension: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.fact_check_outlined),
+                title: const Text('Conferir tudo agora'),
+                subtitle: Text(
+                  HybridSync.lastCheck() == null
+                      ? 'Baixa tudo do servidor e compara com este aparelho'
+                      : 'Última conferência: ${HybridSync.lastCheck()}',
+                ),
+                onTap: _checking ? null : _checkAll,
+              ),
             ValueListenableBuilder<String?>(
               valueListenable: HybridSync.lastEvent,
               builder: (context, event, _) => event == null

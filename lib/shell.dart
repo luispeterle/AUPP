@@ -447,6 +447,8 @@ class ShellState extends State<Shell> {
       await HybridSync.check();
       // From now on another device's send arrives at once.
       SyncNotices.start();
+      // Once a month on each device: everything again, compared.
+      await HybridSync.monthlyCheck();
       if (DinzoSyncService.apiKey != null) await DinzoAutoSync.run();
       SyncExtensions.runAll();
       await SyncExtensions.whenIdle();

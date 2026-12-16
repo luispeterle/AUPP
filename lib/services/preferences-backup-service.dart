@@ -27,6 +27,7 @@ class PreferencesBackupService {
     PreferencesKeys.assetNotes,
     PreferencesKeys.portfolioDiagram,
     PreferencesKeys.disguiseEnabled,
+    PreferencesKeys.dinzoFullMonth,
   };
 
   /// Adds a preference of a sync extension to the backup.
@@ -52,6 +53,7 @@ class PreferencesBackupService {
     PreferencesKeys.totalWallets: (value) =>
         value is List && value.every((item) => item is String),
     PreferencesKeys.cashWallet: (value) => value is String,
+    PreferencesKeys.dinzoFullMonth: (value) => value is String,
 
   };
 

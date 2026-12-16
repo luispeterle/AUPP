@@ -180,3 +180,78 @@ class PieceManifest {
     }
   }
 }
+
+/// What differs between two whole databases, table by table and row by row
+/// (rows matched by their primary key): one line per difference, in
+/// Portuguese, as many as there are. Empty when they hold the same data.
+Future<List<String>> compareDatabases(
+  Uint8List here,
+  Uint8List there, {
+  String hereName = 'aqui',
+  String thereName = 'no servidor',
+}) async {
+  final pathA = await SqliteDatabase.scratch('conferencia-a.db', here);
+  final pathB = await SqliteDatabase.scratch('conferencia-b.db', there);
+  final out = <String>[];
+  try {
+    final a = await databaseFactory.openDatabase(pathA);
+    final b = await databaseFactory.openDatabase(pathB);
+    try {
+      Future<Set<String>> tables(Database db) async => {
+        for (final r in await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type = 'table' "
+          "AND name NOT IN ('android_metadata', 'sqlite_sequence')",
+        ))
+          r['name'] as String,
+      };
+      final inA = await tables(a);
+      final inB = await tables(b);
+      for (final t in inA.difference(inB)) {
+        out.add('Tabela $t só $hereName');
+      }
+      for (final t in inB.difference(inA)) {
+        out.add('Tabela $t só $thereName');
+      }
+      for (final table in inA.intersection(inB).toList()..sort()) {
+        final info = await a.rawQuery('PRAGMA table_info("$table")');
+        final keys = [
+          for (final c in info)
+            if ((c['pk'] as int) > 0) c['name'] as String,
+        ];
+        String keyOf(Map<String, Object?> row) => keys.isEmpty
+            ? row.toString()
+            : keys.map((k) => '$k=${row[k]}').join(', ');
+        Map<String, Map<String, Object?>> byKey(List<Map<String, Object?>> rows) =>
+            {for (final row in rows) keyOf(row): row};
+        final rowsA = byKey(await a.rawQuery('SELECT * FROM "$table"'));
+        final rowsB = byKey(await b.rawQuery('SELECT * FROM "$table"'));
+        for (final k in rowsA.keys) {
+          final ra = rowsA[k]!;
+          final rb = rowsB[k];
+          if (rb == null) {
+            out.add('$table ($k): só $hereName');
+            continue;
+          }
+          for (final column in ra.keys) {
+            if (rb.containsKey(column) && '${ra[column]}' != '${rb[column]}') {
+              out.add(
+                '$table ($k): $column é "${ra[column]}" $hereName e '
+                '"${rb[column]}" $thereName',
+              );
+            }
+          }
+        }
+        for (final k in rowsB.keys) {
+          if (!rowsA.containsKey(k)) out.add('$table ($k): só $thereName');
+        }
+      }
+    } finally {
+      await a.close();
+      await b.close();
+    }
+  } finally {
+    await SqliteDatabase.dropScratch(pathA);
+    await SqliteDatabase.dropScratch(pathB);
+  }
+  return out;
+}

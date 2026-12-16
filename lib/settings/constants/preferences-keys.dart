@@ -61,6 +61,10 @@ class PreferencesKeys {
   static const dinzoConfig = 'dinzoConfig';
   // This device reaches the Dinzo through the sync server (device only).
   static const dinzoBridge = 'dinzoPonte';
+
+  /// The month ("2026-12") of the last whole Dinzo sync: one device does it
+  /// once a month, and the mark (synced) tells the others it is done.
+  static const dinzoFullMonth = 'dinzoCompletoMes';
   static const dinzoLastSync = 'dinzoLastSync';
   static const dailyBanks = 'dailyBanks';
   static const dailyProducts = 'dailyProducts';
