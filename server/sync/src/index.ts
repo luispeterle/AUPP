@@ -10,6 +10,43 @@ export interface Env {
   /** The Dinzo API key, for the bridge (tokens with the "dinzo" scope). */
   DINZO_KEY?: string;
   AUTH_FAILURES: RateLimit;
+  /** The web app's files (build/web). */
+  ASSETS: Fetcher;
+  /** The host that serves the web app; elsewhere only the API answers. */
+  WEB_HOST?: string;
+}
+
+/** What every page of the app carries: no other site frames it, it talks
+ * only to its own origin (and Google's fonts, which Flutter fetches for
+ * glyphs it lacks), and it says nothing of where it came from. */
+const PAGE_HEADERS: Record<string, string> = {
+  "Content-Security-Policy": [
+    "default-src 'self'",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "connect-src 'self' https://fonts.gstatic.com",
+    "worker-src 'self' blob:",
+    "frame-ancestors 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; "),
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Permissions-Policy": "camera=(self), microphone=(), geolocation=()",
+};
+
+/** A file of the app, on the web host only, with [PAGE_HEADERS]. */
+async function page(request: Request, env: Env, host: string): Promise<Response> {
+  if (!env.WEB_HOST || host !== env.WEB_HOST || !["GET", "HEAD"].includes(request.method)) {
+    return json(404, { error: "not found" });
+  }
+  const res = await env.ASSETS.fetch(request);
+  const out = new Response(res.body, res);
+  for (const [name, value] of Object.entries(PAGE_HEADERS)) out.headers.set(name, value);
+  return out;
 }
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,80}$/;
@@ -171,6 +208,7 @@ export default {
     const parts = url.pathname.split("/").filter((p) => p !== "");
 
     if (request.method === "GET" && url.pathname === "/v1/health") return json(200, { ok: true });
+    if (parts[0] !== "v1") return page(request, env, url.hostname);
 
     const scopes = await scopesOf(request, env);
     if (!scopes) {

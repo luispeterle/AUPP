@@ -20,6 +20,7 @@ export default defineConfig(async () => ({
             [await sha("tok-d")]: ["eu", "dinzo"],
           }),
           DINZO_KEY: "dz_live_servidor",
+          WEB_HOST: "app.example",
         },
         // What the Worker sends out comes back as an echo: the tests see
         // exactly what the Dinzo would receive.
