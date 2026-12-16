@@ -41,7 +41,7 @@ void main() {
 
   test('balance = SUM(records) + initial_amount', () async {
     DatabaseInterface db = ServiceConfig.database;
-    SqliteDatabase sqliteDb = ServiceConfig.database as SqliteDatabase;
+    SqliteDatabase sqliteDb = SqliteDatabase.instance;
     final rawDb = (await sqliteDb.database)!;
 
     final walletId = await db.addWallet(Wallet('Test', initialAmount: 100.0));
@@ -64,7 +64,7 @@ void main() {
 
   test('updating initial_amount changes displayed balance', () async {
     DatabaseInterface db = ServiceConfig.database;
-    SqliteDatabase sqliteDb = ServiceConfig.database as SqliteDatabase;
+    SqliteDatabase sqliteDb = SqliteDatabase.instance;
     final rawDb = (await sqliteDb.database)!;
 
     final walletId = await db.addWallet(Wallet('W', initialAmount: 0.0));
@@ -81,7 +81,7 @@ void main() {
 
   test('getAllWallets includes balance for each wallet', () async {
     DatabaseInterface db = ServiceConfig.database;
-    SqliteDatabase sqliteDb = ServiceConfig.database as SqliteDatabase;
+    SqliteDatabase sqliteDb = SqliteDatabase.instance;
     final rawDb = (await sqliteDb.database)!;
 
     final id1 = await db.addWallet(Wallet('W1', initialAmount: 200.0));
@@ -100,7 +100,7 @@ void main() {
 
   test('a transfer moves its amount to the destination', () async {
     DatabaseInterface db = ServiceConfig.database;
-    SqliteDatabase sqliteDb = ServiceConfig.database as SqliteDatabase;
+    SqliteDatabase sqliteDb = SqliteDatabase.instance;
     final rawDb = (await sqliteDb.database)!;
 
     final w1 = await db.addWallet(Wallet('W1', initialAmount: 0));

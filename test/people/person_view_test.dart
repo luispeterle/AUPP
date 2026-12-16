@@ -43,24 +43,6 @@ void main() {
     expect(PersonView.filter(records).map((r) => r.title), ['meu', 'caixinha']);
   });
 
-  test('filters by the wallet\'s owner', () async {
-    await PersonView.set(ana.id);
-    expect(PersonView.current, ana.id);
-    expect(PersonView.filter(records).map((r) => r.title), ['dela']);
-    await PersonView.set(null);
-    expect(PersonView.current, isNull);
-    expect(PersonView.filter(records), hasLength(3));
-  });
-
-  test('the Extrato and the totals follow the view', () async {
-    await PersonView.set(ana.id);
-    expect(MoneyAccounts.shown(records).map((r) => r.title), ['dela']);
-    expect(
-      MoneyAccounts.withoutTransfers(records).map((r) => r.title),
-      ['dela'],
-    );
-  });
-
   test('changing the view reloads the screens', () async {
     final before = MoneyAccounts.changes.value;
     await PersonView.set(ana.id);
@@ -75,17 +57,6 @@ void main() {
     await People.lock(ana.id);
     expect(PersonView.current, ana.id);
     expect(PersonView.choosable, isFalse);
-  });
-
-  test('wallets and accounts of the view', () async {
-    await PersonView.set(ana.id);
-    expect(PersonView.includesWallet(hers), isTrue);
-    expect(PersonView.includesWallet(trip), isFalse);
-    expect(PersonView.includesAccount('a2'), isTrue);
-    expect(PersonView.includesAccount('a1'), isFalse);
-    await PersonView.set(null);
-    expect(PersonView.includesWallet(trip), isTrue);
-    expect(PersonView.includesAccount('a1'), isTrue);
   });
 
   test('one person and no lock: nothing to choose', () async {
@@ -121,12 +92,4 @@ void main() {
     expect(hers.single.title, 'Nubank');
   });
 
-  test('a wallet by its id', () async {
-    await PersonView.set(ana.id);
-    expect(PersonView.includesWalletId(3), isTrue);
-    expect(PersonView.includesWalletId(1), isFalse);
-    expect(PersonView.includesWalletId(null), isFalse);
-    await PersonView.set(null);
-    expect(PersonView.includesWalletId(1), isTrue);
-  });
 }

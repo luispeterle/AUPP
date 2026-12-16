@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:flutter/material.dart';
@@ -572,7 +573,8 @@ class WalletsTabPageState extends State<WalletsTabPage> {
                 ],
               ),
             ),
-      floatingActionButton: (_showArchived || _inCustomOrderMode)
+      floatingActionButton:
+          (_showArchived || _inCustomOrderMode || Spaces.together)
           ? null
           : FloatingActionButton(
               heroTag: null,

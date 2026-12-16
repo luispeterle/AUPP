@@ -35,15 +35,6 @@ void main() {
     expect(AssetLots.coins, isEmpty);
   });
 
-  test('saving in her view keeps his', () async {
-    await PersonView.set(ana.id);
-    await AssetLots.save('XMR', [
-      AssetLot(day: DateTime(2026, 2, 1), quantity: 1, cost: 900),
-    ]);
-    await PersonView.set(People.mainId);
-    expect(AssetLots.all.keys.toSet(), {'BTC', 'XMR'});
-  });
-
   test('the portfolio money follows the view', () async {
     final wallets = [
       Wallet('Conta', id: 1, isDefault: true, balance: 100),

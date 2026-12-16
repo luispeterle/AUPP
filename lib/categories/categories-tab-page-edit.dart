@@ -1,3 +1,4 @@
+import 'package:aupp/people/spaces.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/categories/categories-list.dart';
 import 'package:aupp/categories/category-sort-option.dart';
@@ -403,7 +404,7 @@ class TabCategoriesState extends State<TabCategories>
                 : Container(),
           ],
         ),
-        floatingActionButton: showArchived ? null : AnimatedContainer(
+        floatingActionButton: showArchived || Spaces.together ? null : AnimatedContainer(
           duration: const Duration(milliseconds: 300),
           curve: Curves.easeInOut,
           child: TweenAnimationBuilder<double>(

@@ -47,7 +47,7 @@ void main() {
 
   test('excludes records dated after the as-of cutoff', () async {
     DatabaseInterface db = ServiceConfig.database;
-    SqliteDatabase sqliteDb = ServiceConfig.database as SqliteDatabase;
+    SqliteDatabase sqliteDb = SqliteDatabase.instance;
     final rawDb = (await sqliteDb.database)!;
 
     final walletId = await db.addWallet(Wallet('Test', initialAmount: 100.0));
@@ -63,7 +63,7 @@ void main() {
   test('includes a record dated exactly at the cutoff (inclusive boundary)',
       () async {
     DatabaseInterface db = ServiceConfig.database;
-    SqliteDatabase sqliteDb = ServiceConfig.database as SqliteDatabase;
+    SqliteDatabase sqliteDb = SqliteDatabase.instance;
     final rawDb = (await sqliteDb.database)!;
 
     final walletId = await db.addWallet(Wallet('Test', initialAmount: 0.0));
@@ -77,7 +77,7 @@ void main() {
   test('balance with no records before the cutoff equals initial_amount',
       () async {
     DatabaseInterface db = ServiceConfig.database;
-    SqliteDatabase sqliteDb = ServiceConfig.database as SqliteDatabase;
+    SqliteDatabase sqliteDb = SqliteDatabase.instance;
     final rawDb = (await sqliteDb.database)!;
 
     final walletId =
@@ -91,7 +91,7 @@ void main() {
 
   test('getWalletsBalanceAsOf computes each wallet independently', () async {
     DatabaseInterface db = ServiceConfig.database;
-    SqliteDatabase sqliteDb = ServiceConfig.database as SqliteDatabase;
+    SqliteDatabase sqliteDb = SqliteDatabase.instance;
     final rawDb = (await sqliteDb.database)!;
 
     final id1 = await db.addWallet(Wallet('W1', initialAmount: 200.0));
@@ -113,7 +113,7 @@ void main() {
     test('a transfer dated after the cutoff affects neither wallet',
         () async {
       DatabaseInterface db = ServiceConfig.database;
-      SqliteDatabase sqliteDb = ServiceConfig.database as SqliteDatabase;
+      SqliteDatabase sqliteDb = SqliteDatabase.instance;
       final rawDb = (await sqliteDb.database)!;
 
       final srcId =
@@ -133,7 +133,7 @@ void main() {
     test('a transfer dated before the cutoff moves both sides atomically',
         () async {
       DatabaseInterface db = ServiceConfig.database;
-      SqliteDatabase sqliteDb = ServiceConfig.database as SqliteDatabase;
+      SqliteDatabase sqliteDb = SqliteDatabase.instance;
       final rawDb = (await sqliteDb.database)!;
 
       final srcId =

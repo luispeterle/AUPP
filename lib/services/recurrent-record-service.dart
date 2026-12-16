@@ -1,3 +1,5 @@
+import 'package:aupp/people/spaces.dart';
+import 'package:aupp/people/combined-database.dart';
 import 'package:aupp/services/automatic-writes.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/dinzo/estimate-link.dart';
@@ -387,7 +389,19 @@ class RecurrentRecordService {
 
   Future<List<Record>> updateRecurrentRecords(DateTime endDate) {
     final update = _running.then(
-      (_) => AutomaticWrites.run(() => _updateRecurrentRecords(endDate)),
+      (_) => AutomaticWrites.run(() async {
+        if (!Spaces.together) return _updateRecurrentRecords(endDate);
+        // Together: each person's database makes its own; the upcoming ones
+        // come back with the ids of this view.
+        return [
+          for (final space in Spaces.here)
+            for (final r in await Spaces.runInSpace(
+              space,
+              () => _updateRecurrentRecords(endDate),
+            ))
+              CombinedDatabase.inView(r, space),
+        ];
+      }),
     );
     _running = update.then((_) {}, onError: (_) {});
     return update;

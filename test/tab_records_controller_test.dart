@@ -494,7 +494,7 @@ void main() {
       double value,
       DateTime datetime,
     ) async {
-      final sqliteDb = database as SqliteDatabase;
+      final sqliteDb = SqliteDatabase.instance;
       final rawDb = (await sqliteDb.database)!;
       await rawDb.rawInsert(
         """

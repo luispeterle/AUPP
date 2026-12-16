@@ -1,3 +1,6 @@
+import 'package:aupp/people/spaces.dart';
+import 'package:aupp/people/space-prefs.dart';
+import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:aupp/dinzo/dinzo-sync-engine.dart';
 import 'package:aupp/investments/investments-cache.dart';
@@ -42,14 +45,25 @@ class PersonView {
     return People.mainPerson;
   }
 
+  /// Shows [personId] (her own database), or everyone together (null). What
+  /// waits to go is sent first; the screens then load the other database.
   static Future<void> set(String? personId) async {
+    await HybridSync.flush();
     await ServiceConfig.sharedPreferences?.setString(
       PreferencesKeys.personView,
       personId ?? _together,
     );
+    if (personId != null && Spaces.here.contains(personId)) {
+      await Spaces.setActive(personId);
+    }
+    await SpacePrefs.load();
+    await refresh();
     MoneyAccounts.changes.value++;
     InvestmentsCache.revision.value++;
+    // The screens load the other database; nothing changed in the data.
+    SqliteDatabase.dataChangeNotifier.value++;
   }
+
 
   /// Whether the main person is shown (alone or with everyone): what was hers
   /// before anyone else came, with no owner of its own, shows only then.

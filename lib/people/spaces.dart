@@ -48,6 +48,15 @@ class Spaces {
     );
   }
 
+  /// The view is everyone together ("Juntos"): the screens read every
+  /// database and write none. Work in a space ([runInSpace]) always has its
+  /// own database.
+  static bool get together =>
+      zone == null &&
+      here.length > 1 &&
+      ServiceConfig.sharedPreferences?.getString(PreferencesKeys.personView) ==
+          'juntos';
+
   /// The space of the work running now: [runInSpace]'s, else [active].
   static String get current => zone ?? active;
 
