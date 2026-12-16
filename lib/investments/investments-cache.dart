@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:path/path.dart';
+import 'package:aupp/services/local-blobs.dart';
 import 'package:flutter/foundation.dart';
 import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/dinzo/dinzo-auto-sync.dart';
@@ -119,10 +118,7 @@ class InvestmentsCache {
   static final _logger = Logger.withClass(InvestmentsCache);
   static const _fileName = 'dinzo_investments.json';
 
-  static Future<File> _file() async {
-    final dir = await DemoMode.supportDirectory();
-    return File(join(dir.path, _fileName));
-  }
+  static Future<BlobFile> _file() async => const BlobFile(_fileName);
 
   static Future<InvestmentsSnapshot?> load() async {
     try {
@@ -160,10 +156,7 @@ class InvestmentsCache {
 
   static const _pendingName = 'dinzo_investments_pending.json';
 
-  static Future<File> _pendingFile() async {
-    final dir = await DemoMode.supportDirectory();
-    return File(join(dir.path, _pendingName));
-  }
+  static Future<BlobFile> _pendingFile() async => const BlobFile(_pendingName);
 
   static String _today() => DateTime.now().toIso8601String().substring(0, 10);
 

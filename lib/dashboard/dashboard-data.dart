@@ -1,7 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:path/path.dart';
+import 'package:aupp/services/local-blobs.dart';
 import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/dinzo/dinzo-api.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
@@ -204,10 +203,7 @@ class DashboardCache {
         last.day == now.day;
   }
 
-  static Future<File> _file() async {
-    final dir = await DemoMode.supportDirectory();
-    return File(join(dir.path, _fileName));
-  }
+  static Future<BlobFile> _file() async => const BlobFile(_fileName);
 
   /// The copy last read or stored, for screens that must not wait for the
   /// disk: with the network half dead, Dart's file reads queue behind the

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:aupp/demo/demo-mode.dart';
+import 'package:aupp/services/local-blobs.dart';
 import 'package:aupp/services/logger.dart';
 
 /// One sync, as written to the history file.
@@ -64,9 +64,8 @@ class DinzoSyncLog {
   /// Oldest entries are dropped beyond this size.
   static const int maxBytes = 2 * 1024 * 1024;
 
-  static Future<File> _file() async => File(
-    '${(await DemoMode.supportDirectory()).path}/dinzo_sync_log.jsonl',
-  );
+  static Future<BlobFile> _file() async =>
+      const BlobFile('dinzo_sync_log.jsonl');
 
   static Future<void> add(DinzoSyncLogEntry entry) async {
     _logger.info(

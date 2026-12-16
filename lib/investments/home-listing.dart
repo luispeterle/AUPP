@@ -1,11 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:aupp/services/local-blobs.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:aupp/investments/asset-sheet.dart';
 import 'package:aupp/investments/cvm-statements.dart';
 import 'package:aupp/services/logger.dart';
@@ -233,9 +231,8 @@ class HomeListing {
   static final _logger = Logger.withClass(HomeListing);
 
   @visibleForTesting
-  static Future<File> Function() file = () async => File(
-    p.join((await getApplicationSupportDirectory()).path, 'home-listings.json'),
-  );
+  static Future<BlobFile> Function() file = () async =>
+      const BlobFile('home-listings.json');
 
   @visibleForTesting
   static Future<AssetQuote?> Function(String symbol) quote = (symbol) =>

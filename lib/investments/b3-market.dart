@@ -1,10 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:aupp/services/local-blobs.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:aupp/investments/brapi-api.dart';
 import 'package:aupp/services/logger.dart';
 
@@ -96,8 +94,7 @@ class B3Market extends ChangeNotifier {
 
   B3Market({this.type = 'stock', this.subType}) {
     final name = type == 'stock' ? 'b3-market.json' : 'b3-$type.json';
-    file = () async =>
-        File(p.join((await getApplicationSupportDirectory()).path, name));
+    file = () async => BlobFile(name);
   }
 
   final String type;
@@ -107,7 +104,7 @@ class B3Market extends ChangeNotifier {
   Future<void>? _running;
 
   @visibleForTesting
-  late Future<File> Function() file;
+  late Future<BlobFile> Function() file;
 
   @visibleForTesting
   http.Client Function() client = http.Client.new;
