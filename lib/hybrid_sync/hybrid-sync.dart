@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:path/path.dart' show basename, join;
+import 'package:path/path.dart' show join;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:aupp/demo/demo-mode.dart';
@@ -13,8 +13,9 @@ import 'package:aupp/services/secrets.dart';
 import 'package:aupp/services/sync-extensions.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-core.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-merge.dart';
+import 'package:aupp/hybrid_sync/sync-store.dart';
+import 'package:aupp/people/people.dart';
 import 'package:aupp/services/automatic-writes.dart';
-import 'package:aupp/services/backup-directory-service.dart';
 import 'package:aupp/services/category-hierarchy.dart';
 import 'package:aupp/services/database/change-log.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
@@ -78,6 +79,7 @@ class HybridSync {
   // the backup and of the snapshot.
   static const _folderPathKey = 'hybridSyncFolderPath';
   static const _folderUriKey = 'hybridSyncFolderUri';
+  static const _serverKey = 'hybridSyncServer';
   static const _passwordKey = 'hybridSyncPassword';
   static const _chainKey = 'hybridSyncChain';
   static const _dirtyKey = 'hybridSyncDirty';
@@ -144,6 +146,28 @@ class HybridSync {
   }
 
   static String? get folderPath => _string(_folderPathKey);
+
+  /// The sync server's address, when this device syncs through it.
+  static String? get server => _string(_serverKey);
+
+  /// Where the snapshots live: the server, when it is set up with this
+  /// device's token; else the folder.
+  static SyncStore get store {
+    final url = server;
+    final token = Secrets.cached(Secrets.syncToken);
+    if (url != null && token != null) {
+      return _cloud ??= CloudStore(
+        url,
+        token,
+        People.mainId,
+        accessId: Secrets.cached(Secrets.accessId),
+        accessSecret: Secrets.cached(Secrets.accessSecret),
+      );
+    }
+    return FolderStore(path: folderPath ?? '', uri: folderUri);
+  }
+
+  static CloudStore? _cloud;
   static String? get folderUri => _string(_folderUriKey);
   /// The key that seals the snapshots, from the system's vault ([Secrets]).
   static String? get password => Secrets.cached(Secrets.syncKey);
@@ -165,7 +189,10 @@ class HybridSync {
     }
   }
   static bool get enabled =>
-      !DemoMode.active && folderPath != null && password != null;
+      !DemoMode.active &&
+      password != null &&
+      (folderPath != null ||
+          (server != null && Secrets.cached(Secrets.syncToken) != null));
 
   static List<String> get _chain =>
       ServiceConfig.sharedPreferences?.getStringList(_chainKey) ?? const [];
@@ -199,23 +226,9 @@ class HybridSync {
   static Future<String?> _readRemote() => _read(fileName);
 
   static Future<String?> _read(String name) async {
-    final uri = folderUri;
-    if (uri != null) {
-      final dir = await getTemporaryDirectory();
-      final staged = File(join(dir.path, 'hybrid_sync_read.tmp'));
-      try {
-        final found = await BackupDirectoryService.readBackupFile(
-          uri,
-          name,
-          staged.path,
-        );
-        return found ? await staged.readAsString() : null;
-      } finally {
-        if (await staged.exists()) await staged.delete();
-      }
-    }
-    final file = File(join(folderPath!, name));
-    return await file.exists() ? await file.readAsString() : null;
+    final read = await store.read(name);
+    if (name == fileName) _remoteEtag = read?.etag;
+    return read?.text;
   }
 
   /// Syncthing replaces files atomically, and a half-written one fails to parse
@@ -226,55 +239,27 @@ class HybridSync {
     return SealedSnapshot.parse(text);
   }
 
-  static Future<void> _writeRemote(String text) => _write(fileName, text);
+  /// Version of the main file last read from the server; null when there was
+  /// none (or the folder, which has no versions).
+  static String? _remoteEtag;
 
-  static Future<void> _write(String name, String text) async {
-    final uri = folderUri;
-    if (uri != null) {
-      final dir = await getTemporaryDirectory();
-      final staged = File(join(dir.path, 'hybrid_sync_write.tmp'));
-      await staged.writeAsString(text, flush: true);
-      try {
-        final ok = await BackupDirectoryService.writeBackupFile(
-          uri,
-          name,
-          staged.path,
-        );
-        if (!ok) throw StateError('Could not write into the sync folder');
-      } finally {
-        if (await staged.exists()) await staged.delete();
-      }
-      return;
-    }
-    final partial = File(join(folderPath!, '.$name.tmp'));
-    await partial.writeAsString(text, flush: true);
-    await partial.rename(join(folderPath!, name));
+  static Future<void> _writeRemote(String text) async {
+    final cloud = store is CloudStore;
+    final etag = await store.write(
+      fileName,
+      text,
+      ifMatch: cloud ? _remoteEtag : null,
+      create: cloud && _remoteEtag == null,
+    );
+    _remoteEtag = etag;
   }
 
-  static Future<List<String>> _listNames() async {
-    final uri = folderUri;
-    if (uri != null) {
-      return [
-        for (final entry in await BackupDirectoryService.listBackupFiles(uri))
-          entry.name,
-      ];
-    }
-    final dir = Directory(folderPath!);
-    if (!await dir.exists()) return const [];
-    return [
-      await for (final entry in dir.list())
-        if (entry is File) basename(entry.path),
-    ];
-  }
+  static Future<void> _write(String name, String text) =>
+      store.write(name, text);
 
-  static Future<void> _delete(String name) async {
-    final uri = folderUri;
-    if (uri != null) {
-      await BackupDirectoryService.deleteBackupFile(uri, name);
-    } else {
-      await File(join(folderPath!, name)).delete();
-    }
-  }
+  static Future<List<String>> _listNames() => store.list();
+
+  static Future<void> _delete(String name) => store.delete(name);
 
   // ---------------------------------------------------------------------------
   // Daily backups
