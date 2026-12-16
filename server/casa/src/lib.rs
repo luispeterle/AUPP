@@ -3,6 +3,7 @@
 pub mod acesso;
 pub mod bancos;
 pub mod config;
+pub mod historico;
 pub mod metodos;
 pub mod ws;
 
