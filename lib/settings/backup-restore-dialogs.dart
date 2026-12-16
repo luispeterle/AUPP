@@ -1,3 +1,5 @@
+import 'package:aupp/people/spaces.dart';
+import 'package:aupp/people/people.dart';
 import 'dart:developer';
 import 'dart:io';
 
@@ -11,6 +13,16 @@ import '../services/backup-service.dart';
 class BackupRestoreDialog {
 
   static Future<void> importFromBackupFile(BuildContext context) async {
+    // A backup is of this install's main database: restored only there,
+    // never into another person's nor into everyone together.
+    if (!BackupService.restoreHere) {
+      await showBackupRestoreDialog(
+        context,
+        'Restaurar backup',
+        'Restaure com a Visão de ${People.nameOf(Spaces.home)}.',
+      );
+      return;
+    }
     try {
       FilePicker.clearTemporaryFiles();
       log("FilePicker temporary cache cleared");

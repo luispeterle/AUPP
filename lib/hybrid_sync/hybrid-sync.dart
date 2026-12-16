@@ -1,3 +1,4 @@
+import 'package:aupp/people/people.dart';
 import 'package:aupp/services/app-platform.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -256,7 +257,7 @@ class HybridSync {
 
   static Future<void> _event(String message) async {
     final text = '$message · ${_clock(DateTime.now())}';
-    if (_onScreen) lastEvent.value = text;
+    if (_onScreen) Zone.root.run(() => lastEvent.value = text);
     await ServiceConfig.sharedPreferences?.setString(_lastEventKey, text);
     _logger.info(message);
   }
@@ -266,7 +267,7 @@ class HybridSync {
   static bool get _onScreen => Spaces.current == Spaces.active;
 
   static void _show(ValueNotifier<SnapshotHeader?> notifier, SnapshotHeader? value) {
-    if (_onScreen) notifier.value = value;
+    if (_onScreen) Zone.root.run(() => notifier.value = value);
   }
 
   /// Runs [work] once for each space of this install, in that space.
@@ -548,9 +549,11 @@ class HybridSync {
               DinzoAutoSync.whenIdle(),
               SyncExtensions.whenIdle(),
             ]);
-            if (await _merge(remote, ancestor)) {
+            final merged = await _merge(remote, ancestor);
+            if (merged && _isHome) await onHomeMerged?.call();
+            if (merged) {
               await SpacePrefs.load();
-              dataArrived.value++;
+              SqliteDatabase.forScreens(() => dataArrived.value++);
             }
           } else if (action == SyncAction.apply) {
             _show(incoming, remote.header);
@@ -1274,6 +1277,7 @@ class HybridSync {
     required String url,
     required String token,
     required String newPassword,
+    bool sync = true,
   }) async {
     if (!Secrets.available) return 'Sem cofre de senhas no sistema.';
     if (newPassword.length < 20) {
@@ -1325,7 +1329,7 @@ class HybridSync {
       await restore();
       return 'Essa chave não abre o arquivo que já está no servidor.';
     }
-    await check();
+    if (sync) await check();
     return null;
   }
 
@@ -1356,7 +1360,13 @@ class HybridSync {
     if (spacesChosen) return 'Esta instalação já escolheu de quem é.';
     if (keys.isEmpty) return 'Escolha pelo menos uma pessoa.';
     final before = Spaces.here;
-    final chosen = keys.keys.toList();
+    // The owner's space is home wherever it is: only home carries this
+    // device's preferences (people, companies, the Dinzo's settings).
+    final chosen = [
+      if (keys.containsKey(People.mainId)) People.mainId,
+      for (final space in keys.keys)
+        if (space != People.mainId) space,
+    ];
     Future<void> undo() async {
       await HybridSync.disable();
       await SqliteDatabase.closeAll();
@@ -1372,9 +1382,15 @@ class HybridSync {
       await Spaces.runInSpace(space, () => _setPassword(keys[space]));
     }
     for (final space in chosen) {
+      // Each key opens its file first; nothing syncs until all did.
       final error = await Spaces.runInSpace(
         space,
-        () => configureServer(url: url, token: token, newPassword: keys[space]!),
+        () => configureServer(
+          url: url,
+          token: token,
+          newPassword: keys[space]!,
+          sync: false,
+        ),
       );
       if (error != null) {
         await undo();
@@ -1382,6 +1398,7 @@ class HybridSync {
       }
     }
     await ServiceConfig.sharedPreferences!.setBool(_spacesChosenKey, true);
+    await check();
     return null;
   }
 
@@ -1436,16 +1453,37 @@ class HybridSync {
     _s.remoteEtag = null;
   }
 
+  /// The home space's data as this device last shared it (its last base),
+  /// or null when it never synced.
+  static Future<Uint8List?> homeBase() => Spaces.runInSpace(Spaces.home, () async {
+    final chain = _chain;
+    if (chain.isEmpty) return null;
+    final file = await _baseFile(chain.last, '.db');
+    return await file.exists() ? file.readAsBytes() : null;
+  });
+
+  /// Called after the home space took in another device's data: rows of a
+  /// person already split off may have come back with it.
+  static Future<void> Function()? onHomeMerged;
+
   /// Starts the current space's history at [rev] with its data as it is
   /// now: two devices that made the same data (the split into spaces) join
   /// from there instead of asking which one to keep. Sent on the next sync.
-  static Future<void> startSpaceFrom(String rev) async {
-    final copy = await SqliteDatabase.createDatabaseSnapshot();
-    if (copy == null) return;
-    try {
-      await _saveBase(rev, await copy.readAsBytes(), '{}');
-    } finally {
-      await copy.delete();
+  ///
+  /// [base] is what this device last shared of it (made from the home
+  /// space's last base): what changed here since then still goes as a
+  /// change. Without it, the data as it is now.
+  static Future<void> startSpaceFrom(String rev, {Uint8List? base}) async {
+    if (base != null) {
+      await _saveBase(rev, base, '{}');
+    } else {
+      final copy = await SqliteDatabase.createDatabaseSnapshot();
+      if (copy == null) return;
+      try {
+        await _saveBase(rev, await copy.readAsBytes(), '{}');
+      } finally {
+        await copy.delete();
+      }
     }
     final prefs = ServiceConfig.sharedPreferences!;
     await prefs.setStringList(_chainKey, [rev]);

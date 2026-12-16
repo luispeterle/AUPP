@@ -118,7 +118,7 @@ class DinzoAutoSync {
     _lastAttempt = now;
     final running = _running = Completer<void>();
     final previous = status.value;
-    status.value = const DinzoAutoSyncStatus(
+    _status = const DinzoAutoSyncStatus(
       DinzoAutoSyncState.running,
       'Sincronizando com a Dinzo…',
     );
@@ -130,7 +130,7 @@ class DinzoAutoSync {
     } on DinzoApiException catch (e, st) {
       _logger.handle(e, st, 'Automatic sync failed');
       await _logError('${e.status ?? ''} ${e.code}: ${e.message}');
-      status.value = DinzoAutoSyncStatus(
+      _status = DinzoAutoSyncStatus(
         DinzoAutoSyncState.failed,
         e.code == 'missing_key'
             ? 'Configure a chave da Dinzo para sincronizar.'
@@ -140,7 +140,7 @@ class DinzoAutoSync {
       // Mostly no network: stay quiet and keep whatever was shown before.
       _logger.handle(e, st, 'Automatic sync failed');
       await _logError('$e');
-      status.value = previous?.state == DinzoAutoSyncState.running
+      _status = previous?.state == DinzoAutoSyncState.running
           ? null
           : previous;
     } finally {
@@ -163,7 +163,7 @@ class DinzoAutoSync {
     );
     if (_paused > 0) {
       // The sync screen opened meanwhile: it fetches and applies itself.
-      status.value = null;
+      _status = null;
       return;
     }
     final reasons = reviewReasons(prepared.plan);
@@ -198,7 +198,7 @@ class DinzoAutoSync {
       // Only the space on screen opens the review: its plan is for its
       // database.
       if (Spaces.current != Spaces.active) return;
-      status.value = DinzoAutoSyncStatus(
+      _status = DinzoAutoSyncStatus(
         DinzoAutoSyncState.needsReview,
         message,
         prepared: prepared,
@@ -208,7 +208,7 @@ class DinzoAutoSync {
     final result = await DinzoSyncService.apply(prepared, trigger: 'auto');
     if (pending) await OwnerMove.clearPending(Spaces.current);
     final changed = result.created + result.updated + result.removed;
-    status.value = changed == 0
+    _status = changed == 0
         ? null
         : DinzoAutoSyncStatus(
             DinzoAutoSyncState.applied,
@@ -229,5 +229,9 @@ class DinzoAutoSync {
   );
 
   /// The user dealt with it (closed the banner or applied on the screen).
-  static void clear() => status.value = null;
+  static void clear() => _status = null;
+
+  /// Set for the screens, outside any space's zone.
+  static set _status(DinzoAutoSyncStatus? value) =>
+      Zone.root.run(() => status.value = value);
 }

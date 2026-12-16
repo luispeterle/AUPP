@@ -1,3 +1,4 @@
+import 'package:aupp/people/spaces.dart';
 import 'dart:async';
 
 import 'package:aupp/accounts/money-accounts.dart';
@@ -47,13 +48,20 @@ class FiscalEstimates {
   static void _schedule() {
     if (_running) return;
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 600), refresh);
+    _debounce = Zone.root.createTimer(
+      const Duration(milliseconds: 600),
+      refresh,
+    );
   }
 
   static double? valueFor(RecurrentRecordPattern pattern, DateTime local) =>
       _values[pattern.id]?[YearMonth.of(local)];
 
-  static Future<void> refresh() async {
+  /// The company's estimates live in the main database (the owner's), in
+  /// whatever view or zone the refresh was asked from.
+  static Future<void> refresh() => Spaces.runInSpace(Spaces.home, _refresh);
+
+  static Future<void> _refresh() async {
     if (_running) return;
     _running = true;
     try {

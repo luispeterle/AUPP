@@ -34,12 +34,32 @@ class SpacePrefs {
   /// database opened anew (another space, a replaced file) starts empty.
   static final Expando<Map<String, String?>> _cache = Expando();
 
-  /// Reads the current space's values (on start, after a space switch or
-  /// arriving data).
+  /// Reads the values of every open space's database (on start, after a
+  /// space switch or arriving data): work in a space that is not on screen
+  /// (its Dinzo sync) reads its own. A database opened later fills itself
+  /// ([fill]).
   static Future<void> load() async {
+    SqliteDatabase.onOpened = fill;
+    final current = Spaces.current;
+    for (final space in {current, ...Spaces.here}) {
+      await Spaces.runInSpace(space, () async {
+        // The current one opens; the others are read if open already, and
+        // fill themselves when they open.
+        try {
+          final db = space == current
+              ? await SqliteDatabase.instance.database
+              : SqliteDatabase.openHandle;
+          if (db != null) await fill(db);
+        } catch (e, st) {
+          _logger.handle(e, st, 'Could not read the space preferences');
+        }
+      });
+    }
+  }
+
+  /// Reads [db]'s values into the cache.
+  static Future<void> fill(Database db) async {
     try {
-      final db = await SqliteDatabase.instance.database;
-      if (db == null) return;
       _cache[db] = {
         for (final row in await db.query('space_prefs'))
           row['key'] as String: row['value'] as String?,
@@ -83,7 +103,11 @@ class SpacePrefs {
   /// space's database; it goes to the other devices with it. With no
   /// database open (a test of a screen alone), where it lived before.
   static Future<void> setString(String key, String? value) async {
-    final db = SqliteDatabase.openHandle;
+    // Together is only to look at: no one's preferences change there.
+    if (Spaces.together) return;
+    var db = SqliteDatabase.openHandle;
+    // Another person's never fall back to this device's preferences.
+    if (db == null && !_onHome) db = await SqliteDatabase.instance.database;
     if (db == null) {
       final prefs = ServiceConfig.sharedPreferences;
       if (value == null) {
