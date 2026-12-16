@@ -6,7 +6,9 @@ import 'dart:io';
 import 'package:aupp/hybrid_sync/hybrid-sync-core.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/models/record.dart';
+import 'package:aupp/services/automatic-writes.dart';
 import 'package:aupp/services/backup-service.dart';
+import 'package:aupp/services/preferences-backup-service.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/secrets.dart';
 import 'package:aupp/services/service-config.dart';
@@ -95,6 +97,12 @@ void main() {
         'buildNumber': '1',
       },
     );
+    // A restart to apply arriving data is only recorded here: the real one
+    // would end the test process.
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('aupp/app'),
+      (call) async => null,
+    );
     tmp = await Directory.systemTemp.createTemp('hybrid_cloud');
     messenger.setMockMethodCallHandler(
       const MethodChannel('plugins.flutter.io/path_provider'),
@@ -169,5 +177,85 @@ void main() {
     await HybridSync.check();
     expect(fake.requests, asked);
     expect(await titles(), contains('x'));
+  });
+
+  group('setting up the server', () {
+    test('a wrong key keeps the old settings', () async {
+      await HybridSync.check();
+      final error = await HybridSync.configureServer(
+        url: fake.url,
+        token: 'tok',
+        newPassword: 'outra-chave-que-nao-abre-o-arquivo',
+      );
+      expect(error, 'Essa chave não abre o arquivo que já está no servidor.');
+      expect(HybridSync.password, password);
+    });
+
+    test('a refused token keeps the old token', () async {
+      final error = await HybridSync.configureServer(
+        url: fake.url,
+        token: 'ruim',
+        newPassword: password,
+      );
+      expect(error, 'Servidor recusou o token.');
+      expect(await Secrets.read(Secrets.syncToken), 'tok');
+    });
+
+    test('no network is said as such', () async {
+      fake.online = false;
+      final error = await HybridSync.configureServer(
+        url: fake.url,
+        token: 'tok',
+        newPassword: password,
+      );
+      expect(error, 'Sem conexão com o servidor.');
+    });
+
+    test('a short key is refused', () async {
+      final error = await HybridSync.configureServer(
+        url: fake.url,
+        token: 'tok',
+        newPassword: 'curta',
+      );
+      expect(error, contains('20 caracteres'));
+    });
+
+    test('a new install pulls the data', () async {
+      await HybridSync.check();
+      // A fresh device: same server and key, nothing local.
+      await HybridSync.disable();
+      final db = (await SqliteDatabase.instance.database)!;
+      await db.delete('records');
+      expect(
+        await HybridSync.configureServer(
+          url: fake.url,
+          token: 'tok',
+          newPassword: password,
+        ),
+        isNull,
+      );
+      expect(
+        ServiceConfig.sharedPreferences!.getBool('hybridSyncApplyPending'),
+        isTrue,
+      );
+      await AutomaticWrites.run(HybridSync.startup);
+      expect(await titles(), contains('segredo local'));
+    });
+
+    test('backups come from the server', () async {
+      await HybridSync.check();
+      final backups = await HybridSync.listBackups();
+      expect(backups, isNotEmpty);
+      expect(fake.files.keys, contains(backups.first.name));
+    });
+
+    test('server and token are not portable', () async {
+      await HybridSync.check();
+      final exported = PreferencesBackupService.exportPreferences(
+        ServiceConfig.sharedPreferences!,
+      );
+      expect(exported.containsKey('hybridSyncServer'), isFalse);
+      expect(exported.values.map((v) => '$v'), isNot(contains('tok')));
+    });
   });
 }
