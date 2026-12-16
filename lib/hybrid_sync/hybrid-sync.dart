@@ -536,6 +536,12 @@ class HybridSync {
   static Future<void> _run({required bool allowRestart}) async {
     try {
       final remote = await _remote();
+      // This device's data is not on the server yet: it goes only when the
+      // person asks ([uploadLocal]), never by itself.
+      if (remote == null && _awaiting) {
+        await _event('Os dados deste aparelho ainda não estão no servidor');
+        return;
+      }
       if (remote != null && _isNewer(remote.header)) {
         // Only a file this key opens can say it comes from a newer app.
         await _openOrThrow(remote);
@@ -1563,6 +1569,7 @@ class HybridSync {
       configured++;
     }
     if (configured == 0) return 'Nenhum banco deste aparelho é deste usuário.';
+    await _holdLocalData();
     await check();
     return null;
   }
@@ -1579,6 +1586,91 @@ class HybridSync {
           prefs?.getBool(space == Spaces.home ? 'hybridSyncDirty' : 'hybridSyncDirty@$space') ==
           true,
     );
+  }
+
+  static String get _awaitingKey => _scoped('servidorAguardandoEnvio');
+
+  static bool get _awaiting =>
+      ServiceConfig.sharedPreferences?.getBool(_awaitingKey) ?? false;
+
+  /// The spaces whose data is on this device and not on the server, waiting
+  /// for the person to send them ([uploadLocal]).
+  static List<String> get awaitingUpload {
+    final prefs = ServiceConfig.sharedPreferences;
+    return [
+      for (final space in Spaces.here)
+        if (prefs?.getBool(
+              space == Spaces.home
+                  ? 'servidorAguardandoEnvio'
+                  : 'servidorAguardandoEnvio@$space',
+            ) ==
+            true)
+          space,
+    ];
+  }
+
+  /// After a login: each space that has data here and none on the server
+  /// waits; nothing is sent by itself.
+  static Future<void> _holdLocalData() async {
+    for (final space in Spaces.here) {
+      await Spaces.runInSpace(space, () async {
+        try {
+          if (await _remote() == null && !await _localIsEmpty()) {
+            await ServiceConfig.sharedPreferences!.setBool(_awaitingKey, true);
+          }
+        } catch (e, st) {
+          _logger.handle(e, st, 'Could not look at the server');
+        }
+      });
+    }
+  }
+
+  /// Sends this device's data to the server, for the spaces waiting
+  /// ([awaitingUpload]). Returns an error when one did not arrive.
+  static Future<String?> uploadLocal() async {
+    final spaces = awaitingUpload;
+    for (final space in spaces) {
+      await Spaces.runInSpace(
+        space,
+        () => ServiceConfig.sharedPreferences!.remove(_awaitingKey),
+      );
+    }
+    await check();
+    for (final space in spaces) {
+      final there = await Spaces.runInSpace(space, () async {
+        try {
+          return await _remote() != null;
+        } catch (_) {
+          return false;
+        }
+      });
+      if (!there) {
+        await Spaces.runInSpace(
+          space,
+          () => ServiceConfig.sharedPreferences!.setBool(_awaitingKey, true),
+        );
+        return 'Não consegui enviar: confira a conexão e tente de novo.';
+      }
+    }
+    return null;
+  }
+
+  /// After sending to the server: the folder (Syncthing) is no longer used
+  /// and its file goes, so the old copy is not picked up again by mistake.
+  /// The data on this device stays (it is what works offline).
+  static Future<void> retireFolder() async {
+    final path = folderPath;
+    final uri = folderUri;
+    if (path != null || uri != null) {
+      try {
+        await FolderStore(path: path ?? '', uri: uri).delete(fileName);
+      } catch (e, st) {
+        _logger.handle(e, st, 'Could not delete the folder file');
+      }
+    }
+    final prefs = ServiceConfig.sharedPreferences!;
+    await prefs.remove(_folderPathKey);
+    await prefs.remove(_folderUriKey);
   }
 
   /// Leaves the server: the session ends there, and token and keys go from
@@ -1724,6 +1816,7 @@ class HybridSync {
       }
     }
     await ServiceConfig.sharedPreferences!.setBool(_spacesChosenKey, true);
+    await _holdLocalData();
     await check();
     return null;
   }
