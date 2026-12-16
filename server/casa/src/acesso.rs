@@ -25,6 +25,20 @@ fn mesmo_texto(a: &str, b: &str) -> bool {
     x.len() == y.len() && x.iter().zip(y).fold(0u8, |acc, (p, q)| acc | (p ^ q)) == 0
 }
 
+/// Voltas do PBKDF2 do login (`LoginKeys.iterations` em `login-crypto.dart`).
+const VOLTAS: u32 = 600_000;
+
+/// O que `LoginKeys.derive` do app manda como `auth`: PBKDF2-SHA256 da senha com o sal do usuário, e dela um HMAC
+/// com o rótulo `auth`, em base64url.
+pub fn auth_da_senha(usuario: &str, senha: &str) -> String {
+    use hmac::{KeyInit, Mac};
+    let mut mestra = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<Sha256>(senha.as_bytes(), format!("aupp-login:{usuario}").as_bytes(), VOLTAS, &mut mestra);
+    let mut mac = <hmac::Hmac<Sha256> as KeyInit>::new_from_slice(&mestra).expect("chave de 32 bytes");
+    mac.update(b"auth");
+    base64::engine::general_purpose::URL_SAFE.encode(mac.finalize().into_bytes())
+}
+
 fn agora_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64
 }
@@ -46,6 +60,8 @@ pub struct PedidoLogin {
     pub user: Option<String>,
     pub auth: Option<String>,
     pub device: Option<String>,
+    /// A senha: o servidor faz a conta que o app fazia ([auth_da_senha]).
+    pub password: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -112,7 +128,9 @@ impl Acesso {
             return Err(FalhaLogin::Devagar);
         }
         let usuario = pedido.user.as_deref().unwrap_or("").trim().to_lowercase();
-        let auth = pedido.auth.as_deref().unwrap_or("");
+        // A senha (o app de agora) ou o auth já derivado (o app de antes).
+        let derivado = pedido.password.as_deref().filter(|s| !s.is_empty()).map(|s| auth_da_senha(&usuario, s));
+        let auth = derivado.as_deref().or(pedido.auth.as_deref()).unwrap_or("");
         let usuarios = self.usuarios();
         let entrada = usuarios.get(&usuario);
         let guardado = entrada.and_then(|e| e["auth"].as_str()).unwrap_or("0000000000000000000000000000000000000000000000000000000000000000");
@@ -185,6 +203,7 @@ mod testes {
                 user: Some(user.into()),
                 auth: Some(auth.into()),
                 device: Some("app".into()),
+                password: None,
             },
             "1.2.3.4",
         )
@@ -242,5 +261,21 @@ mod testes {
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(dir.path().join("usuarios.json"), menos.to_string()).unwrap();
         assert_eq!(a.sessao(&r.token).unwrap().escopos, vec!["eu"]);
+    }
+
+    #[test]
+    fn login_com_a_senha_faz_no_servidor_a_conta_do_app() {
+        // O auth de teste/abc calculado por fora (Node), como o login-crypto.dart faz.
+        let dir = pasta_com(serde_json::json!({"teste": {"auth": "e4376f5f2e76ca68b161ba1b23e1021ebe5c131f806aa2c20bdfb7921bd503b3", "scopes": ["eu"]}}));
+        let a = Acesso::abrir(dir.path()).unwrap();
+        let pedido = |senha: &str| PedidoLogin {
+            user: Some("Teste".into()),
+            auth: None,
+            device: Some("app".into()),
+            password: Some(senha.into()),
+        };
+        let r = a.login(&pedido("abc"), "1.2.3.4").unwrap();
+        assert!(a.sessao(&r.token).is_some());
+        assert!(matches!(a.login(&pedido("abd"), "1.2.3.4"), Err(FalhaLogin::Negado)));
     }
 }
