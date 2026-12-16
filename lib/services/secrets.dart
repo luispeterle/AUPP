@@ -17,6 +17,9 @@ class Secrets {
   /// The key (or password) that seals the sync snapshots.
   static const syncKey = 'syncKey';
 
+  /// The session of this install on the home server.
+  static const casaToken = 'casaToken';
+
   /// The token of this device on the sync server.
   static const syncToken = 'syncToken';
 
