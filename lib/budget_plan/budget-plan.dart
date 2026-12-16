@@ -1,13 +1,13 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:aupp/people/space-prefs.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/models/record.dart';
 import 'package:aupp/models/wallet.dart';
-import 'package:aupp/services/service-config.dart';
 import 'package:aupp/services/total-wallets.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 
@@ -109,7 +109,7 @@ class BudgetPlan {
   /// The saved plan (Configurações → Orçamento), or the default one.
   static BudgetPlan get saved =>
       decode(
-        ServiceConfig.sharedPreferences?.getString(PreferencesKeys.budgetPlan),
+        SpacePrefs.getString(PreferencesKeys.budgetPlan),
       ) ??
       BudgetPlan();
 

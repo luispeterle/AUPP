@@ -1,3 +1,4 @@
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/dinzo/estimate-link.dart';
@@ -51,8 +52,9 @@ class BudgetPlanService {
     required List<Wallet> wallets,
     required int? defaultWalletId,
   }) async {
-    final prefs = ServiceConfig.sharedPreferences;
-    final saved = BudgetPlan.decode(prefs?.getString(PreferencesKeys.budgetPlan));
+    final saved = BudgetPlan.decode(
+      SpacePrefs.getString(PreferencesKeys.budgetPlan),
+    );
     final plan = saved ?? BudgetPlan();
     if (plan.assignDefaults(categories, wallets, defaultWalletId) ||
         saved == null) {
@@ -66,10 +68,7 @@ class BudgetPlanService {
   }
 
   static Future<void> savePlan(BudgetPlan plan) async {
-    await ServiceConfig.sharedPreferences?.setString(
-      PreferencesKeys.budgetPlan,
-      plan.encode(),
-    );
+    await SpacePrefs.setString(PreferencesKeys.budgetPlan, plan.encode());
   }
 
   static Future<BudgetPlanSnapshot> load({DateTime? now}) {

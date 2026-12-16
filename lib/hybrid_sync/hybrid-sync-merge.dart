@@ -128,6 +128,7 @@ const _tables = [
     titleColumn: 'title',
   ),
   _Table('fork_tags', key: ['name']),
+  _Table('space_prefs', key: ['key'], titleColumn: 'key'),
 ];
 
 String? _walletIdentity(Map<String, Object?> row) =>

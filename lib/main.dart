@@ -1,3 +1,4 @@
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/services/secrets.dart';
 import 'package:aupp/people/other-cards.dart';
 import 'package:aupp/people/people.dart';
@@ -150,6 +151,8 @@ main() async {
     await CategoryHierarchy.init();
     // Whose each Dinzo account is, before any screen splits by person.
     await ConnectionsCache.load();
+    // The person's own preferences, from her database.
+    await SpacePrefs.load();
     // A build for one person sets itself up.
     await PersonBuild.apply();
     await PersonView.refresh();
