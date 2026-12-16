@@ -38,11 +38,17 @@ class PersonSync {
       ? records
       : [
           for (final r in records)
-            if (includes(
-              DinzoSnapshot.fromJsonString(r.dinzoSnapshot)?.accountId,
-            ))
-              r,
+            if (includes(accountOfRecord(r))) r,
         ];
+
+  /// The Dinzo account a linked record came from, if it says.
+  static String? accountOfRecord(Record record) {
+    try {
+      return DinzoLink.fromJsonString(record.dinzoSnapshot)?.source.accountId;
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// The people whose accounts this install works with.
   static Set<String> peopleOf(Iterable<DinzoAccount> accounts) => {
