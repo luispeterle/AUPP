@@ -157,15 +157,16 @@ class CasaClient {
   void _receive(Object? data) {
     final Map<String, dynamic> message;
     try {
-      final text = data is String
-          ? data
-          : utf8.decode(
-              const GZipDecoder().decodeBytes(
-                data is Uint8List
-                    ? data
-                    : Uint8List.fromList(data as List<int>),
-              ),
-            );
+      // Binary: gzip, as Uint8List (a device) or ByteBuffer (the browser).
+      final bytes = switch (data) {
+        String() => null,
+        Uint8List() => data,
+        ByteBuffer() => data.asUint8List(),
+        _ => Uint8List.fromList(data as List<int>),
+      };
+      final text = bytes == null
+          ? data as String
+          : utf8.decode(const GZipDecoder().decodeBytes(bytes));
       message = jsonDecode(text) as Map<String, dynamic>;
     } catch (e, st) {
       _logger.handle(e, st, 'Resposta ilegível do servidor de casa');
