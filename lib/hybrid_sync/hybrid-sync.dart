@@ -1637,16 +1637,21 @@ class HybridSync {
       }
       await _wipeLocal();
     }
+    // What the login allows (the Dinzo through the server) holds from now,
+    // before the data comes: the app is usable while it arrives.
+    final prefs = ServiceConfig.sharedPreferences!;
+    await prefs.setStringList(_scopesKey, scopes);
+    await prefs.setBool(PreferencesKeys.dinzoBridge, scopes.contains('dinzo'));
     final error = spacesChosen
         ? await _renewLogin(address, token, keys)
         : await joinSpaces(url: address, token: token, keys: keys);
-    if (error != null) return error;
-    final prefs = ServiceConfig.sharedPreferences!;
+    if (error != null) {
+      await prefs.remove(_scopesKey);
+      await prefs.remove(PreferencesKeys.dinzoBridge);
+      return error;
+    }
     await prefs.setString(_userKey, name);
     await prefs.setString(_dataOwnerKey, name);
-    await prefs.setStringList(_scopesKey, scopes);
-    // The Dinzo goes through the server when the login allows it.
-    await prefs.setBool(PreferencesKeys.dinzoBridge, scopes.contains('dinzo'));
     return null;
   }
 

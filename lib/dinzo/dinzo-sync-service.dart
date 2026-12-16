@@ -279,15 +279,33 @@ class DinzoSyncService {
   static String? get apiKey {
     // The bridge, once chosen (or given by the login), comes first: the key
     // then lives only on the server.
+    // Logged in where the login allows the Dinzo: through the server,
+    // whatever the option says.
     final bridge =
-        ServiceConfig.sharedPreferences?.getBool(PreferencesKeys.dinzoBridge) ??
-        false;
+        (ServiceConfig.sharedPreferences?.getBool(PreferencesKeys.dinzoBridge) ??
+            false) ||
+        HybridSync.scopes.contains('dinzo');
     if (bridge &&
         HybridSync.server != null &&
         Secrets.cached(Secrets.syncToken) != null) {
       return DinzoApi.bridgeKey;
     }
     return Secrets.cached(Secrets.dinzoKey);
+  }
+
+  /// Why there is no key: a login whose session is not on this device asks
+  /// to log in again; else the key is missing.
+  static String get missingKeyMessage {
+    _logger.warning(
+      'Sem chave da Dinzo: ponte='
+      '${ServiceConfig.sharedPreferences?.getBool(PreferencesKeys.dinzoBridge)} '
+      'escopos=${HybridSync.scopes} servidor=${HybridSync.server != null} '
+      'sessão=${Secrets.cached(Secrets.syncToken) != null} '
+      'usuário=${HybridSync.user != null}',
+    );
+    return HybridSync.user != null && Secrets.cached(Secrets.syncToken) == null
+      ? 'Entre de novo em Ajustes → Servidor e integrações'
+      : 'Chave da API não configurada';
   }
 
   static Future<void> setApiKey(String? key) async {
@@ -344,7 +362,7 @@ class DinzoSyncService {
       throw DinzoApiException(
         null,
         'missing_key',
-        'Chave da API não configurada',
+        missingKeyMessage,
       );
     }
     final config = loadConfig();
@@ -954,7 +972,7 @@ class DinzoSyncService {
       throw DinzoApiException(
         null,
         'missing_key',
-        'Chave da API não configurada',
+        missingKeyMessage,
       );
     }
     // Demo: the rename stays local (Dinzo is never called).
@@ -987,7 +1005,7 @@ class DinzoSyncService {
       throw DinzoApiException(
         null,
         'missing_key',
-        'Chave da API não configurada',
+        missingKeyMessage,
       );
     }
     final name = record.category?.name;

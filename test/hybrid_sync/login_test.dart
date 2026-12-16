@@ -286,6 +286,9 @@ void main() {
       isNull,
     );
     expect(Spaces.here, ['eu', her]);
+    // Her data arrives in the background: once the sync is done, it is here.
+    await HybridSync.whenIdle();
+    await HybridSync.check();
     expect(
       await Spaces.runInSpace(her, titles),
       ['dela'],
