@@ -180,7 +180,7 @@ class _DiagramPageState extends State<DiagramPage> {
 
   Future<void> _load() async {
     await _syncAbroad();
-    final snapshot = await InvestmentsCache.load();
+    final snapshot = await InvestmentsCache.loadForView();
     final now = DateTime.now();
     final overview = snapshot == null
         ? null

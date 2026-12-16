@@ -1,4 +1,5 @@
 
+import 'package:aupp/people/person-view.dart';
 import 'package:aupp/records/refund-link.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:collection/collection.dart';
@@ -262,7 +263,7 @@ class TabRecordsController {
   void _pickCardBills() {
     _cardBills = [
       for (final b
-          in DashboardCache.last?.upcomingBills() ?? const <UpcomingBill>[])
+          in DashboardCache.last?.upcomingBills(person: PersonView.current) ?? const <UpcomingBill>[])
         if (!b.dueDate.isBefore(_billsFrom) && !b.dueDate.isAfter(_billsTo)) b,
     ];
   }

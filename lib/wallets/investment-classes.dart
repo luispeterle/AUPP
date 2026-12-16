@@ -34,7 +34,7 @@ class InvestmentTotals {
       dollars.values.fold(0.0, (sum, v) => sum + v) * (dollar ?? 0);
 
   static Future<InvestmentTotals> load() async {
-    final snapshot = await InvestmentsCache.load();
+    final snapshot = await InvestmentsCache.loadForView();
     final state = DiagramState.load();
     final overview = snapshot == null
         ? null

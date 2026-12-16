@@ -68,10 +68,10 @@ class InvestmentsPageState extends State<InvestmentsPage> {
   }
 
   /// A sync saved new positions while the tab was open.
-  Future<void> _reload() async => _apply(await InvestmentsCache.load());
+  Future<void> _reload() async => _apply(await InvestmentsCache.loadForView());
 
   Future<void> _loadCached() async {
-    final snapshot = await InvestmentsCache.load();
+    final snapshot = await InvestmentsCache.loadForView();
     await _apply(snapshot);
     if (mounted) setState(() => _loading = false);
     await refreshInBackground();

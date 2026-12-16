@@ -1,3 +1,4 @@
+import 'package:aupp/people/person-view.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:aupp/fiscal/fiscal-engine.dart';
 import 'package:aupp/fiscal/fiscal-page.dart';
@@ -132,12 +133,15 @@ class DashboardPageState extends State<DashboardPage> {
   void initState() {
     super.initState();
     SqliteDatabase.dataChangeNotifier.addListener(_onDataChanged);
+    // Another person shown, or an account switched on or off.
+    MoneyAccounts.changes.addListener(_onDataChanged);
     onTabChange();
   }
 
   @override
   void dispose() {
     SqliteDatabase.dataChangeNotifier.removeListener(_onDataChanged);
+    MoneyAccounts.changes.removeListener(_onDataChanged);
     _reloadTimer?.cancel();
     _scroll.dispose();
     super.dispose();
@@ -704,7 +708,7 @@ class DashboardPageState extends State<DashboardPage> {
     // recurrent records.
     final dinzo = DinzoSyncService.apiKey != null;
     if (!dinzo && _duePayments.isEmpty) return const SizedBox.shrink();
-    final bills = (_data?.upcomingBills() ?? const <UpcomingBill>[])
+    final bills = (_data?.upcomingBills(person: PersonView.current) ?? const <UpcomingBill>[])
         .where((b) => _inBillsWindow(b.dueDate))
         .toList();
     final theme = Theme.of(context);
@@ -732,7 +736,7 @@ class DashboardPageState extends State<DashboardPage> {
       action: _data == null
           ? null
           : Text(
-              'aberto ${_money(_data!.openBillsTotal())}',
+              'aberto ${_money(_data!.openBillsTotal(person: PersonView.current))}',
               style: theme.textTheme.bodySmall,
             ),
     );
@@ -1194,7 +1198,7 @@ class DashboardPageState extends State<DashboardPage> {
   }
 
   Widget _buildSubscriptions() {
-    final subs = _data?.activeSubscriptions() ?? const <ActiveSubscription>[];
+    final subs = _data?.activeSubscriptions(person: PersonView.current) ?? const <ActiveSubscription>[];
     if (subs.isEmpty) return const SizedBox.shrink();
     final today = DateTime.now();
     subs.sort(

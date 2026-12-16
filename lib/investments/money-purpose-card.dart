@@ -50,7 +50,7 @@ class _MoneyPurposeCardState extends State<MoneyPurposeCard> {
         goals += balance;
       }
     }
-    final snapshot = await InvestmentsCache.load();
+    final snapshot = await InvestmentsCache.loadForView();
     final money = snapshot == null
         ? null
         : snapshot.bankBalance +

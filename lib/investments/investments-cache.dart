@@ -13,6 +13,7 @@ import 'package:aupp/dinzo/dinzo-taxes.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/dinzo/daily-money.dart';
 import 'package:aupp/people/people.dart';
+import 'package:aupp/people/person-view.dart';
 
 /// Everything the Investments tab shows, as last fetched from Dinzo.
 class InvestmentsSnapshot {
@@ -46,6 +47,40 @@ class InvestmentsSnapshot {
     this.balancesComplete = true,
     required this.fetchedAt,
   });
+
+  /// Only [person]'s positions, balances and income; all of it for null (or
+  /// when the accounts were not kept, an old cache).
+  InvestmentsSnapshot forPerson(String? person) {
+    if (person == null || (!People.several && People.locked == null)) {
+      return this;
+    }
+    final mine = DailyMoney.positionsOf(investments, person);
+    final codes = {
+      for (final i in mine) ?i.code?.toUpperCase(),
+    };
+    final balances = accounts.isEmpty
+        ? null
+        : DailyMoney.balances(accounts, investments, person: person);
+    return InvestmentsSnapshot(
+      investments: mine,
+      history: const [],
+      income: [
+        for (final m in income)
+          if (codes.contains('${m['ticker'] ?? m['code'] ?? ''}'.toUpperCase()))
+            m,
+      ],
+      bankBalance: balances == null
+          ? bankBalance
+          : balances.bank + balances.atBrokers,
+      cardDebt: balances?.cardDebt ?? cardDebt,
+      accounts: [
+        for (final a in accounts)
+          if (People.ownerOfAccount(a.id) == person) a,
+      ],
+      balancesComplete: balances?.complete ?? balancesComplete,
+      fetchedAt: fetchedAt,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'investments': investments.map((i) => i.raw).toList(),
@@ -100,6 +135,14 @@ class InvestmentsCache {
       _logger.handle(e, st, 'Failed to read the investments cache');
       return null;
     }
+  }
+
+  /// [load], with only what the person shown has ([PersonView]): her
+  /// positions, her accounts' balances and the income of her assets. What
+  /// the screens use; the money rules read everything ([load]).
+  static Future<InvestmentsSnapshot?> loadForView() async {
+    final snapshot = await load();
+    return snapshot?.forPerson(PersonView.current);
   }
 
   /// Bumped on every save: the pages built from the positions stay open

@@ -1,4 +1,5 @@
 import 'package:aupp/people/people.dart';
+import 'package:aupp/people/person-view.dart';
 import 'package:aupp/fiscal/fiscal-estimates.dart';
 import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/desktop/desktop-layout.dart';
@@ -127,6 +128,7 @@ main() async {
     SqliteDatabase.onDatabaseChanged = () {
       _scheduleWidgetRefresh();
       HybridSync.noteDatabaseWrite();
+      PersonView.refresh();
     };
     if (DemoMode.active) SqliteDatabase.onDatabaseChanged = null;
     // A brand-new database starts with the Dinzo categories.
@@ -142,6 +144,7 @@ main() async {
     await CategoryHierarchy.init();
     // Whose each Dinzo account is, before any screen splits by person.
     await ConnectionsCache.load();
+    await PersonView.refresh();
     // Estimates linked to the company's taxes get their amounts.
     await FiscalEstimates.init();
 
