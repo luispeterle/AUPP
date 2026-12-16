@@ -584,6 +584,12 @@ class HybridSync {
     } on SyncDenied {
       _s.denied = true;
       await _event('Servidor recusou o acesso');
+      // In the browser the session ran out or was taken away: back to the
+      // login, with the data kept for the same user.
+      if (AppPlatform.isWeb) {
+        await Secrets.clearAll();
+        await DemoMode.leaveAndRestart();
+      }
     } catch (e, st) {
       _logger.handle(e, st, 'Hybrid sync failed');
       await _event('Falhou: $e');
@@ -1188,7 +1194,7 @@ class HybridSync {
         options: OpenDatabaseOptions(
           version: SqliteDatabase.version,
           onUpgrade: SqliteMigrationService.onUpgradeCopy,
-          singleInstance: !AppPlatform.isWeb,
+          singleInstance: AppPlatform.isWeb,
         ),
       );
 
@@ -1458,6 +1464,7 @@ class HybridSync {
     required String url,
     required String user,
     required String password,
+    bool? wipeOthers,
   }) async {
     final address = url.trim().replaceAll(RegExp(r'/+$'), '');
     final name = user.trim().toLowerCase();
@@ -1485,25 +1492,52 @@ class HybridSync {
     if (res.statusCode == 401) return 'Usuário ou senha errados.';
     if (res.statusCode == 429) return 'Muitas tentativas: espere um minuto.';
     if (res.statusCode != 200) return 'O servidor respondeu ${res.statusCode}.';
-    final body = jsonDecode(res.body) as Map<String, dynamic>;
-    final token = body['token'] as String;
-    final scopes = (body['scopes'] as List).cast<String>();
+    final String token;
+    final List<String> scopes;
+    final Map keysIn;
+    try {
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      token = body['token'] as String;
+      scopes = (body['scopes'] as List).cast<String>();
+      keysIn = body['keys'] as Map;
+    } catch (e, st) {
+      _logger.handle(e, st, 'Unexpected login answer');
+      return 'O servidor respondeu algo inesperado.';
+    }
     final keys = <String, String>{};
     try {
-      for (final MapEntry(:key, :value) in (body['keys'] as Map).entries) {
-        keys[key as String] = LoginKeys.unwrapSpaceKey(derived.wrap, value as String);
+      for (final MapEntry(:key, :value) in keysIn.entries) {
+        keys[key as String] = LoginKeys.unwrapSpaceKey(
+          derived.wrap,
+          value as String,
+          user: name,
+          space: key,
+        );
       }
     } catch (e, st) {
       _logger.handle(e, st, 'A space key did not open');
       return 'Não consegui abrir as chaves deste usuário.';
     }
     if (keys.isEmpty) return 'Este usuário não tem nenhum banco.';
+    // Someone else's data here (an expired session, a "Sair" on a device
+    // that keeps it): the browser forgets it before; a device refuses.
+    final owner = ServiceConfig.sharedPreferences!.getString(_dataOwnerKey);
+    final others = spacesChosen &&
+        ((owner != null && owner != name) || !Spaces.here.any(keys.containsKey));
+    if (others) {
+      if (!(wipeOthers ?? AppPlatform.isWeb)) {
+        return 'Este aparelho tem os dados de ${owner ?? 'outra pessoa'}: '
+            'entre com esse usuário.';
+      }
+      await _wipeLocal();
+    }
     final error = spacesChosen
         ? await _renewLogin(address, token, keys)
         : await joinSpaces(url: address, token: token, keys: keys);
     if (error != null) return error;
     final prefs = ServiceConfig.sharedPreferences!;
     await prefs.setString(_userKey, name);
+    await prefs.setString(_dataOwnerKey, name);
     await prefs.setStringList(_scopesKey, scopes);
     // The Dinzo goes through the server when the login allows it.
     await prefs.setBool(PreferencesKeys.dinzoBridge, scopes.contains('dinzo'));
@@ -1517,6 +1551,7 @@ class HybridSync {
     String token,
     Map<String, String> keys,
   ) async {
+    var configured = 0;
     for (final space in Spaces.here) {
       final key = keys[space];
       if (key == null) continue;
@@ -1525,15 +1560,40 @@ class HybridSync {
         () => configureServer(url: url, token: token, newPassword: key, sync: false),
       );
       if (error != null) return error;
+      configured++;
     }
+    if (configured == 0) return 'Nenhum banco deste aparelho é deste usuário.';
     await check();
     return null;
   }
 
+  /// Who the data on this device belongs to: kept after "Sair" on a device,
+  /// so another login there is refused instead of showing it.
+  static const _dataOwnerKey = 'donoDosDados';
+
+  /// Something of some space here still waits to be sent.
+  static bool get _anyDirty {
+    final prefs = ServiceConfig.sharedPreferences;
+    return Spaces.here.any(
+      (space) =>
+          prefs?.getBool(space == Spaces.home ? 'hybridSyncDirty' : 'hybridSyncDirty@$space') ==
+          true,
+    );
+  }
+
   /// Leaves the server: the session ends there, and token and keys go from
   /// this device. In the browser the local data goes too (a browser may be
-  /// someone else's); a device keeps it.
-  static Future<void> logout() async {
+  /// someone else's), so what was not sent is sent first; when it cannot be,
+  /// nothing happens and the screen asks ([force] to go anyway). A device
+  /// keeps its data. Returns that question, or null when it left.
+  static Future<String?> logout({bool force = false}) async {
+    if (AppPlatform.isWeb && !force) {
+      await flush();
+      if (_anyDirty) {
+        return 'Há lançamentos que ainda não foram enviados: '
+            'sair agora apaga eles deste navegador.';
+      }
+    }
     final url = server;
     final token = Secrets.cached(Secrets.syncToken);
     if (url != null && token != null) {
@@ -1550,17 +1610,42 @@ class HybridSync {
     await prefs.remove(_userKey);
     await prefs.remove(_scopesKey);
     if (AppPlatform.isWeb) {
-      await SqliteDatabase.closeAll();
-      await LocalBlobs.closeForTesting();
-      for (final space in Spaces.here) {
-        await databaseFactory.deleteDatabase(
-          join(await SqliteDatabase.getDatabaseDirectory(), Spaces.fileOf(space)),
-        );
-      }
-      await databaseFactory.deleteDatabase('/aupp/files.db');
-      await prefs.clear();
+      await _wipeLocal();
       await DemoMode.leaveAndRestart();
     }
+    return null;
+  }
+
+  /// Forgets this install's data: every space's database, the caches and
+  /// sync state, the vault, the choice of spaces. The browser's way out.
+  static Future<void> _wipeLocal() async {
+    final dir = await SqliteDatabase.getDatabaseDirectory();
+    final files = [for (final space in Spaces.here) join(dir, Spaces.fileOf(space))];
+    await disable();
+    await SqliteDatabase.closeAll();
+    await LocalBlobs.closeForTesting();
+    for (final file in files) {
+      await databaseFactory.deleteDatabase(file);
+    }
+    if (AppPlatform.isWeb) {
+      await databaseFactory.deleteDatabase('/aupp/files.db');
+      // Scratch copies a closed tab may have left (whole plain databases).
+      for (final name in ['envio', 'recebido', 'remoto', 'base']) {
+        await databaseFactory.deleteDatabase('/aupp/tmp/$name.db');
+      }
+    }
+    await Secrets.clearAll();
+    final prefs = ServiceConfig.sharedPreferences!;
+    if (AppPlatform.isWeb) {
+      await prefs.clear();
+    } else {
+      for (final key in [_spacesChosenKey, _userKey, _scopesKey, _dataOwnerKey]) {
+        await prefs.remove(key);
+      }
+      await Spaces.setHere([People.mainId]);
+      await Spaces.setActive(People.mainId);
+    }
+    _states.clear();
   }
 
   /// The spaces this device's token may use, for the first sync's choice.

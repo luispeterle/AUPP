@@ -23,11 +23,19 @@ void main() {
 
   test('a wrapped space key opens only with the same password', () {
     final keys = LoginKeys.derive('ana', 'senha boa de teste', iterations: 1000);
-    final wrapped = LoginKeys.wrapSpaceKey(keys.wrap, spaceKey);
+    final wrapped = LoginKeys.wrapSpaceKey(keys.wrap, spaceKey, user: 'ana', space: 'p-1');
     expect(wrapped, isNot(contains(spaceKey)));
-    expect(LoginKeys.unwrapSpaceKey(keys.wrap, wrapped), spaceKey);
+    expect(LoginKeys.unwrapSpaceKey(keys.wrap, wrapped, user: 'ana', space: 'p-1'), spaceKey);
     final other = LoginKeys.derive('ana', 'outra senha', iterations: 1000);
-    expect(() => LoginKeys.unwrapSpaceKey(other.wrap, wrapped), throwsA(anything));
+    expect(
+      () => LoginKeys.unwrapSpaceKey(other.wrap, wrapped, user: 'ana', space: 'p-1'),
+      throwsA(anything),
+    );
+    // Sealed for one space, it does not open as another's.
+    expect(
+      () => LoginKeys.unwrapSpaceKey(keys.wrap, wrapped, user: 'ana', space: 'eu'),
+      throwsA(anything),
+    );
   });
 
   test('the login uses 600 thousand rounds', () {

@@ -129,7 +129,7 @@ Future<void> _keepOnly(String path, String person, List<int> ids) async {
   final db = await databaseFactory.openDatabase(
     path,
     options: OpenDatabaseOptions(
-      singleInstance: !AppPlatform.isWeb,
+      singleInstance: AppPlatform.isWeb,
       version: SqliteDatabase.version,
       onUpgrade: SqliteMigrationService.onUpgradeCopy,
     ),

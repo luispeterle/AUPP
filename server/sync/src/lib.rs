@@ -55,6 +55,7 @@ const PAGE_HEADERS: &[(&str, &str)] = &[
          frame-ancestors 'none'; base-uri 'self'; form-action 'none'",
     ),
     ("Referrer-Policy", "no-referrer"),
+    ("Strict-Transport-Security", "max-age=31536000; includeSubDomains"),
     ("X-Content-Type-Options", "nosniff"),
     ("Cross-Origin-Opener-Policy", "same-origin"),
     ("Permissions-Policy", "camera=(self), microphone=(), geolocation=()"),
@@ -235,8 +236,39 @@ fn rebuild(response: Response, headers: Headers) -> Response {
 
 #[derive(Deserialize)]
 struct Session {
+    #[serde(default)]
+    user: String,
     scopes: Vec<String>,
     exp: f64,
+    /// The start of the login hash when it was made: a password changed
+    /// since ends the session.
+    #[serde(default)]
+    tag: String,
+}
+
+/// The users as they are now (USERS).
+fn users(env: &Env) -> serde_json::Map<String, Value> {
+    text(env, "USERS")
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn scopes_in(entry: &Value) -> Vec<String> {
+    entry
+        .get("scopes")
+        .and_then(Value::as_array)
+        .map(|l| l.iter().filter_map(|s| s.as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
+fn auth_tag(entry: &Value) -> String {
+    entry
+        .get("auth")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .chars()
+        .take(16)
+        .collect()
 }
 
 async fn session_of(token: &str, env: &Env) -> Result<Option<Vec<String>>> {
@@ -250,7 +282,20 @@ async fn session_of(token: &str, env: &Env) -> Result<Option<Vec<String>>> {
     let Ok(session) = serde_json::from_str::<Session>(&body.text().await?) else {
         return Ok(None);
     };
-    Ok((session.exp > now_ms()).then_some(session.scopes))
+    if session.exp <= now_ms() {
+        return Ok(None);
+    }
+    // The user as she is now: gone, or another password, ends it; and only
+    // what she may use today.
+    let all = users(env);
+    let Some(entry) = all.get(&session.user) else {
+        return Ok(None);
+    };
+    if session.tag.is_empty() || !same_text(&session.tag, &auth_tag(entry)) {
+        return Ok(None);
+    }
+    let now = scopes_in(entry);
+    Ok(Some(session.scopes.into_iter().filter(|s| now.contains(s)).collect()))
 }
 
 /// The scopes of the request's token (a device's, from TOKENS) or session
@@ -307,9 +352,7 @@ async fn login(mut req: Request, env: &Env) -> Result<Response> {
     };
     let user = body.user.unwrap_or_default().trim().to_lowercase();
     let auth = body.auth.unwrap_or_default();
-    let users: serde_json::Map<String, Value> = text(env, "USERS")
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
+    let users = users(env);
     let entry = users.get(&user);
     let stored = entry
         .and_then(|e| e.get("auth"))
@@ -319,18 +362,14 @@ async fn login(mut req: Request, env: &Env) -> Result<Response> {
     let (Some(entry), true, false) = (entry, matches, auth.is_empty()) else {
         return slow_down_or_deny(&req, env).await;
     };
-    let scopes: Vec<String> = entry
-        .get("scopes")
-        .and_then(Value::as_array)
-        .map(|l| l.iter().filter_map(|s| s.as_str().map(str::to_string)).collect())
-        .unwrap_or_default();
+    let scopes = scopes_in(entry);
     let days = if body.device.as_deref() == Some("app") { 365.0 } else { 30.0 };
     let exp = now_ms() + days * DAY_MS;
     let token = base64url(&random_bytes(32)?);
     env.bucket("FILES")?
         .put(
             format!("{SESSIONS}{}", sha256_hex(&token)),
-            json!({ "user": user, "scopes": scopes, "exp": exp }).to_string(),
+            json!({ "user": user, "scopes": scopes, "exp": exp, "tag": auth_tag(entry) }).to_string(),
         )
         .execute()
         .await?;
@@ -546,7 +585,7 @@ async fn relay(mut req: Request, env: &Env, rest: &[&str], search: &str) -> Resu
     let upstream = send_out(&mut req, &target, headers, with_body).await?;
     let out = copy_headers(
         upstream.headers(),
-        &["Content-Type", "Content-Length", "Last-Modified", "Retry-After"],
+        &["Content-Type", "Last-Modified", "Retry-After"],
     )?;
     Ok(rebuild(upstream, out))
 }

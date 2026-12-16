@@ -59,4 +59,19 @@ describe("login", () => {
     const res = await SELF.fetch(`${base}/v1/s/_sessions/files`, { headers: { Authorization: "Bearer tok-a" } });
     expect(res.status).toBe(400);
   });
+
+  it("a session follows the users as they are now", async () => {
+    const put = async (token: string, session: object) =>
+      env.FILES.put(`_sessions/${await sha(token)}`, JSON.stringify(session));
+    const tag = (await sha("auth-ana")).slice(0, 16);
+    const later = Date.now() + 86400000;
+    // A user no longer there, a password changed since, a scope taken away.
+    await put("de-quem-saiu", { user: "beto", scopes: ["eu"], exp: later, tag });
+    await put("senha-trocada", { user: "ana", scopes: ["eu"], exp: later, tag: "0000000000000000" });
+    await put("escopo-a-mais", { user: "ana", scopes: ["eu", "outra"], exp: later, tag });
+    const spaces = (token: string) => SELF.fetch(`${base}/v1/spaces`, { headers: { Authorization: `Bearer ${token}` } });
+    expect((await spaces("de-quem-saiu")).status).toBe(401);
+    expect((await spaces("senha-trocada")).status).toBe(401);
+    expect(await (await spaces("escopo-a-mais")).json()).toEqual({ spaces: ["eu"] });
+  });
 });

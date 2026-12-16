@@ -32,27 +32,45 @@ class LoginKeys {
     return (auth: base64Url.encode(label('auth')), wrap: label('wrap'));
   }
 
-  /// [spaceKey] sealed with [wrap] (AES-256-GCM): nonce and text, base64.
-  static String wrapSpaceKey(Uint8List wrap, String spaceKey) {
+  /// [spaceKey] sealed with [wrap] (AES-256-GCM, bound to [user] and
+  /// [space]: it opens as that space's key only): nonce and text, base64.
+  static String wrapSpaceKey(
+    Uint8List wrap,
+    String spaceKey, {
+    required String user,
+    required String space,
+  }) {
     final random = Random.secure();
     final nonce = Uint8List.fromList(List.generate(12, (_) => random.nextInt(256)));
-    final sealed = _cipher(true, wrap, nonce).process(
+    final sealed = _cipher(true, wrap, nonce, _bound(user, space)).process(
       Uint8List.fromList(utf8.encode(spaceKey)),
     );
     return base64Encode([...nonce, ...sealed]);
   }
 
-  /// Throws when [wrap] is not the one that sealed it.
-  static String unwrapSpaceKey(Uint8List wrap, String wrapped) {
+  /// Throws when [wrap] is not the one that sealed it, or it was sealed for
+  /// another user or space.
+  static String unwrapSpaceKey(
+    Uint8List wrap,
+    String wrapped, {
+    required String user,
+    required String space,
+  }) {
     final bytes = base64Decode(wrapped);
     final nonce = Uint8List.sublistView(bytes, 0, 12);
     final sealed = Uint8List.sublistView(bytes, 12);
-    return utf8.decode(_cipher(false, wrap, nonce).process(sealed));
+    return utf8.decode(_cipher(false, wrap, nonce, _bound(user, space)).process(sealed));
   }
 
-  static GCMBlockCipher _cipher(bool encrypt, Uint8List key, Uint8List nonce) =>
-      GCMBlockCipher(AESEngine())..init(
-        encrypt,
-        AEADParameters(KeyParameter(key), 128, nonce, Uint8List.fromList(utf8.encode('aupp-chave'))),
-      );
+  static Uint8List _bound(String user, String space) => Uint8List.fromList(
+    utf8.encode('aupp-chave:${user.trim().toLowerCase()}:$space'),
+  );
+
+  static GCMBlockCipher _cipher(
+    bool encrypt,
+    Uint8List key,
+    Uint8List nonce,
+    Uint8List bound,
+  ) => GCMBlockCipher(AESEngine())
+    ..init(encrypt, AEADParameters(KeyParameter(key), 128, nonce, bound));
 }
