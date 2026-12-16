@@ -15,8 +15,38 @@ typedef WalletParts = ({
   Set<int> defaultIds,
 });
 
+/// The wallets as "Carteira e aporte" reads them.
+typedef PortfolioMoney = ({
+  double spending,
+  double available,
+  double goals,
+  double reserve,
+  double opportunity,
+});
+
 class ViewWallets {
   ViewWallets._();
+
+  /// [split], with the reserves among the goals apart.
+  static PortfolioMoney portfolio(Iterable<Wallet> wallets, String? person) {
+    final parts = split(wallets, person);
+    var reserve = 0.0, opportunity = 0.0;
+    for (final w in wallets) {
+      if (w.isArchived || w.id == null) continue;
+      if (person != null && PersonWallets.personOf(w) != person) continue;
+      if (parts.spendingIds.contains(w.id) || w.isInvestmentReserve) continue;
+      final balance = w.balance ?? w.initialAmount;
+      if (w.isEmergencyReserve) reserve += balance;
+      if (w.isOpportunityReserve) opportunity += balance;
+    }
+    return (
+      spending: parts.spending,
+      available: parts.toInvest,
+      goals: parts.goals,
+      reserve: reserve,
+      opportunity: opportunity,
+    );
+  }
 
   /// [wallets] with their balances ([Wallet.balance]).
   static WalletParts split(Iterable<Wallet> wallets, String? person) {

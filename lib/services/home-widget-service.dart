@@ -88,8 +88,11 @@ class HomeWidgetService {
     final records = MoneyAccounts.withoutTransfers(
       await _database.getAllRecordsInInterval(from, now),
     ).whereType<Record>().toList();
-    final upcoming = await RecurrentRecordService()
-        .updateRecurrentRecords(DateTime(now.year, now.month + 2, 7).toUtc());
+    final upcoming = PersonView.filter(
+      await RecurrentRecordService().updateRecurrentRecords(
+        DateTime(now.year, now.month + 2, 7).toUtc(),
+      ),
+    );
     EstimateLink.markMatches([...records, ...upcoming]);
     await saveDueDays(await DueBills.find(records, upcoming));
   }

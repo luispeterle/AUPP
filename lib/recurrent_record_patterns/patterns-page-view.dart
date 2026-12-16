@@ -1,3 +1,4 @@
+import 'package:aupp/people/person-view.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:aupp/components/known-tags.dart';
@@ -98,7 +99,11 @@ class PatternsPageViewState extends State<PatternsPageView> {
   }
 
   fetchRecurrentRecordPatternsFromDatabase() async {
-    var patterns = await database.getRecurrentRecordPatterns();
+    // Only the recurrences of the person shown.
+    var patterns = [
+      for (final p in await database.getRecurrentRecordPatterns())
+        if (PersonView.includesWalletId(p.walletId)) p,
+    ];
     if (!mounted) return;
     setState(() {
       _recurrentRecordPatterns = patterns;

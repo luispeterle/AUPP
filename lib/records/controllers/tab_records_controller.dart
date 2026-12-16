@@ -543,7 +543,10 @@ class TabRecordsController {
 
   Future<void> _loadWallets() async {
     final wallets = await _database.getAllWallets();
-    allWallets = wallets.where((w) => !w.isArchived).toList();
+    // Only the wallets of the person shown.
+    allWallets = wallets
+        .where((w) => !w.isArchived && PersonView.includesWallet(w))
+        .toList();
 
     // Balance at the end of the shown period: what is stored up to then, plus,
     // for a period not over yet, every occurrence not stored yet (recurrences,
