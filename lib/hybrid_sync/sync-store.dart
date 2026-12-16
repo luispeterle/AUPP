@@ -140,6 +140,10 @@ class CloudStore implements SyncStore {
   final String? accessSecret;
   final HttpClient _client;
 
+  /// The version of each file last read or written here: the same device
+  /// rewrites the same backup all day without reading it first.
+  final Map<String, String> _etags = {};
+
   CloudStore(
     String baseUrl,
     this.token,
@@ -193,10 +197,9 @@ class CloudStore implements SyncStore {
       await res.drain<void>();
       throw HttpException('Servidor respondeu ${res.statusCode}');
     }
-    return (
-      text: await utf8.decoder.bind(res).join(),
-      etag: res.headers.value('etag'),
-    );
+    final etag = res.headers.value('etag');
+    if (etag != null) _etags[name] = etag;
+    return (text: await utf8.decoder.bind(res).join(), etag: etag);
   }
 
   @override
@@ -207,10 +210,11 @@ class CloudStore implements SyncStore {
     bool create = false,
   }) async {
     if (ifMatch == null && !create) {
-      // Whatever is there (a daily backup): create it, or replace the
-      // version just read.
+      // Whatever is there (a daily backup): over the version known here, or
+      // create it; read it only when that was not the one there.
+      final known = _etags[name];
       try {
-        return await write(name, text, create: true);
+        return await write(name, text, ifMatch: known, create: known == null);
       } on SyncConflict {
         final current = await read(name);
         return write(name, text, ifMatch: current?.etag, create: current == null);
@@ -227,7 +231,9 @@ class CloudStore implements SyncStore {
     if (res.statusCode != 200) {
       throw HttpException('Servidor respondeu ${res.statusCode}');
     }
-    return res.headers.value('etag');
+    final etag = res.headers.value('etag');
+    if (etag != null) _etags[name] = etag;
+    return etag;
   }
 
   @override
@@ -244,10 +250,12 @@ class CloudStore implements SyncStore {
     ];
   }
 
+  /// A backup the server keeps (409, younger than 90 days) stays there.
   @override
   Future<void> delete(String name) async {
     final res = await _send('DELETE', _uri(name));
     await res.drain<void>();
+    _etags.remove(name);
   }
 
   /// The spaces this device's token may use.

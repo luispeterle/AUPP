@@ -21,7 +21,7 @@
 |---|---|
 | Alguém lê o bucket R2 ou a conta Cloudflare | O servidor só tem arquivos selados com AES-256-GCM, com a chave derivada no aparelho. Sem a chave, o arquivo é ruído. A chave de cada espaço é gerada aleatoriamente (256 bits), não uma senha de gente, então não dá para adivinhar offline. |
 | Alguém descobre o endereço e tenta entrar | Token do Worker (256 bits, um por aparelho, guardado só como hash) e o espaço permitido; 10 falhas por minuto por IP e o IP leva 429. O Cloudflare Access na frente fica para depois (opcional): o login do wrangler não cobre o Zero Trust. |
-| Alguém pega um token | O token só baixa arquivos selados (inúteis sem a chave) e só do espaço dele. Revoga-se sozinho, sem trocar os outros. |
+| Alguém pega um token | Não lê nada (os arquivos são selados) e só alcança o espaço dele. Pode tentar apagar ou sobrescrever: o Worker só aceita gravar o backup do dia e só deixa apagar backup com mais de 90 dias, e o app só entra em modo leitura depois de abrir o arquivo com a própria chave. Revoga-se sozinho, sem trocar os outros. |
 | O celular ou o computador é lido por outro app ou processo | A chave de sincronização, os tokens e a chave da Dinzo saem do `shared_preferences.json` (texto aberto) para o cofre do sistema (Android Keystore; libsecret no Linux). |
 | Alguém pega um aparelho ou o bundle web | A chave da Dinzo, que lê o dinheiro dos dois, não está em aparelho nenhum: é um secret do Worker, e só os tokens do dono com escopo `dinzo` passam pela ponte. |
 | Metadados | O cabeçalho legível do arquivo não leva nome do computador (só "Computador" ou "Celular"), nem valores, nem contagem de lançamentos. O servidor vê só tamanho e horário. |

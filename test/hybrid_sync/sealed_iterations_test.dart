@@ -70,4 +70,15 @@ void main() {
       'payload',
     });
   });
+
+  test('an absurd iteration count is refused', () {
+    final key = deriveKey((password: 'x', salt: salt));
+    final json = jsonDecode(
+      sealSnapshot((plain: plain, header: header(), key: key, salt: salt)),
+    ) as Map<String, dynamic>;
+    json['iter'] = 2000000000;
+    expect(() => SealedSnapshot.parse(jsonEncode(json)), throwsFormatException);
+    json['iter'] = 1000;
+    expect(() => SealedSnapshot.parse(jsonEncode(json)), throwsFormatException);
+  });
 }

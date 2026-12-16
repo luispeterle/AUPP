@@ -75,4 +75,21 @@ void main() {
     await store.read('a.enc');
     expect(fake.seen.last.value('authorization'), 'Bearer tok');
   });
+
+  test('rewriting the same backup needs no read', () async {
+    await store.write('backup.enc', '1');
+    final before = fake.seen.length;
+    await store.write('backup.enc', '2');
+    final methods = fake.seen.sublist(before);
+    expect(methods, hasLength(1));
+    expect(methods.single.value('if-match'), isNotNull);
+    expect((await store.read('backup.enc'))!.text, '2');
+  });
+
+  test('a kept backup is left as it is', () async {
+    fake.keep = {'velho.enc'};
+    await store.write('velho.enc', '1', create: true);
+    await store.delete('velho.enc');
+    expect(fake.files.containsKey('velho.enc'), isTrue);
+  });
 }

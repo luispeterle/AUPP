@@ -1,5 +1,6 @@
 // Secrets live in the system's vault, not in the preferences file (made-up
 // values).
+import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/services/secrets.dart';
@@ -53,5 +54,21 @@ void main() {
 
   test('the header names the kind of device only', () {
     expect(HybridSync.deviceName, anyOf('Computador', 'Celular'));
+  });
+
+  test('the demo never touches the real vault', () async {
+    await Secrets.migrateFromPreferences();
+    DemoMode.active = true;
+    try {
+      await Secrets.load();
+      expect(Secrets.cached(Secrets.syncKey), isNull);
+      await Secrets.write(Secrets.syncKey, 'senha-da-demo-bem-comprida');
+      await Secrets.write(Secrets.dinzoKey, null);
+    } finally {
+      DemoMode.active = false;
+    }
+    await Secrets.load();
+    expect(await Secrets.read(Secrets.syncKey), 'senha-de-teste-bem-comprida');
+    expect(await Secrets.read(Secrets.dinzoKey), 'dz_live_teste');
   });
 }

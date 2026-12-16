@@ -1,10 +1,12 @@
 // Syncing through the server: conditional sends, a device that arrives
 // second joins and sends again, no network keeps the change to send, and a
 // refused token stops (made-up data, a local stand-in for the server).
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:aupp/hybrid_sync/hybrid-sync-core.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
+import 'package:aupp/hybrid_sync/sync-store.dart';
 import 'package:aupp/models/record.dart';
 import 'package:aupp/services/automatic-writes.dart';
 import 'package:aupp/services/backup-service.dart';
@@ -256,6 +258,72 @@ void main() {
       );
       expect(exported.containsKey('hybridSyncServer'), isFalse);
       expect(exported.values.map((v) => '$v'), isNot(contains('tok')));
+    });
+  });
+
+  group('review fixes', () {
+    test('an app before 600k iterations goes read-only (dataCompat)', () {
+      expect(HybridSync.dataCompat, greaterThanOrEqualTo(23));
+    });
+
+    test('choosing the folder leaves the server', () async {
+      await HybridSync.check();
+      final folder = await Directory('${tmp.path}/pasta').create();
+      expect(
+        await HybridSync.configure(path: folder.path, newPassword: password),
+        isNull,
+      );
+      expect(HybridSync.server, isNull);
+      expect(await Secrets.read(Secrets.syncToken), isNull);
+      expect(HybridSync.store, isNot(isA<CloudStore>()));
+    });
+
+    test('the mark to send stays on while the upload is on its way', () async {
+      await HybridSync.check();
+      await addRecord('no meio');
+      bool? dirtyDuringUpload;
+      fake.beforePut = () async {
+        dirtyDuringUpload = ServiceConfig.sharedPreferences!.getBool(
+          'hybridSyncDirty',
+        );
+      };
+      await HybridSync.flush();
+      expect(dirtyDuringUpload, isTrue);
+      expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'), isFalse);
+    });
+
+    test('a write during the upload is sent next time', () async {
+      await HybridSync.check();
+      await addRecord('primeiro');
+      fake.beforePut = () => addRecord('durante o envio');
+      await HybridSync.flush();
+      expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'), isTrue);
+    });
+
+    test('no key in the vault: it says so and keeps marking', () async {
+      await HybridSync.check();
+      FlutterSecureStorage.setMockInitialValues({Secrets.syncToken: 'tok'});
+      await Secrets.load();
+      await ServiceConfig.sharedPreferences!.setBool('hybridSyncDirty', false);
+      await addRecord('sem cofre');
+      expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'), isTrue);
+      await HybridSync.check();
+      expect(HybridSync.lastEvent.value, contains('Cofre de senhas'));
+    });
+
+    test('a forged header does not make it read-only', () async {
+      await HybridSync.check();
+      final real = onServer();
+      final forged = jsonDecode(fake.files[HybridSync.fileName]!.$1) as Map;
+      forged['header'] = jsonEncode({
+        ...jsonDecode(forged['header'] as String) as Map,
+        'compat': 999,
+        'rev': 'falso',
+        'chain': [...real.header.chain, real.header.rev],
+      });
+      fake.put(HybridSync.fileName, jsonEncode(forged));
+      await HybridSync.check();
+      expect(HybridSync.readOnly.value, isNull);
     });
   });
 }

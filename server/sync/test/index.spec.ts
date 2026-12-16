@@ -98,3 +98,32 @@ describe("sync server", () => {
     expect(last).toBe(429);
   });
 });
+
+describe("backups survive a stolen token", () => {
+  const day = (offset: number) => {
+    const d = new Date(Date.now() + offset * 86400000);
+    return d.toISOString().slice(0, 10);
+  };
+
+  it("only today's backup can be written", async () => {
+    const today = `/v1/s/eu/files/aupp_backup_${day(0)}_celular.enc`;
+    expect((await put(today, "hoje", { "If-None-Match": "*" })).status).toBe(200);
+    const old = `/v1/s/eu/files/aupp_backup_${day(-10)}_celular.enc`;
+    expect((await put(old, "falso", { "If-None-Match": "*" })).status).toBe(409);
+  });
+
+  it("a backup younger than 90 days cannot be deleted", async () => {
+    const recent = `/v1/s/eu/files/aupp_backup_${day(0)}_pc.enc`;
+    await put(recent, "x", { "If-None-Match": "*" });
+    const del = await SELF.fetch(url(recent), { method: "DELETE", headers: auth("tok-a") });
+    expect(del.status).toBe(409);
+    const still = await SELF.fetch(url(recent), { headers: auth("tok-a") });
+    expect(still.status).toBe(200);
+  });
+
+  it("a backup older than 90 days can go", async () => {
+    const name = `/v1/s/eu/files/aupp_backup_${day(-120)}_pc.enc`;
+    const del = await SELF.fetch(url(name), { method: "DELETE", headers: auth("tok-a") });
+    expect(del.status).toBe(204);
+  });
+});
