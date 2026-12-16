@@ -192,7 +192,10 @@ List<String> backupsToDelete(
 
 const _format = 'aupp-sync-1';
 
-const _iterations = 210000;
+/// PBKDF2 iterations of the snapshots sealed before they were written in the
+/// file, and of the new ones.
+const legacyIterations = 210000;
+const currentIterations = 600000;
 
 Uint8List randomBytes(int length) {
   final random = Random.secure();
@@ -204,10 +207,42 @@ Uint8List randomBytes(int length) {
 /// Arguments of [deriveKey] (a plain record, to run in an isolate).
 typedef KeyRequest = ({String password, Uint8List salt});
 
-Uint8List deriveKey(KeyRequest request) {
+/// [deriveKeyIterated] with [legacyIterations].
+Uint8List deriveKey(KeyRequest request) => deriveKeyIterated((
+  password: request.password,
+  salt: request.salt,
+  iterations: legacyIterations,
+));
+
+typedef IteratedKeyRequest = ({
+  String password,
+  Uint8List salt,
+  int iterations,
+});
+
+Uint8List deriveKeyIterated(IteratedKeyRequest request) {
   final kdf = PBKDF2KeyDerivator(HMac(SHA256Digest(), 64))
-    ..init(Pbkdf2Parameters(request.salt, _iterations, 32));
+    ..init(Pbkdf2Parameters(request.salt, request.iterations, 32));
   return kdf.process(Uint8List.fromList(utf8.encode(request.password)));
+}
+
+/// A key for a sync space: 32 random bytes in base32 (52 characters, no
+/// padding). Not a person's password: nothing to guess offline.
+String generateSpaceKey() {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  final bytes = randomBytes(32);
+  final out = StringBuffer();
+  var buffer = 0, bits = 0;
+  for (final b in bytes) {
+    buffer = (buffer << 8) | b;
+    bits += 8;
+    while (bits >= 5) {
+      out.write(alphabet[(buffer >> (bits - 5)) & 31]);
+      bits -= 5;
+    }
+  }
+  if (bits > 0) out.write(alphabet[(buffer << (5 - bits)) & 31]);
+  return out.toString();
 }
 
 GCMBlockCipher _cipher(
@@ -226,8 +261,14 @@ typedef SealRequest = ({
   Uint8List salt,
 });
 
+/// [sealSnapshotIterated] for a key of [legacyIterations].
+String sealSnapshot(SealRequest request) =>
+    sealSnapshotIterated(request, legacyIterations);
+
 /// Gzip + AES-256-GCM. The header is authenticated together with the content.
-String sealSnapshot(SealRequest request) {
+/// [iterations] is how the key was derived, written in the file (`iter`)
+/// unless it is [legacyIterations].
+String sealSnapshotIterated(SealRequest request, int iterations) {
   final nonce = randomBytes(12);
   final header = jsonEncode(request.header.toJson());
   final sealed = _cipher(
@@ -240,6 +281,7 @@ String sealSnapshot(SealRequest request) {
     'format': _format,
     'header': header,
     'salt': base64Encode(request.salt),
+    if (iterations != legacyIterations) 'iter': iterations,
     'nonce': base64Encode(nonce),
     'data': base64Encode(sealed),
   });
@@ -250,6 +292,9 @@ class SealedSnapshot {
   final SnapshotHeader header;
   final String _headerText;
   final Uint8List salt;
+
+  /// PBKDF2 iterations of the key that opens it.
+  final int iterations;
   final Uint8List _nonce;
   final Uint8List _data;
 
@@ -257,6 +302,7 @@ class SealedSnapshot {
     this.header,
     this._headerText,
     this.salt,
+    this.iterations,
     this._nonce,
     this._data,
   );
@@ -279,6 +325,7 @@ class SealedSnapshot {
         header,
         headerText,
         base64Decode(json['salt'] as String),
+        (json['iter'] as num?)?.toInt() ?? legacyIterations,
         base64Decode(json['nonce'] as String),
         base64Decode(json['data'] as String),
       );

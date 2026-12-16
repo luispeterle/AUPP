@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/dinzo/dinzo-auto-sync.dart';
+import 'package:aupp/services/secrets.dart';
 import 'package:aupp/services/sync-extensions.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-core.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-merge.dart';
@@ -43,14 +44,15 @@ typedef _DatabaseSeal = ({
   SnapshotHeader header,
   Uint8List key,
   Uint8List salt,
+  int iterations,
 });
 
-String _sealDatabase(_DatabaseSeal request) => sealSnapshot((
+String _sealDatabase(_DatabaseSeal request) => sealSnapshotIterated((
   plain: packDatabase(request.preferences, request.database),
   header: request.header,
   key: request.key,
   salt: request.salt,
-));
+), request.iterations);
 
 class HybridSync {
   static final _logger = Logger.withClass(HybridSync);
@@ -143,15 +145,34 @@ class HybridSync {
 
   static String? get folderPath => _string(_folderPathKey);
   static String? get folderUri => _string(_folderUriKey);
-  static String? get password => _string(_passwordKey);
+  /// The key that seals the snapshots, from the system's vault ([Secrets]).
+  static String? get password => Secrets.cached(Secrets.syncKey);
+
+  /// Stores the key in the vault; where there is none, where it always was.
+  static Future<void> _setPassword(String? value) async {
+    if (Secrets.available) {
+      try {
+        await Secrets.write(Secrets.syncKey, value);
+        return;
+      } on StateError {
+        // No vault after all: where it always was.
+      }
+    }
+    if (value == null) {
+      await ServiceConfig.sharedPreferences!.remove(_passwordKey);
+    } else {
+      await ServiceConfig.sharedPreferences!.setString(_passwordKey, value);
+    }
+  }
   static bool get enabled =>
       !DemoMode.active && folderPath != null && password != null;
 
   static List<String> get _chain =>
       ServiceConfig.sharedPreferences?.getStringList(_chainKey) ?? const [];
 
-  static String get _deviceName =>
-      Platform.isAndroid ? 'Celular' : 'Computador (${Platform.localHostname})';
+  /// Written in the readable header: the kind of device only, never the
+  /// computer's name.
+  static String get deviceName => Platform.isAndroid ? 'Celular' : 'Computador';
 
   static Future<void> _event(String message) async {
     lastEvent.value = '$message · ${_clock(DateTime.now())}';
@@ -313,24 +334,39 @@ class HybridSync {
   // ---------------------------------------------------------------------------
   // Keys and local state
 
-  static Future<Uint8List> _keyFor(Uint8List salt) async {
+  static int? _keyIterations;
+
+  static Future<Uint8List> _keyFor(
+    Uint8List salt, [
+    int iterations = legacyIterations,
+  ]) async {
     if (_key != null &&
         _keyPassword == password &&
+        _keyIterations == iterations &&
         listEquals(_keySalt, salt)) {
       return _key!;
     }
-    final key = await compute(deriveKey, (password: password!, salt: salt));
+    final key = await compute(deriveKeyIterated, (
+      password: password!,
+      salt: salt,
+      iterations: iterations,
+    ));
     _key = key;
     _keySalt = salt;
     _keyPassword = password;
+    _keyIterations = iterations;
     return key;
   }
 
+  /// The key new snapshots are sealed with ([currentIterations]).
   static Future<(Uint8List, Uint8List)> _writeKey() async {
-    final salt = _keyPassword == password && _keySalt != null
+    final salt =
+        _keyPassword == password &&
+            _keySalt != null &&
+            _keyIterations == currentIterations
         ? _keySalt!
         : randomBytes(16);
-    return (await _keyFor(salt), salt);
+    return (await _keyFor(salt, currentIterations), salt);
   }
 
   static String _prefsHash() {
@@ -534,7 +570,7 @@ class HybridSync {
       header: SnapshotHeader(
         rev: rev,
         chain: chain,
-        device: _deviceName,
+        device: deviceName,
         at: clock(),
         dbVersion: SqliteDatabase.version,
         compat: dataCompat,
@@ -543,6 +579,7 @@ class HybridSync {
       ),
       key: key,
       salt: salt,
+      iterations: currentIterations,
     ));
   }
 
@@ -680,7 +717,7 @@ class HybridSync {
     }
     final ({String preferences, Uint8List database}) unpacked;
     try {
-      final key = await _keyFor(remote.salt);
+      final key = await _keyFor(remote.salt, remote.iterations);
       final opened = await compute(openSnapshot, remote.openWith(key));
       unpacked = await compute(unpackDatabase, opened);
     } catch (e, st) {
@@ -915,7 +952,7 @@ class HybridSync {
   static Future<({String preferences, Uint8List database})?>
   _openDatabaseSnapshot(SealedSnapshot remote) async {
     try {
-      final key = await _keyFor(remote.salt);
+      final key = await _keyFor(remote.salt, remote.iterations);
       final opened = await compute(openSnapshot, remote.openWith(key));
       return await compute(unpackDatabase, opened);
     } catch (e, st) {
@@ -1077,18 +1114,18 @@ class HybridSync {
     final previous = (folderPath, folderUri, password);
     await prefs.setString(_folderPathKey, path);
     await prefs.setString(_folderUriKey, uri ?? '');
-    await prefs.setString(_passwordKey, newPassword);
+    await _setPassword(newPassword);
     try {
       final remote = await _remote();
       if (remote != null) {
-        final key = await _keyFor(remote.salt);
+        final key = await _keyFor(remote.salt, remote.iterations);
         await compute(openSnapshot, remote.openWith(key));
       }
     } catch (e, st) {
       _logger.handle(e, st, 'Could not open the snapshot with this password');
       await prefs.setString(_folderPathKey, previous.$1 ?? '');
       await prefs.setString(_folderUriKey, previous.$2 ?? '');
-      await prefs.setString(_passwordKey, previous.$3 ?? '');
+      await _setPassword(previous.$3);
       return 'Essa senha não abre o arquivo que já está na pasta.';
     }
     await check();
@@ -1120,9 +1157,11 @@ class HybridSync {
     incoming.value = null;
     readOnly.value = null;
     lastEvent.value = null;
+    await _setPassword(null);
     _key = null;
     _keySalt = null;
     _keyPassword = null;
+    _keyIterations = null;
   }
 
   /// This device's data goes to the folder; what was there stays as `.old`

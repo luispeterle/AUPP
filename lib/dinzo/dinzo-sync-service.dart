@@ -11,6 +11,7 @@ import 'package:aupp/investments/investments-cache.dart';
 import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/models/record.dart';
+import 'package:aupp/services/secrets.dart';
 import 'package:aupp/services/automatic-writes.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/logger.dart';
@@ -269,15 +270,24 @@ class DinzoSyncService {
     return hsl.withLightness(lightness.toDouble()).toColor();
   }
 
-  static String? get apiKey =>
-      ServiceConfig.sharedPreferences?.getString(PreferencesKeys.dinzoApiKey);
+  /// The Dinzo API key, from the system's vault ([Secrets]).
+  static String? get apiKey => Secrets.cached(Secrets.dinzoKey);
 
   static Future<void> setApiKey(String? key) async {
+    final value = key == null || key.trim().isEmpty ? null : key.trim();
+    if (Secrets.available) {
+      try {
+        await Secrets.write(Secrets.dinzoKey, value);
+        return;
+      } on StateError {
+        // No vault after all: where it always was.
+      }
+    }
     final prefs = ServiceConfig.sharedPreferences!;
-    if (key == null || key.trim().isEmpty) {
+    if (value == null) {
       await prefs.remove(PreferencesKeys.dinzoApiKey);
     } else {
-      await prefs.setString(PreferencesKeys.dinzoApiKey, key.trim());
+      await prefs.setString(PreferencesKeys.dinzoApiKey, value);
     }
   }
 

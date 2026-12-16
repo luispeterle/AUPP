@@ -1,3 +1,4 @@
+import 'package:aupp/services/secrets.dart';
 import 'package:aupp/people/other-cards.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/people/person-build.dart';
@@ -121,6 +122,9 @@ main() async {
     // preferences, so this must come before the first getInstance().
     await DemoMode.bootstrap();
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    // Keys and tokens out of the plain-text preferences, into the vault.
+    await Secrets.load();
+    if (!DemoMode.active) await Secrets.migrateFromPreferences();
 
     logger.info(
       'Package: ${ServiceConfig.packageName} v${ServiceConfig.version}',
