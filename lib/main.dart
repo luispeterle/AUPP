@@ -1,3 +1,4 @@
+import 'package:aupp/people/space-split.dart';
 import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/services/secrets.dart';
 import 'package:aupp/people/other-cards.dart';
@@ -145,6 +146,12 @@ main() async {
     } else {
       // Data arriving from the other device, also before anything reads
       // the database.
+      // One database per person, once: before anything syncs them.
+      try {
+        await splitIntoSpaces();
+      } catch (e, st) {
+        logger.handle(e, st, 'The split into one database per person stopped');
+      }
       await AutomaticWrites.run(HybridSync.startup);
     }
     if (!DemoMode.active) await AssetWorkspaces.instance.init();

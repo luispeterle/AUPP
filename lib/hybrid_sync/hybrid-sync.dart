@@ -1328,6 +1328,22 @@ class HybridSync {
     _s.remoteEtag = null;
   }
 
+  /// Starts the current space's history at [rev] with its data as it is
+  /// now: two devices that made the same data (the split into spaces) join
+  /// from there instead of asking which one to keep. Sent on the next sync.
+  static Future<void> startSpaceFrom(String rev) async {
+    final copy = await SqliteDatabase.createDatabaseSnapshot();
+    if (copy == null) return;
+    try {
+      await _saveBase(rev, await copy.readAsBytes(), '{}');
+    } finally {
+      await copy.delete();
+    }
+    final prefs = ServiceConfig.sharedPreferences!;
+    await prefs.setStringList(_chainKey, [rev]);
+    await prefs.setBool(_dirtyKey, true);
+  }
+
   static Future<void> disable() async {
     await _eachSpace(_disableSpace);
     final prefs = ServiceConfig.sharedPreferences!;
