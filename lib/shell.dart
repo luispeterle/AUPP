@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/calculators/calculators-page.dart';
 import 'package:aupp/dashboard/dashboard-page.dart';
@@ -200,6 +201,7 @@ class ShellState extends State<Shell> {
     AssetSheetPage.openInTab = null;
     AssetWorkspaces.instance.removeListener(_workspacesChanged);
     _lifecycleListener?.dispose();
+    _poll?.cancel();
     if (_instance == this) _instance = null;
     super.dispose();
   }
@@ -405,6 +407,7 @@ class ShellState extends State<Shell> {
             CryptoQuoteService.refresh();
             WidgetsBinding.instance.addPostFrameCallback((_) {
               _syncInOrder();
+              _startPolling();
               // The funds' reports, so the Ficha has them when it opens; each
               // screen then only checks for news.
               InvestmentData.preload();
@@ -415,6 +418,20 @@ class ShellState extends State<Shell> {
         }
       },
     );
+  }
+
+  Timer? _poll;
+
+  /// With the app open on screen, a fallback for a missed notice: the
+  /// server is asked every 30 minutes (with nothing new, a short answer).
+  void _startPolling() {
+    _poll?.cancel();
+    _poll = Timer.periodic(const Duration(minutes: 30), (_) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state != null && state != AppLifecycleState.resumed) return;
+      if (DemoMode.active) return;
+      HybridSync.check();
+    });
   }
 
   /// The syncs, one after the other and with the screen already up: the

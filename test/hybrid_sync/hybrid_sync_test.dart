@@ -39,6 +39,10 @@ SnapshotHeader _header(
 );
 
 void main() {
+  // These cases build "a change here not sent yet": the send waits as it
+  // did, so a busy machine does not send it first.
+  HybridSync.pushDelay = const Duration(seconds: 8);
+
   group('decideSync', () {
     SyncAction decide(
       List<String> local,
