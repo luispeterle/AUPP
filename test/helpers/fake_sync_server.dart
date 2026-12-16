@@ -19,9 +19,14 @@ class FakeServer {
   /// Names the server keeps (a backup younger than 90 days): 409 on delete.
   Set<String> keep = {};
 
-  /// Writes as another device would: a new version.
-  void put(String name, String text) =>
-      files[name] = (text, '"e${++counter}"');
+  /// Writes as another device would: a new version. Files are kept by
+  /// `<space>/<name>`, as in R2.
+  void put(String name, String text, {String space = 'eu'}) =>
+      files['$space/$name'] = (text, '"e${++counter}"');
+
+  /// A space's file, or null.
+  (String, String)? file(String name, {String space = 'eu'}) =>
+      files['$space/$name'];
   bool online = true;
 
   String get url => 'http://${server.address.host}:${server.port}';
@@ -50,15 +55,22 @@ class FakeServer {
       res.write(jsonEncode({'spaces': spaces}));
       return res.close();
     }
+    final space = parts[2];
+    if (!spaces.contains(space)) {
+      res.statusCode = 403;
+      res.write('{"error":"denied"}');
+      return res.close();
+    }
     if (parts.length == 4 && req.method == 'GET') {
       res.write(jsonEncode({
         'files': [
-          for (final name in files.keys) {'name': name},
+          for (final key in files.keys)
+            if (key.startsWith('$space/')) {'name': key.substring(space.length + 1)},
         ],
       }));
       return res.close();
     }
-    final name = Uri.decodeComponent(parts[4]);
+    final name = '$space/${Uri.decodeComponent(parts[4])}';
     switch (req.method) {
       case 'GET':
         final f = files[name];
@@ -88,7 +100,7 @@ class FakeServer {
           res.write(jsonEncode({'etag': etag}));
         }
       case 'DELETE':
-        if (keep.contains(name)) {
+        if (keep.contains(name.substring(name.indexOf('/') + 1))) {
           res.statusCode = 409;
         } else {
           files.remove(name);

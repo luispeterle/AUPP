@@ -39,7 +39,7 @@ void main() {
   );
 
   SealedSnapshot onServer() =>
-      SealedSnapshot.parse(fake.files[HybridSync.fileName]!.$1);
+      SealedSnapshot.parse(fake.file(HybridSync.fileName)!.$1);
 
   /// Another device's version on the server: this data with a record added.
   Future<void> otherDeviceWrites(String title) async {
@@ -138,8 +138,8 @@ void main() {
 
   test('first device creates the file, never in the clear', () async {
     await HybridSync.check();
-    expect(fake.files[HybridSync.fileName], isNotNull);
-    expect(fake.files[HybridSync.fileName]!.$1, isNot(contains('segredo local')));
+    expect(fake.file(HybridSync.fileName), isNotNull);
+    expect(fake.file(HybridSync.fileName)!.$1, isNot(contains('segredo local')));
     final puts = fake.seen.where((h) => h.value('if-none-match') == '*');
     expect(puts, isNotEmpty);
   });
@@ -158,14 +158,14 @@ void main() {
 
   test('offline keeps it to send, and it goes later', () async {
     await HybridSync.check();
-    final before = fake.files[HybridSync.fileName]!.$2;
+    final before = fake.file(HybridSync.fileName)!.$2;
     fake.online = false;
     await addRecord('lançado sem rede');
     await HybridSync.flush();
     expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'), isTrue);
     fake.online = true;
     await HybridSync.check();
-    expect(fake.files[HybridSync.fileName]!.$2, isNot(before));
+    expect(fake.file(HybridSync.fileName)!.$2, isNot(before));
     expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'), isFalse);
   });
 
@@ -248,7 +248,7 @@ void main() {
       await HybridSync.check();
       final backups = await HybridSync.listBackups();
       expect(backups, isNotEmpty);
-      expect(fake.files.keys, contains(backups.first.name));
+      expect(fake.file(backups.first.name), isNotNull);
     });
 
     test('server and token are not portable', () async {
@@ -314,7 +314,7 @@ void main() {
     test('a forged header does not make it read-only', () async {
       await HybridSync.check();
       final real = onServer();
-      final forged = jsonDecode(fake.files[HybridSync.fileName]!.$1) as Map;
+      final forged = jsonDecode(fake.file(HybridSync.fileName)!.$1) as Map;
       forged['header'] = jsonEncode({
         ...jsonDecode(forged['header'] as String) as Map,
         'compat': 999,

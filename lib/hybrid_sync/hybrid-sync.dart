@@ -15,7 +15,7 @@ import 'package:aupp/services/sync-extensions.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-core.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-merge.dart';
 import 'package:aupp/hybrid_sync/sync-store.dart';
-import 'package:aupp/people/people.dart';
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/services/automatic-writes.dart';
 import 'package:aupp/services/category-hierarchy.dart';
 import 'package:aupp/services/database/change-log.dart';
@@ -55,7 +55,36 @@ String _sealDatabase(_DatabaseSeal request) => sealSnapshotIterated((
   salt: request.salt,
 ), request.iterations);
 
+/// The sync state of one space ([Spaces]).
+class _SpaceSync {
+  bool backupStale = false;
+  Timer? pushTimer;
+  Future<void>? running;
+  bool rerun = false;
+  String? keyPassword;
+  Uint8List? key;
+  Uint8List? keySalt;
+  int? keyIterations;
+  CloudStore? cloud;
+
+  /// Writes counted since start: a send clears the mark only if none came
+  /// while it was on its way.
+  int writes = 0;
+
+  /// The server refused this device's token: nothing is asked again until
+  /// the server is set up anew.
+  bool denied = false;
+
+  /// Version of the main file last read from the server; null when there was
+  /// none (or the folder, which has no versions).
+  String? remoteEtag;
+}
+
 class HybridSync {
+  static final _states = <String, _SpaceSync>{};
+  static _SpaceSync get _s =>
+      _states.putIfAbsent(Spaces.current, _SpaceSync.new);
+
   static final _logger = Logger.withClass(HybridSync);
 
   static const fileName = 'aupp_sync.enc';
@@ -81,17 +110,27 @@ class HybridSync {
   static const _folderUriKey = 'hybridSyncFolderUri';
   static const _serverKey = 'hybridSyncServer';
   static const _passwordKey = 'hybridSyncPassword';
-  static const _chainKey = 'hybridSyncChain';
-  static const _dirtyKey = 'hybridSyncDirty';
-  static const _prefsHashKey = 'hybridSyncPrefsHash';
-  static const _applyPendingKey = 'hybridSyncApplyPending';
-  static const _lastEventKey = 'hybridSyncLastEvent';
-  static const _restorePendingKey = 'hybridSyncRestorePending';
-  static const _restoreOldPendingKey = 'hybridSyncRestoreOldPending';
-  static const _backupDayKey = 'hybridSyncBackupDay';
+  static String get _chainKey => _scoped('hybridSyncChain');
+  static String get _dirtyKey => _scoped('hybridSyncDirty');
+  static String get _prefsHashKey => _scoped('hybridSyncPrefsHash');
+  static String get _applyPendingKey => _scoped('hybridSyncApplyPending');
+  static String get _lastEventKey => _scoped('hybridSyncLastEvent');
+  static String get _restorePendingKey => _scoped('hybridSyncRestorePending');
+  static String get _restoreOldPendingKey => _scoped('hybridSyncRestoreOldPending');
+  static String get _backupDayKey => _scoped('hybridSyncBackupDay');
   static const _prefsHashVersionKey = 'hybridSyncPrefsHashVersion';
-  static const _lastEditKey = 'hybridSyncLastEdit';
+  static String get _lastEditKey => _scoped('hybridSyncLastEdit');
   static const _keepBases = 6;
+
+  /// The space this work is for ([Spaces.current]) is this install's home:
+  /// its state keeps the names it always had, and only it carries this
+  /// device's preferences.
+  static bool get _isHome => Spaces.current == Spaces.home;
+
+  /// [key] for the current space: as it is for the home space, with
+  /// `@<space>` for the others.
+  static String _scoped(String key) =>
+      _isHome ? key : '$key@${Spaces.current}';
 
   /// Raised when the set of portable preferences shrinks: what is hashed
   /// changes, and without this each device would see a change by the user
@@ -127,18 +166,11 @@ class HybridSync {
   static final dataArrived = ValueNotifier<int>(0);
 
   /// Something changed (even by the app itself) since today's backup.
-  static bool _backupStale = false;
 
   /// Swapped in the tests, to move to another day.
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
 
-  static Timer? _pushTimer;
-  static Future<void>? _running;
-  static bool _rerun = false;
-  static String? _keyPassword;
-  static Uint8List? _key;
-  static Uint8List? _keySalt;
 
   static String? _string(String key) {
     final value = ServiceConfig.sharedPreferences?.getString(key);
@@ -156,44 +188,48 @@ class HybridSync {
     final url = server;
     final token = Secrets.cached(Secrets.syncToken);
     if (url != null && token != null) {
-      return _cloud ??= CloudStore(
+      return _s.cloud ??= CloudStore(
         url,
         token,
-        People.mainId,
+        Spaces.current,
         accessId: Secrets.cached(Secrets.accessId),
         accessSecret: Secrets.cached(Secrets.accessSecret),
       );
     }
+    // The folder is the home space's only.
     return FolderStore(path: folderPath ?? '', uri: folderUri);
   }
 
-  static CloudStore? _cloud;
 
   /// Writes counted since start: a send clears the mark only if none came
   /// while it was on its way.
-  static int _writes = 0;
 
   /// Set up (a folder or the server), whether or not the vault opened.
   static bool get configured =>
-      !DemoMode.active && (folderPath != null || server != null);
+      !DemoMode.active &&
+      (server != null || (_isHome && folderPath != null));
 
   /// The server refused this device's token: nothing is asked again until
   /// the server is set up anew.
-  static bool _denied = false;
   static String? get folderUri => _string(_folderUriKey);
   /// The key that seals the snapshots, from the system's vault ([Secrets]).
-  static String? get password => Secrets.cached(Secrets.syncKey);
+  static String? get password => Secrets.cached(_secretName);
+
+  /// The vault's name of the current space's key.
+  static String get _secretName =>
+      _isHome ? Secrets.syncKey : '${Secrets.syncKey}@${Spaces.current}';
 
   /// Stores the key in the vault; where there is none, where it always was.
   static Future<void> _setPassword(String? value) async {
     if (Secrets.available) {
       try {
-        await Secrets.write(Secrets.syncKey, value);
+        await Secrets.write(_secretName, value);
         return;
       } on StateError {
         // No vault after all: where it always was.
       }
     }
+    if (!_isHome) return;
     if (value == null) {
       await ServiceConfig.sharedPreferences!.remove(_passwordKey);
     } else {
@@ -203,7 +239,7 @@ class HybridSync {
   static bool get enabled =>
       !DemoMode.active &&
       password != null &&
-      (folderPath != null ||
+      ((_isHome && folderPath != null) ||
           (server != null && Secrets.cached(Secrets.syncToken) != null));
 
   static List<String> get _chain =>
@@ -214,12 +250,25 @@ class HybridSync {
   static String get deviceName => Platform.isAndroid ? 'Celular' : 'Computador';
 
   static Future<void> _event(String message) async {
-    lastEvent.value = '$message · ${_clock(DateTime.now())}';
-    await ServiceConfig.sharedPreferences?.setString(
-      _lastEventKey,
-      lastEvent.value!,
-    );
+    final text = '$message · ${_clock(DateTime.now())}';
+    if (_onScreen) lastEvent.value = text;
+    await ServiceConfig.sharedPreferences?.setString(_lastEventKey, text);
     _logger.info(message);
+  }
+
+  /// The current space is the one the screens show: what it says reaches
+  /// them; another space's sync works quietly.
+  static bool get _onScreen => Spaces.current == Spaces.active;
+
+  static void _show(ValueNotifier<SnapshotHeader?> notifier, SnapshotHeader? value) {
+    if (_onScreen) notifier.value = value;
+  }
+
+  /// Runs [work] once for each space of this install, in that space.
+  static Future<void> _eachSpace(Future<void> Function() work) async {
+    for (final space in Spaces.here) {
+      await Spaces.runInSpace(space, work);
+    }
   }
 
   static String clockText(DateTime at) => _clock(at);
@@ -239,7 +288,7 @@ class HybridSync {
 
   static Future<String?> _read(String name) async {
     final read = await store.read(name);
-    if (name == fileName) _remoteEtag = read?.etag;
+    if (name == fileName) _s.remoteEtag = read?.etag;
     return read?.text;
   }
 
@@ -253,17 +302,16 @@ class HybridSync {
 
   /// Version of the main file last read from the server; null when there was
   /// none (or the folder, which has no versions).
-  static String? _remoteEtag;
 
   static Future<void> _writeRemote(String text) async {
     final cloud = store is CloudStore;
     final etag = await store.write(
       fileName,
       text,
-      ifMatch: cloud ? _remoteEtag : null,
-      create: cloud && _remoteEtag == null,
+      ifMatch: cloud ? _s.remoteEtag : null,
+      create: cloud && _s.remoteEtag == null,
     );
-    _remoteEtag = etag;
+    _s.remoteEtag = etag;
   }
 
   static Future<void> _write(String name, String text) =>
@@ -293,12 +341,12 @@ class HybridSync {
     final today = clock();
     final name = DailyBackup.nameFor(today, _deviceSlug);
     if (sealed == null &&
-        !_backupStale &&
+        !_s.backupStale &&
         prefs.getString(_backupDayKey) == name) {
       return;
     }
     if (await _localIsEmpty()) return;
-    _backupStale = false;
+    _s.backupStale = false;
     await _write(
       name,
       sealed ?? await _sealCurrent(rev: 'backup', chain: const []),
@@ -331,37 +379,36 @@ class HybridSync {
   // ---------------------------------------------------------------------------
   // Keys and local state
 
-  static int? _keyIterations;
 
   static Future<Uint8List> _keyFor(
     Uint8List salt, [
     int iterations = legacyIterations,
   ]) async {
-    if (_key != null &&
-        _keyPassword == password &&
-        _keyIterations == iterations &&
-        listEquals(_keySalt, salt)) {
-      return _key!;
+    if (_s.key != null &&
+        _s.keyPassword == password &&
+        _s.keyIterations == iterations &&
+        listEquals(_s.keySalt, salt)) {
+      return _s.key!;
     }
     final key = await compute(deriveKeyIterated, (
       password: password!,
       salt: salt,
       iterations: iterations,
     ));
-    _key = key;
-    _keySalt = salt;
-    _keyPassword = password;
-    _keyIterations = iterations;
+    _s.key = key;
+    _s.keySalt = salt;
+    _s.keyPassword = password;
+    _s.keyIterations = iterations;
     return key;
   }
 
   /// The key new snapshots are sealed with ([currentIterations]).
   static Future<(Uint8List, Uint8List)> _writeKey() async {
     final salt =
-        _keyPassword == password &&
-            _keySalt != null &&
-            _keyIterations == currentIterations
-        ? _keySalt!
+        _s.keyPassword == password &&
+            _s.keySalt != null &&
+            _s.keyIterations == currentIterations
+        ? _s.keySalt!
         : randomBytes(16);
     return (await _keyFor(salt, currentIterations), salt);
   }
@@ -384,6 +431,8 @@ class HybridSync {
   static bool get _dirty {
     final prefs = ServiceConfig.sharedPreferences!;
     if (prefs.getBool(_dirtyKey) ?? false) return true;
+    // Only the home space carries this device's preferences.
+    if (!_isHome) return false;
     final saved = prefs.getString(_prefsHashKey);
     return saved != null && saved != _prefsHash();
   }
@@ -410,8 +459,8 @@ class HybridSync {
   static void noteDatabaseWrite() {
     // Set up but locked out of the vault: still marked, to go once it opens.
     if (!(enabled || configured) || readOnly.value != null) return;
-    _writes++;
-    _backupStale = true;
+    _s.writes++;
+    _s.backupStale = true;
     if (AutomaticWrites.merging) return;
     ServiceConfig.sharedPreferences?.setBool(_dirtyKey, true);
     if (!AutomaticWrites.active) {
@@ -420,41 +469,41 @@ class HybridSync {
         clock().millisecondsSinceEpoch,
       );
     }
-    _pushTimer?.cancel();
-    _pushTimer = Timer(_pushDelay, () => _serialized(allowRestart: false));
+    _s.pushTimer?.cancel();
+    _s.pushTimer = Timer(_pushDelay, () => _serialized(allowRestart: false));
   }
 
   /// Leaving the app: sends what is waiting without the delay.
-  static Future<void> flush() async {
-    if (!enabled) return;
-    _pushTimer?.cancel();
+  static Future<void> flush() => _eachSpace(() async {
+    if (!enabled || _s.denied) return;
+    _s.pushTimer?.cancel();
     await _serialized(allowRestart: false);
-  }
+  });
 
   /// Back to the app (or opened the page): new data arriving restarts the app.
-  static Future<void> check() async {
+  static Future<void> check() => _eachSpace(() async {
     if (!enabled && configured && password == null) {
       await _event('Cofre de senhas indisponível: a sincronização está parada');
       return;
     }
-    if (!enabled || _denied) return;
+    if (!enabled || _s.denied) return;
     await _serialized(allowRestart: true);
-  }
+  });
 
   static Future<void> _serialized({required bool allowRestart}) async {
-    if (_running != null) {
-      _rerun = true;
-      return _running;
+    if (_s.running != null) {
+      _s.rerun = true;
+      return _s.running;
     }
     final running = _run(allowRestart: allowRestart);
-    _running = running;
+    _s.running = running;
     try {
       await running;
     } finally {
-      _running = null;
+      _s.running = null;
     }
-    if (_rerun) {
-      _rerun = false;
+    if (_s.rerun) {
+      _s.rerun = false;
       await _serialized(allowRestart: false);
     }
   }
@@ -475,8 +524,8 @@ class HybridSync {
         remote: remote?.header,
         localIsEmpty: empty,
       );
-      if (action != SyncAction.apply) incoming.value = null;
-      if (action != SyncAction.conflict) conflict.value = null;
+      if (action != SyncAction.apply) _show(incoming, null);
+      if (action != SyncAction.conflict) _show(conflict, null);
       switch (action) {
         case SyncAction.nothing:
           if (remote != null) await _ensureBase(remote);
@@ -496,9 +545,9 @@ class HybridSync {
               dataArrived.value++;
             }
           } else if (action == SyncAction.apply) {
-            incoming.value = remote.header;
+            _show(incoming, remote.header);
           } else {
-            conflict.value = remote.header;
+            _show(conflict, remote.header);
           }
       }
       await _updateDailyBackup();
@@ -506,7 +555,7 @@ class HybridSync {
       // Mid-transfer or damaged: the next check looks again.
       _logger.handle(e, st, 'Unreadable sync snapshot');
     } on SyncDenied {
-      _denied = true;
+      _s.denied = true;
       await _event('Servidor recusou o acesso');
     } catch (e, st) {
       _logger.handle(e, st, 'Hybrid sync failed');
@@ -534,7 +583,7 @@ class HybridSync {
 
     // Cleared only once it is on the other side, and only if nothing was
     // written meanwhile: a process killed mid-upload still has it to send.
-    final writesBefore = _writes;
+    final writesBefore = _s.writes;
     try {
       final sealed = await _sealCurrent(
         rev: rev,
@@ -543,15 +592,15 @@ class HybridSync {
       );
       await _writeRemote(sealed);
       await _setBase(capped);
-      if (_writes == writesBefore) await prefs.setBool(_dirtyKey, false);
+      if (_s.writes == writesBefore) await prefs.setBool(_dirtyKey, false);
       await _event(
         store is CloudStore ? 'Enviado para o servidor' : 'Enviado para a pasta',
       );
     } on SyncConflict {
       // Another device sent first: the next round reads it, joins and sends.
       await prefs.setBool(_dirtyKey, true);
-      _remoteEtag = null;
-      _rerun = true;
+      _s.remoteEtag = null;
+      _s.rerun = true;
       await _event('Outro aparelho enviou antes: juntando');
     } catch (_) {
       await prefs.setBool(_dirtyKey, true);
@@ -578,11 +627,15 @@ class HybridSync {
     } finally {
       if (await copy.exists()) await copy.delete();
     }
-    final preferences = jsonEncode(
-      PreferencesBackupService.exportPreferences(
-        ServiceConfig.sharedPreferences!,
-      ),
-    );
+    // Another person's space carries back what came in its file, never this
+    // device's preferences.
+    final preferences = _isHome
+        ? jsonEncode(
+            PreferencesBackupService.exportPreferences(
+              ServiceConfig.sharedPreferences!,
+            ),
+          )
+        : await _passThrough();
     if (keepAsBase) await _saveBase(rev, database, preferences);
     final (key, salt) = await _writeKey();
     return compute(_sealDatabase, (
@@ -624,9 +677,9 @@ class HybridSync {
   /// Data from a newer app: this device only reads until it is updated.
   static Future<void> _enterReadOnly(SnapshotHeader header) async {
     final first = readOnly.value == null;
-    readOnly.value = header;
-    conflict.value = null;
-    _pushTimer?.cancel();
+    _show(readOnly, header);
+    _show(conflict, null);
+    _s.pushTimer?.cancel();
     if (!SqliteDatabase.readOnly) await SqliteDatabase.reopenReadOnly();
     if (first) {
       await _event(
@@ -652,7 +705,8 @@ class HybridSync {
 
   /// Called from main() before anything reads the database. What it puts
   /// in came from the other device: never sent back ([AutomaticWrites.runMerge]).
-  static Future<void> startup() => AutomaticWrites.runMerge(_startup);
+  static Future<void> startup() =>
+      _eachSpace(() => AutomaticWrites.runMerge(_startup));
 
   static Future<void> _startup() async {
     final prefs = ServiceConfig.sharedPreferences;
@@ -730,8 +784,8 @@ class HybridSync {
     await ServiceConfig.sharedPreferences!.setBool(_dirtyKey, false);
     await _setBase([...remote.header.chain, remote.header.rev]);
     await _ensureBase(remote);
-    conflict.value = null;
-    incoming.value = null;
+    _show(conflict, null);
+    _show(incoming, null);
     final what = 'Usou os dados de ${describe(remote.header)}';
     await _logDecision('$what; os daqui ficaram em $_oldHint');
     await _event('Atualizado com os dados de ${describe(remote.header)}');
@@ -769,7 +823,7 @@ class HybridSync {
     String preferences,
   ) async {
     final dir = await SqliteDatabase.getDatabaseDirectory();
-    final target = join(dir, SqliteDatabase.databaseFileName);
+    final target = join(dir, SqliteDatabase.currentFileName);
     final fresh = File('$target$_incomingSuffix');
     try {
       await fresh.writeAsBytes(database, flush: true);
@@ -789,10 +843,12 @@ class HybridSync {
         await _event('Não consegui restaurar: seus dados foram mantidos');
         return false;
       }
-      final decoded = jsonDecode(preferences) as Map<String, dynamic>;
-      await PreferencesBackupService.restorePreferences(prefs, decoded);
+      if (_isHome) {
+        final decoded = jsonDecode(preferences) as Map<String, dynamic>;
+        await PreferencesBackupService.restorePreferences(prefs, decoded);
+      }
       await CategoryHierarchy.refresh();
-      _backupStale = true;
+      _s.backupStale = true;
       return true;
     } finally {
       if (await fresh.exists()) await fresh.delete();
@@ -811,16 +867,17 @@ class HybridSync {
 
   static Future<Directory> _safetyDir() async {
     final base = await getApplicationSupportDirectory();
-    return Directory(join(base.path, 'hybrid_sync_safety'))
+    final dir = join(base.path, 'hybrid_sync_safety');
+    return Directory(_isHome ? dir : join(dir, Spaces.current))
         .create(recursive: true);
   }
 
   static Future<String> _oldPath() async => join(
     await SqliteDatabase.getDatabaseDirectory(),
-    '${SqliteDatabase.databaseFileName}$_oldSuffix',
+    '${SqliteDatabase.currentFileName}$_oldSuffix',
   );
 
-  static String get _oldHint => '${SqliteDatabase.databaseFileName}$_oldSuffix';
+  static String get _oldHint => '${SqliteDatabase.currentFileName}$_oldSuffix';
 
   /// When the data on this device was kept as `.old`; null if there is none.
   static Future<DateTime?> oldDataDate() async {
@@ -919,7 +976,23 @@ class HybridSync {
 
   static Future<Directory> _baseDir() async {
     final base = await getApplicationSupportDirectory();
-    return Directory(join(base.path, 'hybrid_sync_base'));
+    final dir = join(base.path, 'hybrid_sync_base');
+    return Directory(_isHome ? dir : join(dir, Spaces.current));
+  }
+
+  /// The preferences that came in another person's file, carried back as
+  /// they are: never read into this device, never replaced by its own.
+  static Future<String> _passThrough() async {
+    final file = File(join((await _baseDir()).path, 'passthrough.prefs.json'));
+    return await file.exists() ? file.readAsString() : '{}';
+  }
+
+  static Future<void> _keepPassThrough(String preferences) async {
+    final dir = await _baseDir();
+    await dir.create(recursive: true);
+    await File(
+      join(dir.path, 'passthrough.prefs.json'),
+    ).writeAsString(preferences);
   }
 
   static Future<File> _baseFile(String rev, String suffix) async =>
@@ -987,7 +1060,9 @@ class HybridSync {
     try {
       final key = await _keyFor(remote.salt, remote.iterations);
       final opened = await compute(openSnapshot, remote.openWith(key));
-      return await compute(unpackDatabase, opened);
+      final unpacked = await compute(unpackDatabase, opened);
+      if (!_isHome) await _keepPassThrough(unpacked.preferences);
+      return unpacked;
     } catch (e, st) {
       _logger.handle(e, st, 'Could not open the sync snapshot');
       return null;
@@ -1055,27 +1130,33 @@ class HybridSync {
         remoteWins: remoteWins,
       );
 
-      final basePrefsFile = await _baseFile(ancestor, '.prefs.json');
-      final basePrefs = await basePrefsFile.exists()
-          ? jsonDecode(await basePrefsFile.readAsString())
-                as Map<String, dynamic>
-          : <String, dynamic>{};
-      final localPrefs = PreferencesBackupService.exportPreferences(prefs);
-      final joined = mergePreferences(
-        base: basePrefs,
-        local: localPrefs,
-        remote: jsonDecode(opened.preferences) as Map<String, dynamic>,
-        remoteWins: remoteWins,
-      );
-      final prefsChanged = await _applyPreferences(localPrefs, joined.merged);
+      // Only the home space's file carries this device's preferences.
+      var prefsChanged = false;
+      var prefConflicts = const <String>[];
+      if (_isHome) {
+        final basePrefsFile = await _baseFile(ancestor, '.prefs.json');
+        final basePrefs = await basePrefsFile.exists()
+            ? jsonDecode(await basePrefsFile.readAsString())
+                  as Map<String, dynamic>
+            : <String, dynamic>{};
+        final localPrefs = PreferencesBackupService.exportPreferences(prefs);
+        final joined = mergePreferences(
+          base: basePrefs,
+          local: localPrefs,
+          remote: jsonDecode(opened.preferences) as Map<String, dynamic>,
+          remoteWins: remoteWins,
+        );
+        prefsChanged = await _applyPreferences(localPrefs, joined.merged);
+        prefConflicts = joined.conflicts;
+      }
 
       await _saveBase(header.rev, opened.database, opened.preferences);
-      conflict.value = null;
-      incoming.value = null;
+      _show(conflict, null);
+      _show(incoming, null);
 
       final conflicts = [
         ...report.conflicts,
-        for (final key in joined.conflicts) 'Ajuste $key mudou nos dois',
+        for (final key in prefConflicts) 'Ajuste $key mudou nos dois',
       ];
       final changed = report.changed || prefsChanged;
       if (changed || conflicts.isNotEmpty) {
@@ -1241,14 +1322,26 @@ class HybridSync {
   }
 
   static void _resetStore() {
-    _cloud?.close();
-    _cloud = null;
-    _denied = false;
-    _remoteEtag = null;
+    _s.cloud?.close();
+    _s.cloud = null;
+    _s.denied = false;
+    _s.remoteEtag = null;
   }
 
   static Future<void> disable() async {
-    _pushTimer?.cancel();
+    await _eachSpace(_disableSpace);
+    final prefs = ServiceConfig.sharedPreferences!;
+    await prefs.remove(_serverKey);
+    try {
+      await Secrets.write(Secrets.syncToken, null);
+    } on StateError {
+      // No vault: nothing there.
+    }
+    _states.clear();
+  }
+
+  static Future<void> _disableSpace() async {
+    _s.pushTimer?.cancel();
     final prefs = ServiceConfig.sharedPreferences!;
     for (final key in [
       _folderPathKey,
@@ -1268,22 +1361,16 @@ class HybridSync {
     }
     final bases = await _baseDir();
     if (await bases.exists()) await bases.delete(recursive: true);
-    conflict.value = null;
-    incoming.value = null;
-    readOnly.value = null;
+    _show(conflict, null);
+    _show(incoming, null);
+    _show(readOnly, null);
     lastEvent.value = null;
     await _setPassword(null);
-    await prefs.remove(_serverKey);
-    try {
-      await Secrets.write(Secrets.syncToken, null);
-    } on StateError {
-      // No vault: nothing there.
-    }
     _resetStore();
-    _key = null;
-    _keySalt = null;
-    _keyPassword = null;
-    _keyIterations = null;
+    _s.key = null;
+    _s.keySalt = null;
+    _s.keyPassword = null;
+    _s.keyIterations = null;
   }
 
   /// This device's data goes to the folder; what was there stays as `.old`
@@ -1294,8 +1381,8 @@ class HybridSync {
       final text = await _readRemote();
       final remote = text == null ? null : SealedSnapshot.parse(text);
       if (text != null) await _write(remoteOldName, text);
-      conflict.value = null;
-      incoming.value = null;
+      _show(conflict, null);
+      _show(incoming, null);
       await _push(remote?.header);
       if (remote != null) {
         await _logDecision(
@@ -1309,8 +1396,8 @@ class HybridSync {
   /// The folder's data replaces this device's (which stays as `.old`).
   static Future<void> useRemote() async {
     await _serializedAction(() async {
-      conflict.value = null;
-      incoming.value = null;
+      _show(conflict, null);
+      _show(incoming, null);
       await _restartToApply();
     });
   }
@@ -1335,16 +1422,16 @@ class HybridSync {
       enabled && (await _listNames()).contains(remoteOldName);
 
   static Future<void> _serializedAction(Future<void> Function() body) async {
-    await _running;
+    await _s.running;
     final running = body();
-    _running = running;
+    _s.running = running;
     try {
       await running;
     } catch (e, st) {
       _logger.handle(e, st, 'Hybrid sync action failed');
       await _event('Falhou: $e');
     } finally {
-      _running = null;
+      _s.running = null;
     }
   }
 }

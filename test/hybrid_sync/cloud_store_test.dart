@@ -90,6 +90,6 @@ void main() {
     fake.keep = {'velho.enc'};
     await store.write('velho.enc', '1', create: true);
     await store.delete('velho.enc');
-    expect(fake.files.containsKey('velho.enc'), isTrue);
+    expect(fake.file('velho.enc'), isNotNull);
   });
 }
