@@ -1,0 +1,173 @@
+// Syncing through the server: conditional sends, a device that arrives
+// second joins and sends again, no network keeps the change to send, and a
+// refused token stops (made-up data, a local stand-in for the server).
+import 'dart:io';
+
+import 'package:aupp/hybrid_sync/hybrid-sync-core.dart';
+import 'package:aupp/hybrid_sync/hybrid-sync.dart';
+import 'package:aupp/models/record.dart';
+import 'package:aupp/services/backup-service.dart';
+import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/services/secrets.dart';
+import 'package:aupp/services/service-config.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:timezone/data/latest_all.dart' as tz;
+
+import '../helpers/fake_sync_server.dart';
+
+void main() {
+  late Directory tmp;
+  late FakeServer fake;
+  const password = 'chave-de-teste-com-mais-de-vinte';
+
+  Future<List<String>> titles() async =>
+      (await ServiceConfig.database.getAllRecords())
+          .whereType<Record>()
+          .map((r) => r.title ?? '')
+          .toList();
+
+  Future<void> addRecord(String title) => ServiceConfig.database.addRecord(
+    Record(-10, title, null, DateTime.utc(2026, 9, 1), walletId: 1),
+  );
+
+  SealedSnapshot onServer() =>
+      SealedSnapshot.parse(fake.files[HybridSync.fileName]!.$1);
+
+  /// Another device's version on the server: this data with a record added.
+  Future<void> otherDeviceWrites(String title) async {
+    final current = onServer();
+    final copy = (await SqliteDatabase.createDatabaseSnapshot())!;
+    final other = await databaseFactory.openDatabase(
+      copy.path,
+      options: OpenDatabaseOptions(singleInstance: false),
+    );
+    await other.insert('records', {
+      'id': 9000 + title.length,
+      'datetime': DateTime.utc(2026, 9, 2).millisecondsSinceEpoch,
+      'value': -1,
+      'title': title,
+      'category_name': null,
+      'wallet_id': 1,
+    });
+    await other.close();
+    final salt = randomBytes(16);
+    fake.put(
+      HybridSync.fileName,
+      sealSnapshot((
+        plain: packDatabase('{}', await copy.readAsBytes()),
+        header: SnapshotHeader(
+          rev: 'outro-${title.length}',
+          chain: [...current.header.chain, current.header.rev],
+          device: 'Celular',
+          at: DateTime(2026, 10, 30, 12),
+          dbVersion: SqliteDatabase.version,
+          compat: HybridSync.dataCompat,
+          appVersion: '9.9.9',
+        ),
+        key: deriveKey((password: password, salt: salt)),
+        salt: salt,
+      )),
+    );
+    await copy.delete();
+  }
+
+  setUp(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    // The test binding answers every request with 400: this talks to the
+    // local stand-in for real.
+    HttpOverrides.global = null;
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    tz.initializeTimeZones();
+    ServiceConfig.localTimezone = 'America/Sao_Paulo';
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('dev.fluttercommunity.plus/package_info'),
+      (call) async => {
+        'appName': 'AUPP',
+        'packageName': 'x',
+        'version': '1.15.14',
+        'buildNumber': '1',
+      },
+    );
+    tmp = await Directory.systemTemp.createTemp('hybrid_cloud');
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (call) async => tmp.path,
+    );
+    fake = FakeServer();
+    await fake.start();
+    FlutterSecureStorage.setMockInitialValues({
+      Secrets.syncToken: 'tok',
+      Secrets.syncKey: password,
+    });
+    SharedPreferences.setMockInitialValues({'hybridSyncServer': fake.url});
+    ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    await Secrets.load();
+    HybridSync.clock = () => DateTime(2026, 10, 30, 9);
+    SqliteDatabase.setDatabaseForTesting(null);
+    BackupService.database = ServiceConfig.database;
+    SqliteDatabase.onDatabaseChanged = HybridSync.noteDatabaseWrite;
+    await addRecord('segredo local');
+  });
+
+  tearDown(() async {
+    SqliteDatabase.onDatabaseChanged = null;
+    HybridSync.clock = DateTime.now;
+    await HybridSync.disable();
+    await (await SqliteDatabase.instance.database)?.close();
+    SqliteDatabase.setDatabaseForTesting(null);
+    await fake.server.close(force: true);
+    await tmp.delete(recursive: true);
+  });
+
+  test('first device creates the file, never in the clear', () async {
+    await HybridSync.check();
+    expect(fake.files[HybridSync.fileName], isNotNull);
+    expect(fake.files[HybridSync.fileName]!.$1, isNot(contains('segredo local')));
+    final puts = fake.seen.where((h) => h.value('if-none-match') == '*');
+    expect(puts, isNotEmpty);
+  });
+
+  test('both send at once and nothing is lost', () async {
+    await HybridSync.check();
+    await addRecord('meu');
+    // The other device sends right after this one read the server.
+    fake.beforePut = () => otherDeviceWrites('do celular');
+    await HybridSync.flush();
+    await HybridSync.check();
+    expect(await titles(), containsAll(['segredo local', 'meu', 'do celular']));
+    expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'), isFalse);
+    expect(onServer().header.chain, contains('outro-10'));
+  });
+
+  test('offline keeps it to send, and it goes later', () async {
+    await HybridSync.check();
+    final before = fake.files[HybridSync.fileName]!.$2;
+    fake.online = false;
+    await addRecord('lançado sem rede');
+    await HybridSync.flush();
+    expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'), isTrue);
+    fake.online = true;
+    await HybridSync.check();
+    expect(fake.files[HybridSync.fileName]!.$2, isNot(before));
+    expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncDirty'), isFalse);
+  });
+
+  test('a refused token stops asking', () async {
+    await HybridSync.check();
+    fake.token = 'outro-token';
+    await addRecord('x');
+    await HybridSync.flush();
+    expect(HybridSync.lastEvent.value, contains('Servidor recusou o acesso'));
+    final asked = fake.requests;
+    await HybridSync.check();
+    expect(fake.requests, asked);
+    expect(await titles(), contains('x'));
+  });
+}

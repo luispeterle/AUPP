@@ -168,6 +168,10 @@ class HybridSync {
   }
 
   static CloudStore? _cloud;
+
+  /// The server refused this device's token: nothing is asked again until
+  /// the server is set up anew.
+  static bool _denied = false;
   static String? get folderUri => _string(_folderUriKey);
   /// The key that seals the snapshots, from the system's vault ([Secrets]).
   static String? get password => Secrets.cached(Secrets.syncKey);
@@ -419,7 +423,7 @@ class HybridSync {
 
   /// Back to the app (or opened the page): new data arriving restarts the app.
   static Future<void> check() async {
-    if (!enabled) return;
+    if (!enabled || _denied) return;
     await _serialized(allowRestart: true);
   }
 
@@ -482,6 +486,9 @@ class HybridSync {
     } on FormatException catch (e, st) {
       // Mid-transfer or damaged: the next check looks again.
       _logger.handle(e, st, 'Unreadable sync snapshot');
+    } on SyncDenied {
+      _denied = true;
+      await _event('Servidor recusou o acesso');
     } catch (e, st) {
       _logger.handle(e, st, 'Hybrid sync failed');
       await _event('Falhou: $e');
@@ -516,7 +523,15 @@ class HybridSync {
       );
       await _writeRemote(sealed);
       await _setBase(capped);
-      await _event('Enviado para a pasta');
+      await _event(
+        store is CloudStore ? 'Enviado para o servidor' : 'Enviado para a pasta',
+      );
+    } on SyncConflict {
+      // Another device sent first: the next round reads it, joins and sends.
+      await prefs.setBool(_dirtyKey, true);
+      _remoteEtag = null;
+      _rerun = true;
+      await _event('Outro aparelho enviou antes: juntando');
     } catch (_) {
       await prefs.setBool(_dirtyKey, true);
       rethrow;
@@ -1143,6 +1158,10 @@ class HybridSync {
     readOnly.value = null;
     lastEvent.value = null;
     await _setPassword(null);
+    _cloud?.close();
+    _cloud = null;
+    _denied = false;
+    _remoteEtag = null;
     _key = null;
     _keySalt = null;
     _keyPassword = null;
