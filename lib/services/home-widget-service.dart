@@ -104,7 +104,7 @@ class HomeWidgetService {
         for (final r in bills)
           if (!r.markedPaid && DueBills.daysUntil(r.dateTime) >= -_overdueDays)
             _day(r.dateTime),
-        for (final b in (await DashboardCache.load())?.upcomingBills ??
+        for (final b in (await DashboardCache.load())?.upcomingBills() ??
             const <UpcomingBill>[])
           if (DueBills.daysUntil(b.dueDate) >= 0) _day(b.dueDate),
       };

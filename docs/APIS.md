@@ -6,7 +6,7 @@ Serviço novo só entra no app depois de entrar nesta lista e em `scripts/check_
 
 | Serviço | Para quê | Chamadas | Onde no código | Chave | Documentação |
 |---|---|---|---|---|---|
-| Dinzo | Contas, lançamentos e investimentos | `/v1/...` | `lib/dinzo/dinzo-api.dart` | Sim | https://dinzo.com.br/docs |
+| Dinzo | Contas, lançamentos e investimentos; de quem é cada conta (pela conexão) e as faturas de cada cartão, para os totais calculados no app por pessoa | `/v1/...` (inclui `/v1/open-finance/connections` e `/v1/cards/{id}/bills`) | `lib/dinzo/dinzo-api.dart` | Sim | https://dinzo.com.br/docs |
 | brapi.dev | Cotação, histórico, setor e descrição da empresa (B3), e cotação em dólar do que está no exterior (o usuário digita ticker e quantidade) | `/api/v2/stocks/quote`, `/api/v2/stocks/historical`, `/api/v2/stocks/profile` | `lib/investments/brapi-api.dart`, `lib/investments/asset-sheet.dart` | Sim | https://brapi.dev/docs |
 | brapi.dev | Catálogo de ativos da B3 (só ao gerar o catálogo) | `/api/quote/list` | `scripts/b3_catalog.py` | Não | https://brapi.dev/docs |
 | brapi.dev | Preço, volume, valor de mercado e setor de todas as ações da B3 numa chamada só, para a Análise e o Comparar (o plano free cota um ticker por chamada) | `/api/quote/list?type=stock&limit=10000` | `lib/investments/b3-market.dart` | Sim | https://brapi.dev/docs |

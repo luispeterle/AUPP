@@ -8,6 +8,10 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:aupp/dashboard/computed-totals.dart';
+import 'package:aupp/dashboard/dashboard-data.dart';
+import 'package:aupp/dinzo/dinzo-api.dart';
+import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/dinzo/dinzo-sync-engine.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
@@ -86,6 +90,7 @@ void main() {
         claimed += w.balance ?? w.initialAmount;
       }
     }
+    final totals = await _totals(prepared.accounts);
     await File('$copy/audit.json').writeAsString(
       const JsonEncoder.withIndent(' ').convert({
         'transactions': prepared.transactions.length,
@@ -101,6 +106,7 @@ void main() {
           'card_debt': b.cardDebt,
           'unknown': b.unknown,
         },
+        'totais': totals,
         'to_invest': toInvest,
         'to_invest_expected': b.money - claimed,
         'wallets': [
@@ -109,6 +115,7 @@ void main() {
               'id': w.id,
               'name': w.name,
               'kind': w.kind.name,
+              'person': w.person,
               'archived': w.isArchived,
               'balance': w.balance,
             },
@@ -137,4 +144,68 @@ void main() {
     await (await SqliteDatabase.instance.database)?.close();
   }, skip: copy == null ? 'Needs AUPP_CHECK_DIR' : false,
       timeout: const Timeout(Duration(minutes: 10)));
+}
+
+/// The overview's totals against the ones the app computes from the raw data
+/// (ComputedTotals, DashboardData): each with the Dinzo's, the app's and
+/// whether they match to the cent.
+Future<Map<String, Object?>> _totals(List<DinzoAccount> accounts) async {
+  final api = DinzoApi(DinzoSyncService.apiKey!);
+  try {
+    final overview = await api.overview();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final bills = <String, List<Map<String, dynamic>>>{
+      for (final a in accounts)
+        if (a.isCreditCard && !a.archived)
+          a.id: await api.cardBills(
+            a.id,
+            today,
+            today.add(const Duration(days: DashboardData.billsDays)),
+          ),
+    };
+    final data = DashboardData(
+      accounts: [for (final a in accounts) a.raw],
+      bills: bills,
+      subscriptions: const [],
+      fetchedAt: now,
+    );
+    Map<String, Object?> compare(Object? dinzo, Object? app) => {
+      'dinzo': dinzo,
+      'app': app,
+      'bate': dinzo is num && app is num
+          ? (dinzo - app).abs() < 0.005
+          : jsonEncode(dinzo) == jsonEncode(app),
+    };
+    String bill(String card, String due, num amount) =>
+        '$card $due ${amount.toStringAsFixed(2)}';
+    final dinzoBills = [
+      for (final b in (overview['next_bills'] as List)
+          .cast<Map<String, dynamic>>())
+        bill(b['card_account_id'] as String, b['due_date'] as String,
+            b['amount'] as num),
+    ]..sort();
+    final appBills = [
+      for (final b in data.upcomingBills())
+        bill(b.cardAccountId,
+            b.dueDate.toIso8601String().substring(0, 10), b.amount),
+    ]..sort();
+    return {
+      'open_bills_total': compare(
+        overview['open_bills_total'],
+        data.openBillsTotal(),
+      ),
+      'next_bills': compare(dinzoBills, appBills),
+      'card_debt': compare(
+        overview['card_debt'],
+        ComputedTotals.cardDebt(accounts),
+      ),
+      'bank_balance': compare(
+        overview['bank_balance'],
+        ComputedTotals.bankBalance(accounts),
+      ),
+    };
+  } finally {
+    api.close();
+  }
 }

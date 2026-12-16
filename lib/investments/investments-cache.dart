@@ -18,7 +18,8 @@ import 'package:aupp/people/people.dart';
 class InvestmentsSnapshot {
   final List<DinzoInvestment> investments;
 
-  /// Daily totals: {date, total, by_type}.
+  /// Daily totals: {date, total, by_type}. No longer fetched (no screen
+  /// read it, and the Dinzo's mix everyone's); kept so old caches still read.
   final List<Map<String, dynamic>> history;
 
   /// B3 dividends/JCP paid in the last 12 months (empty without stocks).
@@ -287,7 +288,7 @@ class InvestmentsCache {
       final now = DateTime.now();
       final snapshot = InvestmentsSnapshot(
         investments: investments,
-        history: await api.investmentSnapshots(),
+        history: const [],
         income: await api.investmentIncome(
           DateTime(now.year - 1, now.month, now.day),
           now,
