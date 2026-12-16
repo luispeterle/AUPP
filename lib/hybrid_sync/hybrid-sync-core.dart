@@ -65,6 +65,10 @@ class SnapshotHeader {
 
 const payloadDatabase = 'sqlite';
 
+/// The content is an index of pieces (sync-pieces.dart): the data split by
+/// month, each piece a file of its own, so a change sends only its month.
+const payloadManifest = 'manifest';
+
 /// The database file itself and the portable preferences, as one payload:
 /// the length of the preferences (4 bytes), the preferences, the file.
 Uint8List packDatabase(String preferences, Uint8List database) {
@@ -333,7 +337,7 @@ class SealedSnapshot {
       final header = SnapshotHeader.fromJson(
         jsonDecode(headerText) as Map<String, dynamic>,
       );
-      if (header.payload != payloadDatabase) {
+      if (header.payload != payloadDatabase && header.payload != payloadManifest) {
         throw const FormatException('Unknown snapshot payload');
       }
       return SealedSnapshot._(
@@ -377,4 +381,66 @@ Uint8List openSnapshot(OpenRequest request) {
     request.header,
   ).process(request.data);
   return Uint8List.fromList(const GZipDecoder().decodeBytes(opened));
+}
+
+// ---------------------------------------------------------------------------
+// Pieces
+
+/// The two keys of the pieces, from the one derived for them: one encrypts,
+/// the other names (the same content always has the same name, which says
+/// nothing of it).
+({Uint8List seal, Uint8List name}) pieceKeys(Uint8List key) {
+  Uint8List sub(String label) {
+    final mac = HMac(SHA256Digest(), 64)..init(KeyParameter(key));
+    return mac.process(Uint8List.fromList(utf8.encode(label)));
+  }
+
+  return (seal: sub('aupp-pedaco-cifra'), name: sub('aupp-pedaco-nome'));
+}
+
+/// The file name of a piece: `c-` and 32 hex of its HMAC.
+String pieceName(Uint8List nameKey, Uint8List plain) {
+  final mac = HMac(SHA256Digest(), 64)..init(KeyParameter(nameKey));
+  final digest = mac.process(plain);
+  final hex = StringBuffer('c-');
+  for (final b in digest.take(16)) {
+    hex.write(b.toRadixString(16).padLeft(2, '0'));
+  }
+  hex.write('.enc');
+  return hex.toString();
+}
+
+/// Gzip + AES-256-GCM, the name authenticated with it: base64 of nonce and
+/// sealed bytes.
+String sealPiece(Uint8List sealKey, String name, Uint8List plain) {
+  final nonce = randomBytes(12);
+  final sealed = _cipher(
+    true,
+    sealKey,
+    nonce,
+    Uint8List.fromList(utf8.encode(name)),
+  ).process(Uint8List.fromList(const GZipEncoder().encode(plain)));
+  return base64Encode([...nonce, ...sealed]);
+}
+
+/// The content of a piece; throws when the key does not open it, it was
+/// altered, or it is not the piece of that name.
+Uint8List openPiece(
+  ({Uint8List seal, Uint8List name}) keys,
+  String name,
+  String text,
+) {
+  final bytes = base64Decode(text.trim());
+  if (bytes.length < 13) throw const FormatException('Damaged piece');
+  final opened = _cipher(
+    false,
+    keys.seal,
+    Uint8List.sublistView(bytes, 0, 12),
+    Uint8List.fromList(utf8.encode(name)),
+  ).process(Uint8List.sublistView(bytes, 12));
+  final plain = Uint8List.fromList(const GZipDecoder().decodeBytes(opened));
+  if (pieceName(keys.name, plain) != name) {
+    throw const FormatException('Piece does not match its name');
+  }
+  return plain;
 }
