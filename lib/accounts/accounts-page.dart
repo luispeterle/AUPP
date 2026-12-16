@@ -42,6 +42,9 @@ class _AccountsPageState extends State<AccountsPage> {
   List<DinzoInvestment> _positions = const [];
   bool _refreshing = false;
 
+  /// Whose this install is can still be chosen ([OwnerChange.canChangeLock]).
+  bool _lockFree = false;
+
   @override
   void initState() {
     super.initState();
@@ -54,8 +57,10 @@ class _AccountsPageState extends State<AccountsPage> {
         : ConnectionsCache.last;
     final dashboard = DashboardCache.last ?? await DashboardCache.load();
     final investments = await InvestmentsCache.load();
+    final lockFree = await OwnerChange.canChangeLock();
     if (!mounted) return;
     setState(() {
+      _lockFree = lockFree;
       _connections = connections;
       _accounts = {
         for (final raw in dashboard?.accounts ?? const <Map<String, dynamic>>[])
@@ -448,10 +453,17 @@ class _AccountsPageState extends State<AccountsPage> {
       subtitle: Text(
         locked == null ? 'Todas as pessoas' : 'Só ${People.nameOf(locked)}',
       ),
-      trailing: PopupMenuButton<String>(
+      // Chosen before the first sync only: then it is fixed.
+      trailing: !_lockFree
+          ? null
+          : PopupMenuButton<String>(
         tooltip: 'Quem esta instalação mostra',
         onSelected: (choice) async {
-          await People.lock(choice == _together ? null : choice);
+          try {
+            await OwnerChange.setLock(choice == _together ? null : choice);
+          } on StateError catch (e) {
+            _say(e.message);
+          }
           _changed();
         },
         itemBuilder: (_) => [
@@ -512,7 +524,7 @@ class _AccountsPageState extends State<AccountsPage> {
                 ),
               ),
             ),
-          if (People.several) _install(),
+          if (People.several || People.locked != null) _install(),
           const Divider(),
           const ExtratoAccounts(),
         ],

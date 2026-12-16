@@ -60,9 +60,13 @@ void main() {
     final api = DinzoApi(DinzoSyncService.apiKey!);
     final connections = await api.connections();
     final accounts = await api.accounts();
-    api.close();
     await ConnectionsCache.store(connections);
-    final positions = (await InvestmentsCache.load())?.investments ?? const [];
+    // Where each position is, as a sync reads it.
+    final positions = await InvestmentsCache.withBrokers(
+      api,
+      (await InvestmentsCache.load())?.investments ?? const [],
+    );
+    api.close();
     final target = connections.firstWhere(
       (c) => c.connectorName == connector && c.accountIds.isNotEmpty,
     );

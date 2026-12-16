@@ -161,4 +161,53 @@ void main() {
     expect(records.single.walletId, hers);
     expect(planWith(records, hers).items.single.kind, DinzoPlanKind.unchanged);
   });
+
+  test('a record moved by hand stays, and the next sync leaves it', () async {
+    final tx = DinzoTransaction(
+      id: 't8',
+      date: '2026-12-05',
+      type: 'DEBIT',
+      amount: 10,
+      description: 'Loja t8',
+      accountId: 'a2',
+    );
+    DinzoSyncPlan planWith(List<Record> linked, int? hers) => DinzoSyncEngine(
+      config: DinzoConfig(startDate: DateTime(2026, 12, 1)),
+      accounts: [DinzoAccount(id: 'a2', type: 'BANK', title: 'Conta')],
+      categories: const [],
+      defaultWalletId: mine,
+      personOf: PersonSync.personOf,
+      defaultWalletOf: {ana.id: ?hers},
+    ).plan(
+      transactions: [tx],
+      linkedRecords: linked,
+      from: DateTime(2026, 12, 1),
+      to: DateTime(2026, 12, 31),
+    );
+    final created = planWith(const [], null).items.single;
+    // Imported into the main default wallet, then moved by hand.
+    await ServiceConfig.database.addRecord(
+      Record(
+        created.desired!.value,
+        created.desired!.title,
+        null,
+        DateTime.utc(2026, 12, 5, 12),
+        walletId: trip,
+        dinzoId: 't8',
+        dinzoSnapshot: DinzoLink(
+          created.source!,
+          created.desired!,
+        ).toJsonString(),
+      ),
+    );
+    await People.setConnectionOwner('c2', ana.id);
+    await reassignOwners();
+    final hers = (await PersonWallets.defaultOf(ana.id)).id!;
+    final records = (await ServiceConfig.database.getAllRecords())
+        .whereType<Record>()
+        .where((r) => r.dinzoId == 't8')
+        .toList();
+    expect(records.single.walletId, trip);
+    expect(planWith(records, hers).items.single.kind, DinzoPlanKind.unchanged);
+  });
 }

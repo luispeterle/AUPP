@@ -298,7 +298,7 @@ Sem código novo: é a verificação pedida.
 - [ ] **Step 2:** `scripts/check-data.sh` → sem erros (o esquema 38 aplicado numa cópia).
 - [ ] **Step 3: Rodar debug** (desktop) e anotar: o saldo de cada carteira, o total do Extrato do mês e as faturas do Início.
 - [ ] **Step 4:** Em Contas: "Nova pessoa" (nome de teste) e marcar a conexão Mercado Pago como dela. Conferir: o `SnackBar` com N movidos; na Visão dela, só os lançamentos, o saldo e a fatura do Mercado Pago; na Visão Eu, o resto; em Juntos, os números do Step 3.
-- [ ] **Step 5:** "Esta instalação: só <teste>" → o seletor some e só aparece o dela. Voltar para "Todas as pessoas".
+- [ ] **Step 5:** "Esta instalação" só se escolhe numa instalação vazia (antes do primeiro sync; revisão final, C1): na sua, com dados, ela aparece fixa em "Todas as pessoas". A trava se testa na instalação dela, escolhida antes do primeiro sync.
 - [ ] **Step 6:** Marcar o Mercado Pago de volta como seu → saldos e totais iguais aos do Step 3. Apagar a pessoa de teste.
 - [ ] **Step 7:** `scripts/check-data.sh` e `scripts/dinzo-audit.sh` → sem divergência nova, `totais` batendo.
 - [ ] **Step 8:** Registrar em `private/DINZO.md` (seção nova "Perfis por pessoa", 2026-12-15): a regra do dono por conexão, os ids de Ajuste, que `/v1/overview` e `/v1/me` saíram do app e o resultado da conferência.

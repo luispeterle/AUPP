@@ -1,10 +1,11 @@
+import 'package:aupp/people/person-view.dart';
+import 'package:aupp/people/view-wallets.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:aupp/dinzo/daily-money.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/service-config.dart';
-import 'package:aupp/services/total-wallets.dart';
 
 import 'investments-cache.dart';
 
@@ -37,19 +38,14 @@ class _MoneyPurposeCardState extends State<MoneyPurposeCard> {
     final db = ServiceConfig.database;
     final defaultWallet = await db.getDefaultWallet();
     if (defaultWallet == null) return;
-    double spending = 0, goals = 0, toInvest = 0;
-    for (final w in await db.getWalletsBalanceAsOf(DateTime.now())) {
-      final balance = w.balance ?? w.initialAmount;
-      if (w.id == defaultWallet.id) {
-        spending = balance;
-      } else if (w.isArchived) {
-        continue;
-      } else if (w.isInvestmentReserve) {
-        toInvest += balance;
-      } else if (TotalWallets.isGoal(w, defaultWallet.id)) {
-        goals += balance;
-      }
-    }
+    // The person shown, as the money below.
+    final parts = ViewWallets.split(
+      await db.getWalletsBalanceAsOf(DateTime.now()),
+      PersonView.current,
+    );
+    final spending = parts.spending,
+        goals = parts.goals,
+        toInvest = parts.toInvest;
     final snapshot = await InvestmentsCache.loadForView();
     final money = snapshot == null
         ? null

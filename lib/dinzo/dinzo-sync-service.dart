@@ -697,7 +697,7 @@ class DinzoSyncService {
           spendable: firstSync ? balances.spendable : null,
         );
       }
-    } else {
+    } else if (DailyMoney.canSplit(prepared.positions)) {
       for (final person in PersonSync.peopleOf(prepared.accounts)) {
         final own = DailyMoney.balances(
           prepared.accounts,
