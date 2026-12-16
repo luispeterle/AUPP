@@ -19,6 +19,7 @@ import 'package:aupp/dinzo/dinzo-auto-sync.dart';
 import 'package:aupp/services/secrets.dart';
 import 'package:aupp/services/sync-extensions.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-core.dart';
+import 'package:aupp/hybrid_sync/sync-pieces.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-merge.dart';
 import 'package:aupp/hybrid_sync/sync-store.dart';
 import 'package:aupp/people/spaces.dart';
@@ -56,6 +57,22 @@ typedef _DatabaseSeal = ({
 
 String _sealDatabase(_DatabaseSeal request) => sealSnapshotIterated((
   plain: packDatabase(request.preferences, request.database),
+  header: request.header,
+  key: request.key,
+  salt: request.salt,
+), request.iterations);
+
+/// Arguments of [_sealManifest].
+typedef _ManifestSeal = ({
+  Uint8List plain,
+  SnapshotHeader header,
+  Uint8List key,
+  Uint8List salt,
+  int iterations,
+});
+
+String _sealManifest(_ManifestSeal request) => sealSnapshotIterated((
+  plain: request.plain,
   header: request.header,
   key: request.key,
   salt: request.salt,
@@ -112,7 +129,9 @@ class HybridSync {
   /// would read or write wrong (a breaking change). A device on an older app
   /// that finds a higher level stays read-only until updated ([readOnly]); a
   /// newer database schema does the same by itself.
-  static const dataCompat = 23;
+  // 24: the main file holds an index of pieces (sync-pieces.dart); an app
+  // before it cannot open it.
+  static const dataCompat = 24;
   static const _maxChain = 200;
   static const _keepSafetyCopies = 5;
   /// Only long enough for one save (record, tags, history) to finish
@@ -745,11 +764,7 @@ class HybridSync {
     // written meanwhile: a process killed mid-upload still has it to send.
     final writesBefore = _s.writes;
     try {
-      final sealed = await _sealCurrent(
-        rev: rev,
-        chain: capped,
-        keepAsBase: true,
-      );
+      final sealed = await _sealInPieces(rev: rev, chain: capped);
       await _writeRemote(sealed);
       await _setBase(capped);
       if (_s.writes == writesBefore) await prefs.setBool(_dirtyKey, false);
@@ -776,6 +791,34 @@ class HybridSync {
     required List<String> chain,
     bool keepAsBase = false,
   }) async {
+    final (database, preferences) = await _currentForSending();
+    if (keepAsBase) await _saveBase(rev, database, preferences);
+    final (key, salt) = await _writeKey();
+    return compute(_sealDatabase, (
+      preferences: preferences,
+      database: database,
+      header: _header(rev, chain, payloadDatabase),
+      key: key,
+      salt: salt,
+      iterations: currentIterations,
+    ));
+  }
+
+  static SnapshotHeader _header(String rev, List<String> chain, String payload) =>
+      SnapshotHeader(
+        rev: rev,
+        chain: chain,
+        device: deviceName,
+        at: clock(),
+        dbVersion: SqliteDatabase.version,
+        compat: dataCompat,
+        appVersion: ServiceConfig.version ?? '?',
+        payload: payload,
+      );
+
+  /// This device's database (checked: a damaged one never leaves) and the
+  /// preferences that go with it.
+  static Future<(Uint8List, String)> _currentForSending() async {
     final database = await SqliteDatabase.databaseBytes();
     if (database == null) throw StateError('Could not copy the database');
     final check = await SqliteDatabase.scratch('envio.db', database);
@@ -795,25 +838,141 @@ class HybridSync {
             ),
           )
         : await _passThrough();
-    if (keepAsBase) await _saveBase(rev, database, preferences);
-    final (key, salt) = await _writeKey();
-    return compute(_sealDatabase, (
-      preferences: preferences,
-      database: database,
-      header: SnapshotHeader(
-        rev: rev,
-        chain: chain,
-        device: deviceName,
-        at: clock(),
-        dbVersion: SqliteDatabase.version,
-        compat: dataCompat,
-        appVersion: ServiceConfig.version ?? '?',
-        payload: payloadDatabase,
-      ),
+    return (database, preferences);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pieces: the main file is an index; each month is a file of its own
+
+  static String _pieceBlob(String name) => '$_baseFolder/pedacos/$name';
+
+  /// The index inside [remote] (a file in pieces).
+  static Future<PieceManifest> _manifestOf(SealedSnapshot remote) async {
+    final key = await _keyFor(remote.salt, remote.iterations);
+    return PieceManifest.decode(await compute(openSnapshot, remote.openWith(key)));
+  }
+
+  /// The index of the file last read from the server, when it is one that
+  /// opens here; null for a whole database or none.
+  static Future<PieceManifest?> _lastRemoteManifest() async {
+    final text = _s.lastRemoteText;
+    if (text == null) return null;
+    try {
+      final remote = SealedSnapshot.parse(text);
+      if (remote.header.payload != payloadManifest) return null;
+      return await _manifestOf(remote);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Seals this device's data as an index, sending first only the pieces
+  /// the server does not have (a change: its month).
+  static Future<String> _sealInPieces({
+    required String rev,
+    required List<String> chain,
+  }) async {
+    final (database, preferences) = await _currentForSending();
+    await _saveBase(rev, database, preferences);
+    final pieces = await splitDatabase(database);
+    final previous = await _lastRemoteManifest();
+    final salt = previous?.salt ?? randomBytes(16);
+    final iterations = previous?.iterations ?? currentIterations;
+    final keys = pieceKeys(await _keyFor(salt, iterations));
+    final there = previous?.pieces.values.toSet() ?? const <String>{};
+    final names = <String, String>{};
+    final toSend = <(String, Uint8List)>[];
+    for (final MapEntry(:key, :value) in pieces.entries) {
+      final name = pieceName(keys.name, value);
+      names[key] = name;
+      if (!await LocalBlobs.exists(_pieceBlob(name))) {
+        await LocalBlobs.write(_pieceBlob(name), value);
+      }
+      if (!there.contains(name)) toSend.add((name, value));
+    }
+    for (var i = 0; i < toSend.length; i += 6) {
+      await Future.wait([
+        for (final (name, plain) in toSend.skip(i).take(6))
+          _writePiece(name, sealPiece(keys.seal, name, plain)),
+      ]);
+    }
+    final (key, sealSalt) = await _writeKey();
+    return compute(_sealManifest, (
+      plain: PieceManifest(
+        salt: salt,
+        iterations: iterations,
+        pieces: names,
+        preferences: preferences,
+      ).encode(),
+      header: _header(rev, chain, payloadManifest),
       key: key,
-      salt: salt,
+      salt: sealSalt,
       iterations: currentIterations,
     ));
+  }
+
+  /// A piece goes once: if it is there already (same name, same content),
+  /// nothing to do.
+  static Future<void> _writePiece(String name, String text) =>
+      _moving(SyncTransfer.up, () async {
+        try {
+          await store.write(name, text, create: store is CloudStore);
+        } on SyncConflict {
+          // Already on the server.
+        }
+      });
+
+  /// The database and preferences in [remote]: a whole database, or put
+  /// together from its pieces, fetching only the ones not here yet (all of
+  /// them with [fresh], ignoring what is kept here).
+  static Future<({String preferences, Uint8List database})> _contentOf(
+    SealedSnapshot remote, {
+    bool fresh = false,
+  }) async {
+    final key = await _keyFor(remote.salt, remote.iterations);
+    final opened = await compute(openSnapshot, remote.openWith(key));
+    if (remote.header.payload == payloadDatabase) {
+      return compute(unpackDatabase, opened);
+    }
+    final manifest = PieceManifest.decode(opened);
+    final contents = await _piecesOf(manifest, fresh: fresh);
+    return (
+      preferences: manifest.preferences,
+      database: await assembleDatabase(contents),
+    );
+  }
+
+  /// Each piece of [manifest], from here or from the server.
+  static Future<Map<String, Uint8List>> _piecesOf(
+    PieceManifest manifest, {
+    bool fresh = false,
+  }) async {
+    final keys = pieceKeys(await _keyFor(manifest.salt, manifest.iterations));
+    final contents = <String, Uint8List>{};
+    final missing = <MapEntry<String, String>>[];
+    for (final entry in manifest.pieces.entries) {
+      final kept = fresh ? null : await LocalBlobs.read(_pieceBlob(entry.value));
+      if (kept != null) {
+        contents[entry.key] = kept;
+      } else {
+        missing.add(entry);
+      }
+    }
+    for (var i = 0; i < missing.length; i += 6) {
+      await Future.wait([
+        for (final MapEntry(:key, :value) in missing.skip(i).take(6))
+          () async {
+            final text = await _read(value);
+            if (text == null) {
+              throw FormatException('Piece $key ($value) is not on the server');
+            }
+            final plain = openPiece(keys, value, text);
+            await LocalBlobs.write(_pieceBlob(value), plain);
+            contents[key] = plain;
+          }(),
+      ]);
+    }
+    return contents;
   }
 
   /// Throws [FormatException] when this key does not open [remote]: a
@@ -972,9 +1131,7 @@ class HybridSync {
     }
     final ({String preferences, Uint8List database}) unpacked;
     try {
-      final key = await _keyFor(remote.salt, remote.iterations);
-      final opened = await compute(openSnapshot, remote.openWith(key));
-      unpacked = await compute(unpackDatabase, opened);
+      unpacked = await _contentOf(remote);
     } catch (e, st) {
       _logger.handle(e, st, 'Could not open the sync snapshot');
       await _event('Senha errada ou arquivo danificado: nada foi alterado');
@@ -1312,9 +1469,7 @@ class HybridSync {
   static Future<({String preferences, Uint8List database})?>
   _openDatabaseSnapshot(SealedSnapshot remote) async {
     try {
-      final key = await _keyFor(remote.salt, remote.iterations);
-      final opened = await compute(openSnapshot, remote.openWith(key));
-      final unpacked = await compute(unpackDatabase, opened);
+      final unpacked = await _contentOf(remote);
       if (!_isHome) await _keepPassThrough(unpacked.preferences);
       return unpacked;
     } catch (e, st) {

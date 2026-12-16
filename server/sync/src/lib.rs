@@ -505,8 +505,9 @@ async fn files(mut req: Request, env: &Env, space: &str, rest: &[&str]) -> Resul
             let Some(written) = bucket.put(&key, body).only_if(condition).execute().await? else {
                 return error(412, "changed");
             };
-            // A data file (not a backup): every device open on it hears now.
-            if backup_age(&name).is_none() {
+            // The main file (not a backup, not one of its pieces, which come
+            // before it): every device open on the space hears now.
+            if backup_age(&name).is_none() && !name.starts_with("c-") {
                 let _ = notify(env, space, &name, &written.http_etag()).await;
             }
             let mut response = json_response(200, json!({ "etag": written.http_etag() }))?;
