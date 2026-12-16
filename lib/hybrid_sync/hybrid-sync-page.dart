@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:aupp/hybrid_sync/sync-pairing.dart';
 import 'package:aupp/components/code-scanner-page.dart';
 import 'package:aupp/services/secrets.dart';
+import 'package:aupp/people/people.dart';
+import 'package:aupp/hybrid_sync/sync-store.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/hybrid_sync/change-log-page.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-core.dart';
@@ -156,11 +158,13 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
       _busy = true;
       _error = null;
     });
-    final error = await HybridSync.configureServer(
-      url: _server.text,
-      token: _token.text,
-      newPassword: _password.text,
-    );
+    final error = HybridSync.spacesChosen
+        ? await HybridSync.configureServer(
+            url: _server.text,
+            token: _token.text,
+            newPassword: _password.text,
+          )
+        : await _join();
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -170,6 +174,123 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
     if (error == null && remote != null) {
       await showHybridConflictDialog(context, remote);
     }
+  }
+
+  /// First sync of this install: which people it keeps (only once), and
+  /// the key of each one.
+  Future<String?> _join() async {
+    final List<String> spaces;
+    try {
+      spaces = await HybridSync.serverSpaces(_server.text, _token.text);
+    } on SyncDenied {
+      return 'Servidor recusou o token.';
+    } on IOException {
+      return 'Sem conexão com o servidor.';
+    } on FormatException {
+      return 'Esse endereço não é do servidor do AUPP.';
+    }
+    if (spaces.isEmpty) return 'Esse token não dá acesso a nenhuma pessoa.';
+    if (!mounted) return null;
+    final chosen = spaces.length == 1 ? spaces : await _chooseSpaces(spaces);
+    if (chosen == null || chosen.isEmpty) return null;
+    final keys = <String, String>{};
+    for (final space in chosen) {
+      final key = space == chosen.first && _password.text.trim().isNotEmpty
+          ? _password.text.trim()
+          : await _askKey(_nameOf(space));
+      if (key == null) return null;
+      keys[space] = key;
+    }
+    return HybridSync.joinSpaces(url: _server.text, token: _token.text, keys: keys);
+  }
+
+  static String _nameOf(String space) {
+    for (final p in People.all) {
+      if (p.id == space) return p.name;
+    }
+    return space == People.mainId ? 'Eu' : space;
+  }
+
+  Future<List<String>?> _chooseSpaces(List<String> spaces) {
+    final picked = <String>{...spaces};
+    return showDialog<List<String>>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialog) => AlertDialog(
+          title: const Text('De quem é esta instalação'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final space in spaces)
+                CheckboxListTile(
+                  value: picked.contains(space),
+                  title: Text(_nameOf(space)),
+                  onChanged: (on) => setDialog(
+                    () => on == true ? picked.add(space) : picked.remove(space),
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: picked.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, [
+                      for (final s in spaces)
+                        if (picked.contains(s)) s,
+                    ]),
+              child: const Text('Continuar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _askKey(String name) {
+    final field = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Chave de $name'),
+        content: TextField(
+          controller: field,
+          autofocus: true,
+          obscureText: true,
+          decoration: InputDecoration(
+            labelText: 'Chave',
+            suffixIcon: Platform.isAndroid
+                ? IconButton(
+                    icon: const Icon(Icons.qr_code_scanner),
+                    tooltip: 'Ler QR',
+                    onPressed: () async {
+                      final text = await CodeScannerPage.scan(
+                        context,
+                        title: 'Chave de $name',
+                      );
+                      if (text == null) return;
+                      field.text = SyncPairing.parse(text)?.key ?? text.trim();
+                    },
+                  )
+                : null,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, field.text.trim()),
+            child: const Text('Abrir'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Fills server, token and key from the QR the owner's screen shows.

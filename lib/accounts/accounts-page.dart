@@ -1,3 +1,4 @@
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/accounts/extrato-accounts.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:aupp/components/known-tags.dart';
@@ -11,10 +12,8 @@ import 'package:aupp/helpers/records-utility-functions.dart';
 import 'package:aupp/investments/investments-analytics.dart';
 import 'package:aupp/investments/investments-cache.dart';
 import 'package:aupp/investments/investments-page.dart' show InstitutionLogo;
-import 'package:aupp/people/owner-change.dart';
 import 'package:aupp/people/owner-move.dart';
 import 'package:aupp/people/people.dart';
-import 'package:aupp/people/person-build.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:flutter/material.dart';
@@ -44,8 +43,9 @@ class _AccountsPageState extends State<AccountsPage> {
   List<DinzoInvestment> _positions = const [];
   bool _refreshing = false;
 
-  /// Whose this install is can still be chosen ([OwnerChange.canChangeLock]).
-  bool _lockFree = false;
+  /// The owner's install (it holds the main person's space): people and
+  /// owners are managed here, nowhere else.
+  static bool get _owner => Spaces.here.contains(People.mainId);
 
   @override
   void initState() {
@@ -59,10 +59,8 @@ class _AccountsPageState extends State<AccountsPage> {
         : ConnectionsCache.last;
     final dashboard = DashboardCache.last ?? await DashboardCache.load();
     final investments = await InvestmentsCache.load();
-    final lockFree = await OwnerChange.canChangeLock();
     if (!mounted) return;
     setState(() {
-      _lockFree = lockFree;
       _connections = connections;
       _accounts = {
         for (final raw in dashboard?.accounts ?? const <Map<String, dynamic>>[])
@@ -285,7 +283,7 @@ class _AccountsPageState extends State<AccountsPage> {
           person.name,
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
-        trailing: People.locked != null
+        trailing: !_owner
             ? null
             : PopupMenuButton<String>(
                 tooltip: 'Opções de ${person.name}',
@@ -421,8 +419,8 @@ class _AccountsPageState extends State<AccountsPage> {
         subtitle: Text(
           [?status, _summary(key, products.keys)].join(' · '),
         ),
-        // A build for one person has no one to give it to.
-        trailing: PersonBuild.active
+        // An install of one person has no one to give it to.
+        trailing: !_owner
             ? null
             : _peopleMenu(
                 tooltip: 'Dono',
@@ -495,7 +493,7 @@ class _AccountsPageState extends State<AccountsPage> {
           subtitle: People.userOfCard(id, last) == People.ownerOfAccount(id)
               ? null
               : Text('Usado por ${People.nameOf(People.userOfCard(id, last))}'),
-          trailing: PersonBuild.active
+          trailing: !_owner
               ? null
               : _peopleMenu(
             tooltip: 'Quem usa',
@@ -510,47 +508,11 @@ class _AccountsPageState extends State<AccountsPage> {
     ];
   }
 
-  Widget _install() {
-    final locked = People.locked;
-    return ListTile(
-      leading: const Icon(Icons.phone_android_outlined),
-      title: const Text('Esta instalação'),
-      subtitle: Text(
-        locked == null ? 'Todas as pessoas' : 'Só ${People.nameOf(locked)}',
-      ),
-      trailing: PopupMenuButton<String>(
-        tooltip: 'Quem esta instalação mostra',
-        onSelected: (choice) async {
-          try {
-            await OwnerChange.setLock(choice == _together ? null : choice);
-          } on StateError catch (e) {
-            _say(e.message);
-          }
-          _changed();
-        },
-        itemBuilder: (_) => [
-          CheckedPopupMenuItem(
-            value: _together,
-            checked: locked == null,
-            child: const Text('Todas as pessoas'),
-          ),
-          for (final p in People.all)
-            CheckedPopupMenuItem(
-              value: p.id,
-              checked: locked == p.id,
-              child: Text('Só ${p.name}'),
-            ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final locked = People.locked;
     final people = [
       for (final p in People.all)
-        if (locked == null || p.id == locked) p,
+        if (Spaces.here.contains(p.id)) p,
     ];
     return Scaffold(
       appBar: AppBar(
@@ -574,7 +536,7 @@ class _AccountsPageState extends State<AccountsPage> {
         children: [
           if (PersonView.choosable) _viewSwitch(),
           for (final p in people) ..._person(p),
-          if (locked == null)
+          if (_owner)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Align(
@@ -586,8 +548,6 @@ class _AccountsPageState extends State<AccountsPage> {
                 ),
               ),
             ),
-          // Only while it can be chosen: before the first sync.
-          if (_lockFree && People.several) _install(),
           const Divider(),
           const ExtratoAccounts(),
         ],

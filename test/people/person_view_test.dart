@@ -1,4 +1,5 @@
 // The screens show one person, or everyone (made-up people and banks).
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/models/record.dart';
@@ -54,7 +55,7 @@ void main() {
       PreferencesKeys.personView,
       People.mainId,
     );
-    await People.lock(ana.id);
+    await Spaces.setHere([ana.id]);
     expect(PersonView.current, ana.id);
     expect(PersonView.choosable, isFalse);
   });

@@ -1,6 +1,7 @@
 // Who owns each Dinzo connection, account and card (made-up people).
 import 'dart:convert';
 
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/services/preferences-backup-service.dart';
@@ -45,13 +46,13 @@ void main() {
 
   test('locked install makes that person the main one', () async {
     expect(People.mainPerson, People.mainId);
-    await People.lock(ana.id);
-    expect(People.locked, ana.id);
+    await Spaces.setHere([ana.id]);
+    expect(People.mainPerson, ana.id);
     expect(People.mainPerson, ana.id);
     // Unmarked stays with the first person: the locked install leaves it out.
     expect(People.ownerOfAccount('a1'), People.mainId);
-    await People.lock(null);
-    expect(People.locked, isNull);
+    await Spaces.setHere([People.mainId, ana.id]);
+    expect(People.mainPerson, People.mainId);
   });
 
   test('card user defaults to the account owner', () async {
@@ -117,7 +118,7 @@ void main() {
   });
 
   test('pessoas is portable, the lock and the view are not', () async {
-    await People.lock(ana.id);
+    await Spaces.setHere([ana.id]);
     await ServiceConfig.sharedPreferences!.setString(
       PreferencesKeys.personView,
       ana.id,

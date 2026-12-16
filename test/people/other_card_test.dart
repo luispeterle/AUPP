@@ -1,6 +1,7 @@
 // A purchase on someone else's card (an additional card): the card owner
 // sees it with a tag and a note line, the buyer sees it faded and outside
 // her totals (made-up people and banks).
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/dinzo/dinzo-config.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/dinzo/dinzo-sync-engine.dart';
@@ -137,7 +138,7 @@ void main() {
 
   test('locked install keeps them out of the database', () async {
     await People.setCardUser('k1', '5678', ana.id);
-    await People.lock(ana.id);
+    await Spaces.setHere([ana.id]);
     final all = [
       purchase(),
       purchase(card: '1111'),

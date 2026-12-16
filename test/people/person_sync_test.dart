@@ -1,4 +1,5 @@
 // The sync and the money, person by person (made-up people and banks).
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/dinzo/daily-money.dart';
 import 'package:aupp/dinzo/dinzo-config.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
@@ -87,7 +88,7 @@ void main() {
   });
 
   test('a locked install only sees its person', () async {
-    await People.lock(ana.id);
+    await Spaces.setHere([ana.id]);
     final visible = PersonSync.visibleTransactions([
       tx('t1', 'a1'),
       tx('t2', 'a2'),
@@ -113,7 +114,7 @@ void main() {
           .map((r) => r.dinzoId),
       ['d-a2'],
     );
-    await People.lock(null);
+    await Spaces.setHere([People.mainId, ana.id]);
     expect(PersonSync.visibleTransactions([tx('t1', 'a1')]), hasLength(1));
   });
 

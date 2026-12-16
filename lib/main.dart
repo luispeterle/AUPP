@@ -1,9 +1,7 @@
 import 'package:aupp/people/space-split.dart';
 import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/services/secrets.dart';
-import 'package:aupp/people/other-cards.dart';
 import 'package:aupp/people/people.dart';
-import 'package:aupp/people/person-build.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/fiscal/fiscal-estimates.dart';
 import 'package:aupp/demo/demo-mode.dart';
@@ -161,9 +159,7 @@ main() async {
     // The person's own preferences, from her database.
     await SpacePrefs.load();
     // A build for one person sets itself up.
-    await PersonBuild.apply();
     await PersonView.refresh();
-    if (People.locked != null) await OtherCards.load();
     // Estimates linked to the company's taxes get their amounts.
     await FiscalEstimates.init();
 

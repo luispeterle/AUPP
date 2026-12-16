@@ -1321,6 +1321,62 @@ class HybridSync {
     return null;
   }
 
+  /// The spaces this device's token may use, for the first sync's choice.
+  static Future<List<String>> serverSpaces(String url, String token) =>
+      CloudStore.spaces(url.trim(), token.trim());
+
+  static const _spacesChosenKey = 'espacosEscolhidos';
+
+  /// The spaces of this install were chosen (or it has data that syncs
+  /// already): the choice happens only once.
+  static bool get spacesChosen {
+    final prefs = ServiceConfig.sharedPreferences;
+    return prefs?.getBool(_spacesChosenKey) == true ||
+        Spaces.here.length > 1 ||
+        (prefs?.getStringList('hybridSyncChain') ?? const []).isNotEmpty;
+  }
+
+  /// First sync of a new install: it keeps the spaces of [keys] (the first
+  /// is its home and the one shown), each opened with its key, and pulls
+  /// them. Nothing changes and nothing is sent when one fails; returns the
+  /// error for the page.
+  static Future<String?> joinSpaces({
+    required String url,
+    required String token,
+    required Map<String, String> keys,
+  }) async {
+    if (spacesChosen) return 'Esta instalação já escolheu de quem é.';
+    if (keys.isEmpty) return 'Escolha pelo menos uma pessoa.';
+    final before = Spaces.here;
+    final chosen = keys.keys.toList();
+    Future<void> undo() async {
+      await HybridSync.disable();
+      await SqliteDatabase.closeAll();
+      await Spaces.setHere(before);
+      await Spaces.setActive(before.first);
+    }
+
+    await SqliteDatabase.closeAll();
+    await Spaces.setHere(chosen);
+    await Spaces.setActive(chosen.first);
+    _states.clear();
+    for (final space in chosen) {
+      await Spaces.runInSpace(space, () => _setPassword(keys[space]));
+    }
+    for (final space in chosen) {
+      final error = await Spaces.runInSpace(
+        space,
+        () => configureServer(url: url, token: token, newPassword: keys[space]!),
+      );
+      if (error != null) {
+        await undo();
+        return error;
+      }
+    }
+    await ServiceConfig.sharedPreferences!.setBool(_spacesChosenKey, true);
+    return null;
+  }
+
   static void _resetStore() {
     _s.cloud?.close();
     _s.cloud = null;

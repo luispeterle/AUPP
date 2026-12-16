@@ -51,7 +51,7 @@ class InvestmentsSnapshot {
   /// Only [person]'s positions, balances and income; all of it for null (or
   /// when the accounts were not kept, an old cache).
   InvestmentsSnapshot forPerson(String? person) {
-    if (person == null || (!People.several && People.locked == null)) {
+    if (person == null || !People.several) {
       return this;
     }
     final mine = DailyMoney.positionsOf(investments, person);
@@ -330,7 +330,7 @@ class InvestmentsCache {
       final balances = DailyMoney.balances(
         accounts,
         investments,
-        person: People.locked,
+        person: null,
       );
       final now = DateTime.now();
       final snapshot = InvestmentsSnapshot(

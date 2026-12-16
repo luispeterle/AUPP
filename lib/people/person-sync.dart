@@ -56,8 +56,7 @@ class PersonSync {
   /// connections to refresh).
   static bool installSees(String? accountId) =>
       !People.several ||
-      Spaces.here.contains(People.ownerOfAccount(accountId)) ||
-      People.ownerOfAccount(accountId) == People.locked;
+      Spaces.here.contains(People.ownerOfAccount(accountId));
 
   static List<DinzoTransaction> visibleTransactions(
     List<DinzoTransaction> transactions,

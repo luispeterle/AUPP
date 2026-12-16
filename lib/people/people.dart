@@ -104,23 +104,10 @@ class People {
     final person = Person(id, name.trim());
     await _savePeople(_read(), [...all, person]);
     // On the owner's install, each person gets her own database.
-    if (locked == null && !Spaces.here.contains(id)) {
+    if (Spaces.here.contains(mainId) && !Spaces.here.contains(id)) {
       await Spaces.setHere([...Spaces.here, id]);
     }
     return person;
-  }
-
-  /// Makes sure [id] is someone, named [name] (a [PersonBuild]'s person).
-  static Future<void> ensure(String id, String name) async {
-    final people = all;
-    final there = people.where((p) => p.id == id).firstOrNull;
-    if (there?.name == name) return;
-    if (there != null) {
-      there.name = name;
-    } else {
-      people.add(Person(id, name));
-    }
-    await _savePeople(_read(), people);
   }
 
   static Future<void> rename(String id, String name) async {
@@ -146,7 +133,6 @@ class People {
       for (final e in ((json['documentos'] as Map?) ?? const {}).entries)
         if (e.key != id) e.key: e.value,
     };
-    if (locked == id) await lock(null);
     if (Spaces.here.contains(id)) {
       await Spaces.setHere([
         for (final s in Spaces.here)
@@ -159,23 +145,8 @@ class People {
     ]);
   }
 
-  /// The person this install is locked to, if any.
-  static String? get locked => ServiceConfig.sharedPreferences?.getString(
-    PreferencesKeys.installationPerson,
-  );
-
-  static Future<void> lock(String? personId) async {
-    final prefs = ServiceConfig.sharedPreferences;
-    if (personId == null) {
-      await prefs?.remove(PreferencesKeys.installationPerson);
-    } else {
-      await prefs?.setString(PreferencesKeys.installationPerson, personId);
-    }
-    changes.value++;
-  }
-
   /// The owner of the wallets with no person on this install.
-  static String get mainPerson => Spaces.zone ?? locked ?? Spaces.active;
+  static String get mainPerson => Spaces.zone ?? Spaces.active;
 
   static Future<void> _set(String key, String id, String personId) async {
     final json = _read();

@@ -92,6 +92,15 @@ class SqliteDatabase implements DatabaseInterface {
     }
   }
 
+  /// Closes every space's database: the spaces of this install changed
+  /// (the first sync's choice), and a file may now be another space's.
+  static Future<void> closeAll() async {
+    for (final db in _dbs.values) {
+      await db?.close();
+    }
+    _dbs.clear();
+  }
+
   /// For testing only: allows setting a custom database instance
   @visibleForTesting
   static void setDatabaseForTesting(Database? db) {

@@ -462,7 +462,7 @@ class DinzoSyncService {
       final balances = DailyMoney.balances(
         accounts,
         positions,
-        person: People.locked,
+        person: People.several ? People.mainPerson : null,
       );
       _logger.info(
         'Dinzo plan: ${transactions.length} transactions, '
