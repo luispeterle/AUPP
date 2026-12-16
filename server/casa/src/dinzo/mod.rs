@@ -4,6 +4,7 @@ pub mod api;
 pub mod catalogo;
 pub mod categorias_dinzo;
 pub mod config;
+pub mod dinheiro;
 pub mod impostos;
 pub mod limite;
 pub mod marcas;
