@@ -1,3 +1,4 @@
+import 'package:aupp/components/startup-screen.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:http/http.dart' as http;
 import 'package:aupp/hybrid_sync/login-crypto.dart';
@@ -72,6 +73,10 @@ class _SpaceSync {
   Uint8List? keySalt;
   int? keyIterations;
   CloudStore? cloud;
+
+  /// The main file as last read: kept for the next start when it replaces
+  /// the data here, so that start needs no network.
+  String? lastRemoteText;
 
   /// Writes counted since start: a send clears the mark only if none came
   /// while it was on its way.
@@ -304,7 +309,10 @@ class HybridSync {
 
   static Future<String?> _read(String name) async {
     final read = await store.read(name);
-    if (name == fileName) _s.remoteEtag = read?.etag;
+    if (name == fileName) {
+      _s.remoteEtag = read?.etag;
+      _s.lastRemoteText = read?.text;
+    }
     return read?.text;
   }
 
@@ -407,16 +415,60 @@ class HybridSync {
         listEquals(_s.keySalt, salt)) {
       return _s.key!;
     }
-    final key = await compute(deriveKeyIterated, (
-      password: password!,
-      salt: salt,
-      iterations: iterations,
-    ));
+    final kept = _keptKey(salt, iterations);
+    final Uint8List key = kept ??
+        await compute(deriveKeyIterated, (
+          password: password!,
+          salt: salt,
+          iterations: iterations,
+        ));
+    if (kept == null) await _keepKey(salt, iterations, key);
     _s.key = key;
     _s.keySalt = salt;
     _s.keyPassword = password;
     _s.keyIterations = iterations;
     return key;
+  }
+
+  /// Keys already derived, in the vault beside the space's key (as secret
+  /// as it): opening the app or switching the view never derives again. By
+  /// password, salt and rounds; the last few.
+  static String get _keptName => '$_secretName.derivadas';
+
+  static String _keptId(Uint8List salt, int iterations) =>
+      '${sha256.convert(utf8.encode(password!)).toString().substring(0, 16)}'
+      ':${base64Encode(salt)}:$iterations';
+
+  static Uint8List? _keptKey(Uint8List salt, int iterations) {
+    final raw = Secrets.cached(_keptName);
+    if (raw == null || password == null) return null;
+    try {
+      final value = (jsonDecode(raw) as Map)[_keptId(salt, iterations)];
+      return value == null ? null : base64Decode(value as String);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _keepKey(Uint8List salt, int iterations, Uint8List key) async {
+    if (password == null || !Secrets.available) return;
+    Map<String, dynamic> kept;
+    try {
+      kept = Map<String, dynamic>.from(
+        jsonDecode(Secrets.cached(_keptName) ?? '{}') as Map,
+      );
+    } catch (_) {
+      kept = {};
+    }
+    kept[_keptId(salt, iterations)] = base64Encode(key);
+    while (kept.length > 6) {
+      kept.remove(kept.keys.first);
+    }
+    try {
+      await Secrets.write(_keptName, jsonEncode(kept));
+    } on StateError {
+      // No vault: derived again next time.
+    }
   }
 
   /// The key new snapshots are sealed with ([currentIterations]).
@@ -563,7 +615,16 @@ class HybridSync {
         case SyncAction.push:
           await _push(remote?.header);
         case SyncAction.apply when empty:
-          if (allowRestart) await _restartToApply();
+          // Nothing here to lose: the data that came goes in now, with the
+          // app open (the screens reload), never at the next start.
+          await Future.wait([
+            DinzoAutoSync.whenIdle(),
+            SyncExtensions.whenIdle(),
+          ]);
+          await _apply(remote!);
+          await SpacePrefs.load();
+          SqliteDatabase.notifyChanged();
+          SqliteDatabase.forScreens(() => dataArrived.value++);
         case SyncAction.apply || SyncAction.conflict:
           final ancestor = await _ancestorFor(remote!.header);
           if (ancestor != null) {
@@ -727,11 +788,8 @@ class HybridSync {
     }
   }
 
-  static Future<void> _restartToApply() async {
-    await ServiceConfig.sharedPreferences!.setBool(_applyPendingKey, true);
-    _logger.info('New data in the sync folder; restarting to apply it');
-    await _restartWhenIdle();
-  }
+  /// The file the next start puts in place (server only), already here.
+  static String get _pendingBlob => '$_baseFolder/pendente.enc';
 
   static Future<void> _restartWhenIdle() async {
     await Future.wait([DinzoAutoSync.whenIdle(), SyncExtensions.whenIdle()]);
@@ -773,7 +831,19 @@ class HybridSync {
       final pending = prefs.getBool(_applyPendingKey) ?? false;
       // Cleared first, so a failing restore can never loop.
       await prefs.remove(_applyPendingKey);
-      final remote = await _remote();
+      final SealedSnapshot? remote;
+      if (server != null) {
+        // With the server, the start never waits for the network: only the
+        // file already brought here goes in now; joining what changed
+        // elsewhere comes after the screen is up ([check]).
+        if (!pending) return;
+        final text = await LocalBlobs.readText(_pendingBlob);
+        await LocalBlobs.delete(_pendingBlob);
+        if (text == null) return;
+        remote = SealedSnapshot.parse(text);
+      } else {
+        remote = await _remote();
+      }
       if (remote == null) return;
       if (_isNewer(remote.header)) {
         await _openOrThrow(remote);
@@ -789,6 +859,7 @@ class HybridSync {
       // Replacing everything without a choice by the user only when there is
       // nothing here to lose. Otherwise both sides join, if a base is known.
       if (pending || (action == SyncAction.apply && await _localIsEmpty())) {
+        StartupScreen.step.value = 'Aplicando os dados que chegaram…';
         await _apply(remote);
       } else if (action == SyncAction.apply || action == SyncAction.conflict) {
         final ancestor = await _ancestorFor(remote.header);
@@ -1466,17 +1537,47 @@ class HybridSync {
   /// sent); the server gives a session and the wrapped keys. The first time,
   /// this install keeps those spaces ([joinSpaces]); after, the keys are
   /// renewed. Returns an error for the screen, with nothing changed.
+  /// Waits for every space's sync running now: the Dinzo and the extensions
+  /// start only after it, so they never write over data arriving.
+  static Future<void> whenIdle() async {
+    while (true) {
+      final running = [
+        for (final state in _states.values)
+          if (state.running != null) state.running!,
+      ];
+      if (running.isEmpty) return;
+      await Future.wait(running.map((f) => f.catchError((_) {})));
+    }
+  }
+
+  /// The step the login is in, for the screen that waits on it.
+  static final loginStep = ValueNotifier<String?>(null);
+
   static Future<String?> login({
     required String url,
     required String user,
     required String password,
     bool? wipeOthers,
   }) async {
+    try {
+      return await _login(url, user, password, wipeOthers);
+    } finally {
+      loginStep.value = null;
+    }
+  }
+
+  static Future<String?> _login(
+    String url,
+    String user,
+    String password,
+    bool? wipeOthers,
+  ) async {
     final address = url.trim().replaceAll(RegExp(r'/+$'), '');
     final name = user.trim().toLowerCase();
     if (address.isEmpty || name.isEmpty || password.isEmpty) {
       return 'Preencha endereço, usuário e senha.';
     }
+    loginStep.value = 'Conferindo a senha…';
     final derived = await compute(_deriveLogin, (user: name, password: password));
     final http.Response res;
     try {
@@ -1525,6 +1626,7 @@ class HybridSync {
       return 'Não consegui abrir as chaves deste usuário.';
     }
     if (keys.isEmpty) return 'Este usuário não tem nenhum banco.';
+    loginStep.value = 'Trazendo os seus dados do servidor…';
     // Someone else's data here (an expired session, a "Sair" on a device
     // that keeps it): the browser forgets it before; a device refuses.
     final owner = ServiceConfig.sharedPreferences!.getString(_dataOwnerKey);
@@ -1952,6 +2054,11 @@ class HybridSync {
     _show(incoming, null);
     _show(readOnly, null);
     lastEvent.value = null;
+    try {
+      await Secrets.write(_keptName, null);
+    } on StateError {
+      // No vault: nothing kept there.
+    }
     await _setPassword(null);
     _resetStore();
     _s.key = null;
@@ -1985,7 +2092,14 @@ class HybridSync {
     await _serializedAction(() async {
       _show(conflict, null);
       _show(incoming, null);
-      await _restartToApply();
+      final remote = await _remote();
+      if (remote == null) return;
+      // In now, with the app open: the screens reload.
+      await Future.wait([DinzoAutoSync.whenIdle(), SyncExtensions.whenIdle()]);
+      await _apply(remote);
+      await SpacePrefs.load();
+      SqliteDatabase.notifyChanged();
+      SqliteDatabase.forScreens(() => dataArrived.value++);
     });
   }
 

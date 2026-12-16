@@ -150,8 +150,7 @@ void main() {
     expect(Spaces.here, [her]);
     expect(HybridSync.user, 'ana');
     expect(HybridSync.signedIn, isTrue);
-    expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncApplyPending'), isTrue);
-    await AutomaticWrites.run(HybridSync.startup);
+    // Her data is in at once, with the app open.
     expect(await titles(), ['dela']);
   });
 
@@ -288,8 +287,8 @@ void main() {
     );
     expect(Spaces.here, ['eu', her]);
     expect(
-      ServiceConfig.sharedPreferences!.getBool('hybridSyncApplyPending@$her'),
-      isTrue,
+      await Spaces.runInSpace(her, titles),
+      ['dela'],
     );
   });
 }

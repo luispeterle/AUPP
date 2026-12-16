@@ -240,12 +240,24 @@ void main() {
         ),
         isNull,
       );
+      // In at once, with the app open: no restart, nothing left for the
+      // next start.
+      expect(await titles(), contains('segredo local'));
       expect(
         ServiceConfig.sharedPreferences!.getBool('hybridSyncApplyPending'),
-        isTrue,
+        isNot(true),
       );
+    });
+
+    test('opening the app never waits for the server', () async {
+      await HybridSync.check();
+      fake.online = false;
+      final before = fake.requests;
+      final watch = Stopwatch()..start();
       await AutomaticWrites.run(HybridSync.startup);
-      expect(await titles(), contains('segredo local'));
+      expect(fake.requests, before);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+      fake.online = true;
     });
 
     test('backups come from the server', () async {

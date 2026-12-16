@@ -1,3 +1,4 @@
+import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:flutter/widgets.dart';
 import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/dinzo/dinzo-auto-sync.dart';
@@ -67,12 +68,15 @@ class SyncExtensions {
     for (final e in all) ...e.staleKeysOnWipe,
   ];
 
-  /// Nothing runs on a read-only database (data from a newer app).
+  /// Nothing runs on a read-only database (data from a newer app), nor
+  /// before the database sync with the server ends.
   static void runAll() {
     if (SqliteDatabase.readOnly) return;
-    for (final e in all) {
-      e.run();
-    }
+    HybridSync.whenIdle().then((_) {
+      for (final e in all) {
+        e.run();
+      }
+    });
   }
 
   static Future<void> runAllForced() async {

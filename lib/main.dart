@@ -1,3 +1,4 @@
+import 'package:aupp/components/startup-screen.dart';
 import 'package:aupp/services/web/tab-busy-app.dart';
 import 'package:aupp/services/web/tab-lock.dart';
 import 'package:http/http.dart' as http;
@@ -107,6 +108,8 @@ Future<void> _main() async {
     databaseFactory = webDatabaseFactory();
   }
   WidgetsFlutterBinding.ensureInitialized();
+  // Something on screen right away, with the step it is in.
+  runApp(const StartupScreen());
   registerPrivateExtensions();
 
   logger.info('App initialization started');

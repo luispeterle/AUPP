@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
@@ -48,7 +49,9 @@ class PersonView {
   /// Shows [personId] (her own database), or everyone together (null). What
   /// waits to go is sent first; the screens then load the other database.
   static Future<void> set(String? personId) async {
-    await HybridSync.flush();
+    // What waits to go goes on its own: the switch never waits for the
+    // network nor the key.
+    unawaited(HybridSync.flush());
     await ServiceConfig.sharedPreferences?.setString(
       PreferencesKeys.personView,
       personId ?? _together,

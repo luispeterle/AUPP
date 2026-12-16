@@ -9,7 +9,6 @@ import 'dart:io';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/models/record.dart';
 import 'package:aupp/people/spaces.dart';
-import 'package:aupp/services/automatic-writes.dart';
 import 'package:aupp/services/backup-service.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/secrets.dart';
@@ -134,11 +133,7 @@ void main() {
     );
     expect(Spaces.here, [her]);
     expect(Spaces.active, her);
-    expect(
-      ServiceConfig.sharedPreferences!.getBool('hybridSyncApplyPending'),
-      isTrue,
-    );
-    await AutomaticWrites.run(HybridSync.startup);
+    // Her data is in at once, with the app open.
     expect(await titles(), ['dela']);
   });
 

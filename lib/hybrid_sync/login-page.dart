@@ -40,11 +40,19 @@ class _LoginFormState extends State<LoginForm> {
         : (HybridSync.builtInServer.isNotEmpty
               ? HybridSync.builtInServer
               : Uri.base.origin);
+    // The screen waits with it: nothing to tap until it ends.
+    final waiting = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _LoginProgress(),
+    );
     final error = await HybridSync.login(
       url: url,
       user: _user.text,
       password: _password.text,
     );
+    if (mounted) Navigator.of(context, rootNavigator: true).pop();
+    await waiting;
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -156,6 +164,37 @@ class LoginPage extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// While logging in: the step it is in, and no way out until it ends.
+class _LoginProgress extends StatelessWidget {
+  const _LoginProgress();
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      child: AlertDialog(
+        content: Row(
+          children: [
+            const SizedBox.square(
+              dimension: 28,
+              child: CircularProgressIndicator(strokeWidth: 3),
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              child: ValueListenableBuilder<String?>(
+                valueListenable: HybridSync.loginStep,
+                builder: (context, step, _) => Text(
+                  '${step ?? 'Entrando…'}\nNão feche o app.',
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
