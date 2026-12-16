@@ -133,9 +133,11 @@ main() async {
     // Every database write refreshes the home widgets (debounced) and marks
     // the data to send to the other devices.
     SqliteDatabase.onDatabaseChanged = () {
-      _scheduleWidgetRefresh();
       HybridSync.noteDatabaseWrite();
-      PersonView.refresh();
+      SqliteDatabase.forScreens(() {
+        _scheduleWidgetRefresh();
+        PersonView.refresh();
+      });
     };
     if (DemoMode.active) SqliteDatabase.onDatabaseChanged = null;
     // A brand-new database starts with the Dinzo categories.
@@ -145,13 +147,22 @@ main() async {
     } else {
       // Data arriving from the other device, also before anything reads
       // the database.
-      // One database per person, once: before anything syncs them.
-      try {
-        await splitIntoSpaces();
-      } catch (e, st) {
-        logger.handle(e, st, 'The split into one database per person stopped');
+      // Each space's preferences fill in as its database opens.
+      SqliteDatabase.onOpened = SpacePrefs.fill;
+      // One database per person: before anything syncs them, again after
+      // the data replaced on start, and after every join of the home space
+      // (rows of hers may come back with another device's data).
+      Future<void> split() async {
+        try {
+          await splitIntoSpaces();
+        } catch (e, st) {
+          logger.handle(e, st, 'The split into one database per person stopped');
+        }
       }
+      HybridSync.onHomeMerged = split;
+      await split();
       await AutomaticWrites.run(HybridSync.startup);
+      await split();
     }
     if (!DemoMode.active) await AssetWorkspaces.instance.init();
     await CategoryHierarchy.init();

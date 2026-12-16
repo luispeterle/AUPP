@@ -1,3 +1,4 @@
+import 'package:aupp/people/spaces.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -116,7 +117,16 @@ class BackupService {
   /// it attempts to decrypt the file content before importing.
   ///
   /// [inputFile] - the backup file to import.
+  /// A backup goes back only into this install's main database, shown
+  /// alone: never into another person's, never into everyone together.
+  static bool get restoreHere =>
+      !Spaces.together && Spaces.current == Spaces.home;
+
   static Future<bool> importDataFromBackupFile(File inputFile) async {
+    if (!restoreHere) {
+      _logger.warning('Backup restore refused outside the main database');
+      return false;
+    }
     try {
       _logger.info('Starting backup import from: ${inputFile.path}');
       String fileContent = await inputFile.readAsString();

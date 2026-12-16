@@ -5,6 +5,10 @@ import 'package:aupp/models/wallet.dart';
 import 'package:aupp/people/view-database.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/people/spaces.dart';
+import 'package:aupp/services/backup-service.dart';
+import 'package:aupp/settings/constants/preferences-keys.dart';
+import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -96,5 +100,56 @@ void main() {
     expect((await kept.getAllRecords()).map((r) => r?.title), ['dela']);
     await kept.addRecord(Record(-1, 'nova', null, DateTime.utc(2026, 12, 6), walletId: 1));
     expect(await Spaces.runInSpace('eu', titles), ['meu']);
+  });
+
+  test('a write in a space off screen does not reach the screens', () async {
+    await PersonView.set('eu');
+    var seen = 0;
+    String? zoneSeen = 'nada';
+    void listener() {
+      seen++;
+      zoneSeen = Spaces.zone;
+    }
+    SqliteDatabase.dataChangeNotifier.addListener(listener);
+    addTearDown(() => SqliteDatabase.dataChangeNotifier.removeListener(listener));
+    await Spaces.runInSpace(her, () => ServiceConfig.database.addRecord(
+      Record(-1, 'fora da tela', null, DateTime.utc(2026, 12, 7), walletId: 1),
+    ));
+    expect(seen, 0);
+    await Spaces.runInSpace('eu', () => ServiceConfig.database.addRecord(
+      Record(-1, 'na tela', null, DateTime.utc(2026, 12, 7), walletId: 1),
+    ));
+    expect(seen, 1);
+    expect(zoneSeen, isNull);
+  });
+
+  test('together changes no one\'s preferences', () async {
+    await PersonView.set(her);
+    await SpacePrefs.setString(PreferencesKeys.cashWallet, 'Carteira dela');
+    await PersonView.set(null);
+    await SpacePrefs.setString(PreferencesKeys.cashWallet, 'Outra');
+    await PersonView.set(her);
+    expect(SpacePrefs.getString(PreferencesKeys.cashWallet), 'Carteira dela');
+  });
+
+  test('a space off screen reads its own preferences', () async {
+    await PersonView.set(her);
+    await SpacePrefs.setString(PreferencesKeys.cashWallet, 'Carteira dela');
+    await PersonView.set('eu');
+    await SpacePrefs.load();
+    expect(
+      await Spaces.runInSpace(her, () async => SpacePrefs.getString(PreferencesKeys.cashWallet)),
+      'Carteira dela',
+    );
+    expect(SpacePrefs.getString(PreferencesKeys.cashWallet), isNot('Carteira dela'));
+  });
+
+  test('a backup goes back only into the main database, alone', () async {
+    await PersonView.set(her);
+    expect(BackupService.restoreHere, isFalse);
+    await PersonView.set(null);
+    expect(BackupService.restoreHere, isFalse);
+    await PersonView.set('eu');
+    expect(BackupService.restoreHere, isTrue);
   });
 }

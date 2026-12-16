@@ -82,17 +82,37 @@ class SqliteDatabase implements DatabaseInterface {
   /// device's data joined in).
   static void notifyChanged() => _notifyDatabaseChanged();
 
+  /// Whether a write now is in what the screens show: the space on view,
+  /// or any when they show everyone together. Work in another space
+  /// ([Spaces.runInSpace]) changes no screen.
+  /// Called with each database right after it opens (its space's
+  /// preferences fill their cache).
+  static Future<void> Function(Database db)? onOpened;
+
+  static bool get writeIsOnScreen =>
+      Spaces.zone == null || Spaces.zone == Spaces.active || Spaces.together;
+
+  /// Runs [action] for the screens: outside any space's zone, so nothing a
+  /// screen starts (a reload, a timer) inherits the space of the write.
+  static void forScreens(void Function() action) {
+    if (!writeIsOnScreen) return;
+    Zone.root.run(action);
+  }
+
   static void _notifyDatabaseChanged() {
     try {
+      // In the write's own space: it marks that space's data to send.
       onDatabaseChanged?.call();
     } catch (e, st) {
       _logger.handle(e, st, 'Database change listener failed');
     }
-    try {
-      dataChangeNotifier.value++;
-    } catch (e, st) {
-      _logger.handle(e, st, 'Database change notifier failed');
-    }
+    forScreens(() {
+      try {
+        dataChangeNotifier.value++;
+      } catch (e, st) {
+        _logger.handle(e, st, 'Database change notifier failed');
+      }
+    });
   }
 
   /// Closes every space's database: the spaces of this install changed
@@ -354,6 +374,7 @@ class SqliteDatabase implements DatabaseInterface {
           options: OpenDatabaseOptions(readOnly: true),
         );
         _logger.info('Database opened read-only');
+        await onOpened?.call(db);
         return db;
       }
       var db = await databaseFactory.openDatabase(
@@ -367,6 +388,7 @@ class SqliteDatabase implements DatabaseInterface {
         ),
       );
       _logger.info('Database initialized successfully (version: $version)');
+      await onOpened?.call(db);
       return db;
     } catch (e, st) {
       _logger.handle(e, st, 'Failed to initialize database');

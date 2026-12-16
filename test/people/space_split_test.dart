@@ -2,11 +2,13 @@
 // wallets and records and nothing of his (made-up people and data).
 import 'dart:io';
 
+import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/people/space-split.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' show basename;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -122,5 +124,97 @@ void main() {
     await splitIntoSpaces();
     final prefs = ServiceConfig.sharedPreferences!;
     expect(prefs.getStringList('hybridSyncChain@$her'), ['split-$her']);
+  });
+
+  Future<Database> homeDb() async =>
+      Spaces.runInSpace('eu', () async => (await SqliteDatabase.instance.database)!);
+
+  test('her rows that come back to the home database move into hers', () async {
+    await splitIntoSpaces();
+    await Spaces.runInSpace(her, () async {
+      final db = (await SqliteDatabase.instance.database)!;
+      await db.insert('records', {
+        'datetime': DateTime.utc(2026, 12, 9).millisecondsSinceEpoch,
+        'value': -3.0, 'title': 'nova no espaço dela', 'wallet_id': 21,
+      });
+    });
+    final home = await homeDb();
+    // Another device's old app sent her wallet and two of her purchases.
+    await home.insert('wallets', {'id': 21, 'name': 'Carteira de Ana', 'person': her});
+    await home.insert('records', {
+      'id': 14, 'datetime': DateTime.utc(2026, 12, 5).millisecondsSinceEpoch,
+      'value': -10.0, 'title': 'compra dela 4', 'wallet_id': 21, 'dinzo_id': 'tx-4',
+    });
+    await home.insert('records', {
+      'id': 30, 'datetime': DateTime.utc(2026, 12, 8).millisecondsSinceEpoch,
+      'value': -7.0, 'title': 'do celular antigo', 'wallet_id': 21, 'dinzo_id': 'tx-9',
+    });
+    expect(await splitIntoSpaces(), isEmpty);
+    expect((await rows('eu', 'records')).map((r) => r['id']), [1, 2]);
+    expect((await rows('eu', 'wallets')).map((r) => r['id']), [1, 2]);
+    final titles = (await rows(her, 'records')).map((r) => r['title']).toList();
+    expect(titles, contains('nova no espaço dela'));
+    expect(titles, contains('do celular antigo'));
+    expect(titles.where((t) => t == 'compra dela 4'), hasLength(1));
+  });
+
+  test('a split stopped before the home clean-up ends on the next start', () async {
+    await splitIntoSpaces();
+    final home = await homeDb();
+    // As if it stopped after making her file: her rows are still home.
+    await home.insert('wallets', {'id': 21, 'name': 'Carteira de Ana', 'person': her});
+    for (var i = 0; i < 5; i++) {
+      await home.insert('records', {
+        'id': 10 + i, 'datetime': DateTime.utc(2026, 12, 5).millisecondsSinceEpoch,
+        'value': -10.0, 'title': 'compra dela $i', 'wallet_id': 21, 'dinzo_id': 'tx-$i',
+      });
+    }
+    await splitIntoSpaces();
+    expect((await rows('eu', 'records')).map((r) => r['id']), [1, 2]);
+    expect(await rows(her, 'records'), hasLength(6));
+  });
+
+  test('her categories are only hers, with her own use; no counters', () async {
+    final home = await homeDb();
+    await home.delete('categories');
+    await home.insert('categories', {
+      'name': 'Clínica dele', 'category_type': 0, 'record_count': 40, 'last_used': 99,
+    });
+    await home.insert('categories', {
+      'name': 'Mercado', 'category_type': 0, 'record_count': 70, 'last_used': 99,
+    });
+    await home.update('records', {'category_name': 'Clínica dele', 'category_type': 0},
+        where: 'id = 1');
+    await home.update('records', {'category_name': 'Mercado', 'category_type': 0},
+        where: 'id IN (2, 10)');
+    await splitIntoSpaces();
+    final cats = await rows(her, 'categories');
+    expect(cats.map((c) => c['name']), ['Mercado']);
+    expect(cats.single['record_count'], 1);
+    expect(cats.single['last_used'], DateTime.utc(2026, 12, 5).millisecondsSinceEpoch);
+    expect(await rows(her, 'sqlite_sequence'), isEmpty);
+  });
+
+  test('what was not sent before the split still goes as a change', () async {
+    await Spaces.runInSpace('eu', () => HybridSync.startSpaceFrom('r1'));
+    final home = await homeDb();
+    await home.insert('records', {
+      'id': 15, 'datetime': DateTime.utc(2026, 12, 6).millisecondsSinceEpoch,
+      'value': -2.0, 'title': 'lançada sem rede', 'wallet_id': 21,
+    });
+    await splitIntoSpaces();
+    final base = tmp
+        .listSync(recursive: true)
+        .whereType<File>()
+        .firstWhere((f) => basename(f.path) == 'split-$her.db');
+    final db = await databaseFactoryFfi.openDatabase(base.path);
+    final titles = [for (final r in await db.query('records')) r['title']];
+    await db.close();
+    expect(titles, isNot(contains('lançada sem rede')));
+    expect(titles, hasLength(6));
+    expect(
+      (await rows(her, 'records')).map((r) => r['title']),
+      contains('lançada sem rede'),
+    );
   });
 }

@@ -189,4 +189,37 @@ void main() {
     expect(HybridSync.keyOf(her), herKey);
     expect(fake.file(HybridSync.fileName, space: her), sent);
   });
+
+  test('the owner\'s space is home whatever the order', () async {
+    await HybridSync.check();
+    await freshInstall();
+    expect(
+      await HybridSync.joinSpaces(
+        url: fake.url,
+        token: 'tok',
+        keys: {her: herKey, 'eu': myKey},
+      ),
+      isNull,
+    );
+    expect(Spaces.here, ['eu', her]);
+  });
+
+  test('one wrong key: nothing is chosen and nothing syncs', () async {
+    await HybridSync.check();
+    await freshInstall();
+    final before = fake.requests;
+    expect(
+      await HybridSync.joinSpaces(
+        url: fake.url,
+        token: 'tok',
+        keys: {'eu': myKey, her: 'OUTRACHAVECOMMAISDEVINTECARACTERESAQUI'},
+      ),
+      'Essa chave não abre o arquivo que já está no servidor.',
+    );
+    expect(Spaces.here, ['eu']);
+    expect(HybridSync.spacesChosen, isFalse);
+    expect(ServiceConfig.sharedPreferences!.getBool('hybridSyncApplyPending'), isNot(true));
+    // Only reads: the two files.
+    expect(fake.requests - before, lessThanOrEqualTo(2));
+  });
 }
