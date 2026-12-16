@@ -70,7 +70,7 @@ class HybridSync {
   /// would read or write wrong (a breaking change). A device on an older app
   /// that finds a higher level stays read-only until updated ([readOnly]); a
   /// newer database schema does the same by itself.
-  static const dataCompat = 22;
+  static const dataCompat = 23;
   static const _maxChain = 200;
   static const _keepSafetyCopies = 5;
   static const _pushDelay = Duration(seconds: 8);
@@ -168,6 +168,14 @@ class HybridSync {
   }
 
   static CloudStore? _cloud;
+
+  /// Writes counted since start: a send clears the mark only if none came
+  /// while it was on its way.
+  static int _writes = 0;
+
+  /// Set up (a folder or the server), whether or not the vault opened.
+  static bool get configured =>
+      !DemoMode.active && (folderPath != null || server != null);
 
   /// The server refused this device's token: nothing is asked again until
   /// the server is set up anew.
@@ -400,7 +408,9 @@ class HybridSync {
   /// Only what the merge put in is not sent back. The last edit, which
   /// settles a field changed on both devices, stays the user's.
   static void noteDatabaseWrite() {
-    if (!enabled || readOnly.value != null) return;
+    // Set up but locked out of the vault: still marked, to go once it opens.
+    if (!(enabled || configured) || readOnly.value != null) return;
+    _writes++;
     _backupStale = true;
     if (AutomaticWrites.merging) return;
     ServiceConfig.sharedPreferences?.setBool(_dirtyKey, true);
@@ -423,6 +433,10 @@ class HybridSync {
 
   /// Back to the app (or opened the page): new data arriving restarts the app.
   static Future<void> check() async {
+    if (!enabled && configured && password == null) {
+      await _event('Cofre de senhas indisponível: a sincronização está parada');
+      return;
+    }
     if (!enabled || _denied) return;
     await _serialized(allowRestart: true);
   }
@@ -449,6 +463,8 @@ class HybridSync {
     try {
       final remote = await _remote();
       if (remote != null && _isNewer(remote.header)) {
+        // Only a file this key opens can say it comes from a newer app.
+        await _openOrThrow(remote);
         await _enterReadOnly(remote.header);
         return;
       }
@@ -516,8 +532,9 @@ class HybridSync {
         ? unique.sublist(unique.length - _maxChain)
         : unique;
 
-    // Cleared first: a write landing during the backup marks it again.
-    await prefs.setBool(_dirtyKey, false);
+    // Cleared only once it is on the other side, and only if nothing was
+    // written meanwhile: a process killed mid-upload still has it to send.
+    final writesBefore = _writes;
     try {
       final sealed = await _sealCurrent(
         rev: rev,
@@ -526,6 +543,7 @@ class HybridSync {
       );
       await _writeRemote(sealed);
       await _setBase(capped);
+      if (_writes == writesBefore) await prefs.setBool(_dirtyKey, false);
       await _event(
         store is CloudStore ? 'Enviado para o servidor' : 'Enviado para a pasta',
       );
@@ -584,6 +602,17 @@ class HybridSync {
       salt: salt,
       iterations: currentIterations,
     ));
+  }
+
+  /// Throws [FormatException] when this key does not open [remote]: a
+  /// header can be forged, the authenticated content cannot.
+  static Future<void> _openOrThrow(SealedSnapshot remote) async {
+    try {
+      final key = await _keyFor(remote.salt, remote.iterations);
+      await compute(openSnapshot, remote.openWith(key));
+    } catch (_) {
+      throw const FormatException('Snapshot this key does not open');
+    }
   }
 
   static bool _isNewer(SnapshotHeader header) => needsNewerApp(
@@ -655,6 +684,7 @@ class HybridSync {
       final remote = await _remote();
       if (remote == null) return;
       if (_isNewer(remote.header)) {
+        await _openOrThrow(remote);
         await _enterReadOnly(remote.header);
         return;
       }
@@ -1117,6 +1147,14 @@ class HybridSync {
     final previous = (folderPath, folderUri, password);
     await prefs.setString(_folderPathKey, path);
     await prefs.setString(_folderUriKey, uri ?? '');
+    // The folder instead of the server: this device leaves it.
+    await prefs.remove(_serverKey);
+    try {
+      await Secrets.write(Secrets.syncToken, null);
+    } on StateError {
+      // No vault: no token there.
+    }
+    _resetStore();
     await _setPassword(newPassword);
     try {
       final remote = await _remote();

@@ -287,6 +287,18 @@ String sealSnapshotIterated(SealRequest request, int iterations) {
   });
 }
 
+/// The iterations a file says it was sealed with: none is
+/// [legacyIterations]; anything outside the known range is refused, so a
+/// forged file cannot keep a device deriving a key forever.
+int _iterationsOf(Object? value) {
+  if (value == null) return legacyIterations;
+  final n = value is num ? value.toInt() : -1;
+  if (n < legacyIterations || n > 1000000) {
+    throw const FormatException('Unknown key iterations');
+  }
+  return n;
+}
+
 /// A snapshot as read from the folder, not decrypted yet.
 class SealedSnapshot {
   final SnapshotHeader header;
@@ -325,7 +337,7 @@ class SealedSnapshot {
         header,
         headerText,
         base64Decode(json['salt'] as String),
-        (json['iter'] as num?)?.toInt() ?? legacyIterations,
+        _iterationsOf(json['iter']),
         base64Decode(json['nonce'] as String),
         base64Decode(json['data'] as String),
       );

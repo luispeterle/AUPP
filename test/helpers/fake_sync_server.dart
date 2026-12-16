@@ -16,6 +16,9 @@ class FakeServer {
   String token = 'tok';
   List<String> spaces = ['eu'];
 
+  /// Names the server keeps (a backup younger than 90 days): 409 on delete.
+  Set<String> keep = {};
+
   /// Writes as another device would: a new version.
   void put(String name, String text) =>
       files[name] = (text, '"e${++counter}"');
@@ -85,8 +88,12 @@ class FakeServer {
           res.write(jsonEncode({'etag': etag}));
         }
       case 'DELETE':
-        files.remove(name);
-        res.statusCode = 204;
+        if (keep.contains(name)) {
+          res.statusCode = 409;
+        } else {
+          files.remove(name);
+          res.statusCode = 204;
+        }
     }
     await res.close();
   }

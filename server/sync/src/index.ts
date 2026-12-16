@@ -60,6 +60,19 @@ async function scopesOf(request: Request, env: Env): Promise<string[] | null> {
   return found;
 }
 
+/** A daily backup's day: `aupp_backup_YYYY-MM-DD_<device>.enc`. */
+const BACKUP = /^aupp_backup_(\d{4}-\d{2}-\d{2})_[a-z0-9-]+\.enc$/;
+const DAY = 86400000;
+
+/** Days from today (UTC) to the backup's day; null for other files. */
+function backupAge(name: string): number | null {
+  const match = BACKUP.exec(name);
+  if (!match) return null;
+  const day = Date.parse(`${match[1]}T00:00:00Z`);
+  if (Number.isNaN(day)) return null;
+  return Math.floor((Date.now() - day) / DAY);
+}
+
 const stripQuotes = (etag: string) => etag.trim().replace(/^W\//, "").replace(/^"|"$/g, "");
 
 async function files(request: Request, env: Env, space: string, rest: string[]): Promise<Response> {
@@ -96,6 +109,10 @@ async function files(request: Request, env: Env, space: string, rest: string[]):
       });
     }
     case "PUT": {
+      // Only today's backup is written (a day of slack for time zones):
+      // a stolen token cannot rewrite the history.
+      const age = backupAge(name);
+      if (age !== null && (age > 1 || age < -1)) return json(409, { error: "kept" });
       const ifMatch = request.headers.get("If-Match");
       const ifNoneMatch = request.headers.get("If-None-Match");
       if (!ifMatch && ifNoneMatch !== "*") return json(428, { error: "precondition required" });
@@ -110,9 +127,13 @@ async function files(request: Request, env: Env, space: string, rest: string[]):
       if (!written) return json(412, { error: "changed" });
       return json(200, { etag: written.httpEtag }, { ETag: written.httpEtag });
     }
-    case "DELETE":
+    case "DELETE": {
+      // Backups go only after 90 days, as the app prunes them.
+      const age = backupAge(name);
+      if (age !== null && age <= 90) return json(409, { error: "kept" });
       await env.FILES.delete(key);
       return new Response(null, { status: 204 });
+    }
     default:
       return json(405, { error: "method" });
   }
