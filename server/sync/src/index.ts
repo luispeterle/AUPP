@@ -29,7 +29,7 @@ const PAGE_HEADERS: Record<string, string> = {
     "connect-src 'self' https://fonts.gstatic.com",
     "worker-src 'self' blob:",
     "frame-ancestors 'none'",
-    "base-uri 'none'",
+    "base-uri 'self'",
     "form-action 'none'",
   ].join("; "),
   "Referrer-Policy": "no-referrer",
