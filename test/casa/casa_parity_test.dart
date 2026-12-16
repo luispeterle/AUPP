@@ -3,10 +3,8 @@
 // exactly when the app did), and every read answers the same. The server
 // is the real binary (server/casa), on a copy of a database the app itself
 // created.
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:aupp/casa/casa-client.dart';
 import 'package:aupp/casa/casa-database.dart';
 import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
@@ -15,14 +13,12 @@ import 'package:aupp/models/recurrent-period.dart';
 import 'package:aupp/models/recurrent-record-pattern.dart';
 import 'package:aupp/services/database/database-interface.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
-import 'package:aupp/services/database/sqlite-migration-service.dart';
 import 'package:aupp/services/service-config.dart';
-import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 
+import 'casa_server.dart';
 import 'parity_fixture.dart';
 
 /// Set by a trigger with the clock of whoever wrote: never the same.
@@ -30,7 +26,7 @@ const _clockColumns = {'last_used'};
 
 void main() {
   late Directory dir;
-  late Process server;
+  late StartedCasa casa;
   late Database local;
   late String serverFile;
   final remote = CasaDatabase.forSpace('eu');
@@ -40,69 +36,18 @@ void main() {
     ServiceConfig.localTimezone = 'America/Sao_Paulo';
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
-    final build = await Process.run('cargo', [
-      'build',
-      '--manifest-path',
-      'server/casa/Cargo.toml',
-    ]);
-    expect(build.exitCode, 0, reason: '${build.stderr}');
-
-    // One empty database made by the app, copied to the server.
     dir = await Directory.systemTemp.createTemp('casa-paridade');
     final localFile = '${dir.path}/local.db';
-    final created = await databaseFactory.openDatabase(
-      localFile,
-      options: OpenDatabaseOptions(
-        version: SqliteDatabase.version,
-        onCreate: SqliteMigrationService.onCreate,
-      ),
-    );
-    await created.close();
-    await Directory('${dir.path}/dados/bancos').create(recursive: true);
-    serverFile = '${dir.path}/dados/bancos/eu.db';
-    await File(localFile).copy(serverFile);
+    // One empty database made by the app, a copy of it on the server.
+    await createAppDatabase(localFile);
+    casa = await startCasaServer({'eu': localFile});
+    serverFile = casa.fileOf('eu');
     local = await databaseFactory.openDatabase(localFile);
     SqliteDatabase.setDatabaseForTesting(local);
-
-    await File('${dir.path}/dados/usuarios.json').writeAsString(
-      jsonEncode({
-        'teste': {
-          'auth': sha256.convert(utf8.encode('abc')).toString(),
-          'scopes': ['eu'],
-        },
-      }),
-    );
-    final port = 7600 + DateTime.now().millisecond % 300;
-    server = await Process.start(
-      'server/casa/target/debug/aupp-casa',
-      [],
-      environment: {
-        'AUPP_DADOS': '${dir.path}/dados',
-        'AUPP_PORTA': '$port',
-        'RUST_LOG': 'warn',
-      },
-    );
-    server.stderr.transform(utf8.decoder).listen(stderr.write);
-    final base = Uri.parse('http://127.0.0.1:$port');
-    http.Response? login;
-    for (var i = 0; i < 50 && login == null; i++) {
-      try {
-        login = await http.post(
-          base.replace(path: '/v1/login'),
-          headers: {'content-type': 'application/json'},
-          body: jsonEncode({'user': 'teste', 'auth': 'abc', 'device': 'app'}),
-        );
-      } on SocketException {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      }
-    }
-    final token = jsonDecode(login!.body)['token'] as String;
-    CasaClient.instance = CasaClient(base, () => token, device: 'Teste');
   });
 
   tearDownAll(() async {
-    await CasaClient.instance?.close();
-    server.kill();
+    await casa.stop();
     await dir.delete(recursive: true);
   });
 
