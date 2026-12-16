@@ -8,6 +8,7 @@ pub mod limite;
 pub mod marcas;
 pub mod modelos;
 pub mod motor;
+pub mod pessoas;
 pub mod titulo;
 
 #[cfg(test)]
