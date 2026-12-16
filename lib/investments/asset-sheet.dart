@@ -1,3 +1,4 @@
+import 'package:aupp/casa/portable-prefs.dart';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -12,7 +13,6 @@ import 'package:aupp/investments/stock-catalog.dart';
 import 'package:aupp/investments/yahoo-chart.dart';
 import 'package:aupp/services/crypto-quote-service.dart';
 import 'package:aupp/services/logger.dart';
-import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 
 /// [bdr]: a company abroad through its BDR, analysed at the SEC. [fund]: a
@@ -553,10 +553,10 @@ class AssetNotes {
   });
 
   static AssetNotes load() => decode(
-    ServiceConfig.sharedPreferences?.getString(PreferencesKeys.assetNotes),
+    PortablePrefs.getString(PreferencesKeys.assetNotes),
   );
 
-  Future<void> save() async => ServiceConfig.sharedPreferences?.setString(
+  Future<void> save() async => PortablePrefs.setString(
     PreferencesKeys.assetNotes,
     encode(),
   );

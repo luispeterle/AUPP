@@ -1,3 +1,4 @@
+import 'package:aupp/casa/portable-prefs.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -6,7 +7,6 @@ import 'package:aupp/people/spaces.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/dinzo/dinzo-taxes.dart';
 import 'package:aupp/services/logger.dart';
-import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:flutter/foundation.dart';
 
@@ -43,7 +43,7 @@ class People {
   static final changes = ValueNotifier<int>(0);
 
   static Map<String, dynamic> _read() {
-    final raw = ServiceConfig.sharedPreferences?.getString(
+    final raw = PortablePrefs.getString(
       PreferencesKeys.people,
     );
     if (raw == null) return {};
@@ -57,7 +57,7 @@ class People {
   }
 
   static Future<void> _write(Map<String, dynamic> json) async {
-    await ServiceConfig.sharedPreferences?.setString(
+    await PortablePrefs.setString(
       PreferencesKeys.people,
       jsonEncode(json),
     );

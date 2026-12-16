@@ -1,3 +1,4 @@
+import 'package:aupp/casa/portable-prefs.dart';
 import 'package:aupp/casa/casa-database.dart';
 import 'package:aupp/casa/casa-sql.dart';
 import 'package:aupp/services/app-platform.dart';
@@ -333,11 +334,11 @@ class DinzoSyncService {
   }
 
   static DinzoConfig loadConfig() => DinzoConfig.fromJsonString(
-    ServiceConfig.sharedPreferences?.getString(PreferencesKeys.dinzoConfig),
+    PortablePrefs.getString(PreferencesKeys.dinzoConfig),
   );
 
   static Future<void> saveConfig(DinzoConfig config) async {
-    await ServiceConfig.sharedPreferences!.setString(
+    await PortablePrefs.setString(
       PreferencesKeys.dinzoConfig,
       config.toJsonString(),
     );

@@ -1,4 +1,4 @@
-import 'package:aupp/services/service-config.dart';
+import 'package:aupp/casa/portable-prefs.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/people/owner-move.dart';
@@ -132,7 +132,7 @@ class DinzoAutoSync {
       // new; the mark goes to the others with the preferences.
       final month = '${now.year}-${now.month.toString().padLeft(2, '0')}';
       final wholeMonth =
-          ServiceConfig.sharedPreferences?.getString(PreferencesKeys.dinzoFullMonth) !=
+          PortablePrefs.getString(PreferencesKeys.dinzoFullMonth) !=
           month;
       if (wholeMonth) {
         _status = const DinzoAutoSyncStatus(
@@ -145,7 +145,7 @@ class DinzoAutoSync {
         await Spaces.runInSpace(space, () => _runSpace(force, now, whole: wholeMonth));
       }
       if (wholeMonth) {
-        await ServiceConfig.sharedPreferences?.setString(
+        await PortablePrefs.setString(
           PreferencesKeys.dinzoFullMonth,
           month,
         );

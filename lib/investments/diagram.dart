@@ -1,8 +1,8 @@
+import 'package:aupp/casa/portable-prefs.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 
 import 'investments-analytics.dart';
@@ -1126,7 +1126,7 @@ class DiagramState {
   });
 
   static DiagramState load() => DiagramState.decode(
-    ServiceConfig.sharedPreferences?.getString(
+    PortablePrefs.getString(
       PreferencesKeys.portfolioDiagram,
     ),
   );
@@ -1136,7 +1136,7 @@ class DiagramState {
   static final revision = ValueNotifier<int>(0);
 
   Future<void> save() async {
-    final saved = ServiceConfig.sharedPreferences?.setString(
+    final saved = PortablePrefs.setString(
       PreferencesKeys.portfolioDiagram,
       encode(),
     );

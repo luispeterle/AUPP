@@ -1,7 +1,7 @@
+import 'package:aupp/casa/portable-prefs.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/disguise/calculator-gate.dart';
-import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 
 /// Configurações → "Disfarce e demonstração". The calculator disguise
@@ -18,7 +18,7 @@ class _DisguiseSettingsPageState extends State<DisguiseSettingsPage> {
   bool _enabled = CalculatorGate.enabled;
 
   Future<void> _setEnabled(bool on) async {
-    await ServiceConfig.sharedPreferences?.setBool(
+    await PortablePrefs.setBool(
       PreferencesKeys.disguiseEnabled,
       on,
     );
