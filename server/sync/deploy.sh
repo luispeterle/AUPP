@@ -25,9 +25,11 @@ git -C ../.. worktree add --detach "$work/aupp" HEAD >/dev/null
   flutter build web --wasm --release --no-web-resources-cdn \
     --dart-define=AUPP_SERVER="https://$WEB_HOST"
 )
-# Nothing private may be in what goes public.
-if grep -rqi "private_extensions/\|nikos" "$work/aupp/build/web" 2>/dev/null; then
-  echo "O build web tem algo privado: parei"; exit 1
+# Nothing private may be in what goes public: the extensions must be the
+# public stub of the clean checkout, not the ones in private/.
+if ! grep -q '"rootUri": "../packages/private_extensions"' \
+    "$work/aupp/.dart_tool/package_config.json"; then
+  echo "O build web não usou as extensões públicas: parei"; exit 1
 fi
 npx wrangler deploy --domain "$SYNC_HOST" --domain "$WEB_HOST" \
   --assets "$work/aupp/build/web" --var "WEB_HOST:$WEB_HOST"
