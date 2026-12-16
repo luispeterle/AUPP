@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "build": "./build.sh",
+    "test": "./build.sh && vitest run",
     "deploy": "./deploy.sh"
   },
   "devDependencies": {
