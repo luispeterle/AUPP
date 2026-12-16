@@ -1,0 +1,150 @@
+// The AUPP sync server. It keeps the files each device seals (AES-256-GCM
+// with a key that never leaves the devices) in R2, one folder per space
+// (person), and lets a device read and write only the spaces its token
+// allows. It never sees a key, an amount or a name: only sealed bytes.
+
+export interface Env {
+  FILES: R2Bucket;
+  /** JSON: { "<sha256 hex of a token>": ["<space>", ..., "dinzo"?] } */
+  TOKENS: string;
+  /** The Dinzo API key, for the bridge (tokens with the "dinzo" scope). */
+  DINZO_KEY?: string;
+  AUTH_FAILURES: RateLimit;
+}
+
+const NAME = /^[a-z0-9][a-z0-9._-]{0,80}$/;
+const MAX_BODY = 50 * 1024 * 1024;
+
+/** The scope that lets a token use the Dinzo bridge; never a space. */
+export const DINZO_SCOPE = "dinzo";
+
+const json = (status: number, body: unknown, headers: HeadersInit = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers },
+  });
+
+const denied = (status: 401 | 403) => json(status, { error: "denied" });
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Equal in constant time: every token is compared, with no early exit. */
+function sameText(a: string, b: string): boolean {
+  const x = new TextEncoder().encode(a);
+  const y = new TextEncoder().encode(b);
+  if (x.length !== y.length) return false;
+  return crypto.subtle.timingSafeEqual(x, y);
+}
+
+/** The scopes of the request's token, or null when it has none valid. */
+async function scopesOf(request: Request, env: Env): Promise<string[] | null> {
+  const header = request.headers.get("Authorization") ?? "";
+  const match = /^Bearer (.+)$/.exec(header);
+  if (!match) return null;
+  const hash = await sha256Hex(match[1]);
+  let tokens: Record<string, unknown>;
+  try {
+    tokens = JSON.parse(env.TOKENS ?? "{}");
+  } catch {
+    return null;
+  }
+  let found: string[] | null = null;
+  for (const [known, scopes] of Object.entries(tokens)) {
+    if (sameText(known, hash) && Array.isArray(scopes)) {
+      found = scopes.filter((s): s is string => typeof s === "string");
+    }
+  }
+  return found;
+}
+
+const stripQuotes = (etag: string) => etag.trim().replace(/^W\//, "").replace(/^"|"$/g, "");
+
+async function files(request: Request, env: Env, space: string, rest: string[]): Promise<Response> {
+  const prefix = `${space}/`;
+  if (rest.length === 0) {
+    if (request.method !== "GET") return json(405, { error: "method" });
+    const files: { name: string; size: number; etag: string; uploaded: string }[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await env.FILES.list({ prefix, cursor });
+      for (const o of page.objects) {
+        files.push({ name: o.key.slice(prefix.length), size: o.size, etag: o.httpEtag, uploaded: o.uploaded.toISOString() });
+      }
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+    return json(200, { files });
+  }
+  if (rest.length !== 1) return json(400, { error: "name" });
+  let name: string;
+  try {
+    name = decodeURIComponent(rest[0]);
+  } catch {
+    return json(400, { error: "name" });
+  }
+  if (!NAME.test(name)) return json(400, { error: "name" });
+  const key = prefix + name;
+
+  switch (request.method) {
+    case "GET": {
+      const object = await env.FILES.get(key);
+      if (!object) return json(404, { error: "missing" });
+      return new Response(object.body, {
+        headers: { ETag: object.httpEtag, "Content-Type": "application/octet-stream", "Cache-Control": "no-store" },
+      });
+    }
+    case "PUT": {
+      const ifMatch = request.headers.get("If-Match");
+      const ifNoneMatch = request.headers.get("If-None-Match");
+      if (!ifMatch && ifNoneMatch !== "*") return json(428, { error: "precondition required" });
+      const length = Number(request.headers.get("Content-Length") ?? "0");
+      if (length > MAX_BODY) return json(413, { error: "too large" });
+      const body = await request.arrayBuffer();
+      if (body.byteLength > MAX_BODY) return json(413, { error: "too large" });
+      const onlyIf = ifMatch
+        ? { etagMatches: stripQuotes(ifMatch) }
+        : new Headers({ "If-None-Match": "*" });
+      const written = await env.FILES.put(key, body, { onlyIf });
+      if (!written) return json(412, { error: "changed" });
+      return json(200, { etag: written.httpEtag }, { ETag: written.httpEtag });
+    }
+    case "DELETE":
+      await env.FILES.delete(key);
+      return new Response(null, { status: 204 });
+    default:
+      return json(405, { error: "method" });
+  }
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const parts = url.pathname.split("/").filter((p) => p !== "");
+
+    if (request.method === "GET" && url.pathname === "/v1/health") return json(200, { ok: true });
+
+    const scopes = await scopesOf(request, env);
+    if (!scopes) {
+      const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+      const { success } = await env.AUTH_FAILURES.limit({ key: ip });
+      return success ? denied(401) : json(429, { error: "slow down" });
+    }
+
+    if (parts[0] !== "v1") return json(404, { error: "not found" });
+
+    if (parts[1] === "spaces" && parts.length === 2 && request.method === "GET") {
+      return json(200, { spaces: scopes.filter((s) => s !== DINZO_SCOPE) });
+    }
+
+    if (parts[1] === "s" && parts[3] === "files") {
+      const space = parts[2] ?? "";
+      if (!NAME.test(space)) return json(400, { error: "name" });
+      if (space === DINZO_SCOPE || !scopes.includes(space)) return denied(403);
+      return files(request, env, space, parts.slice(4));
+    }
+
+    return json(404, { error: "not found" });
+  },
+} satisfies ExportedHandler<Env>;
