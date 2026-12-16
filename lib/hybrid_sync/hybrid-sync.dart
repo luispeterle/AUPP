@@ -1,4 +1,3 @@
-import 'package:aupp/components/startup-screen.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:http/http.dart' as http;
 import 'package:aupp/hybrid_sync/login-crypto.dart';
@@ -859,7 +858,6 @@ class HybridSync {
       // Replacing everything without a choice by the user only when there is
       // nothing here to lose. Otherwise both sides join, if a base is known.
       if (pending || (action == SyncAction.apply && await _localIsEmpty())) {
-        StartupScreen.step.value = 'Aplicando os dados que chegaram…';
         await _apply(remote);
       } else if (action == SyncAction.apply || action == SyncAction.conflict) {
         final ancestor = await _ancestorFor(remote.header);
