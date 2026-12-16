@@ -14,7 +14,7 @@ import 'package:aupp/services/home-widget-service.dart';
 import 'package:aupp/services/logger.dart';
 
 import '../models/wallet.dart';
-import '../accounts/accounts-sheet.dart';
+import '../accounts/accounts-page.dart';
 import '../accounts/money-accounts.dart';
 import '../services/service-config.dart';
 import 'components/days-summary-box-card.dart';
@@ -605,7 +605,7 @@ class TabRecordsState extends State<TabRecords> {
 
   Future<void> _showAccounts() async {
     final before = MoneyAccounts.changes.value;
-    await AccountsSheet.show(context);
+    await AccountsPage.open(context);
     if (MoneyAccounts.changes.value == before || !mounted) return;
     await _controller.updateRecurrentRecordsAndFetchRecords();
     setState(() {});

@@ -215,6 +215,9 @@ class DashboardCache {
   static DashboardData? get last => _last;
   static DashboardData? _last;
 
+  /// Uses [data] from now on, without saving it.
+  static void use(DashboardData? data) => _last = data;
+
   static Future<DashboardData?> load() async {
     try {
       final file = await _file();

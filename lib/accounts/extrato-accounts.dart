@@ -5,25 +5,18 @@ import 'package:aupp/fiscal/fiscal-page.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:flutter/material.dart';
 
-/// The person's accounts and those of each company, each with a switch
+/// The main person's accounts and those of each company, each with a switch
 /// (what the Extrato shows), and the names and documents of each one (how
-/// the Dinzo sync tells money between own accounts). Opened from the person
-/// button and from the Dinzo settings.
-class AccountsSheet extends StatefulWidget {
-  const AccountsSheet({super.key});
-
-  static Future<void> show(BuildContext context) => showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (_) => const AccountsSheet(),
-  );
+/// the Dinzo sync tells money between own accounts). A section of the
+/// accounts page ([AccountsPage]).
+class ExtratoAccounts extends StatefulWidget {
+  const ExtratoAccounts({super.key});
 
   @override
-  State<AccountsSheet> createState() => _AccountsSheetState();
+  State<ExtratoAccounts> createState() => _ExtratoAccountsState();
 }
 
-class _AccountsSheetState extends State<AccountsSheet> {
+class _ExtratoAccountsState extends State<ExtratoAccounts> {
   /// Every bank account the records have, by catalogue name.
   List<String> _banks = [];
   List<Company> _companies = [];
@@ -275,61 +268,42 @@ class _AccountsSheetState extends State<AccountsSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.85,
+    if (!_loaded) {
+      return const Padding(
+        padding: EdgeInsets.all(32),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ..._group(
+          title: 'Pessoal',
+          icon: Icons.person_outline,
+          banks: _personal,
+          ids: _personalIds,
         ),
-        child: !_loaded
-            ? const Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            : ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.only(bottom: 16),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
-                    child: Text('Contas', style: theme.textTheme.titleLarge),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                    child: Text(
-                      'O Extrato mostra só as contas ligadas.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                  ..._group(
-                    title: 'Pessoal',
-                    icon: Icons.person_outline,
-                    banks: _personal,
-                    ids: _personalIds,
-                  ),
-                  for (final company in _companies)
-                    ..._group(
-                      title: company.name,
-                      icon: Icons.business_outlined,
-                      banks: company.banks,
-                      ids: company.ids,
-                      onMenu: () => _companyMenu(company),
-                      onOpen: () => _openTaxes(company),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () => _newCompany(),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Nova empresa'),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-      ),
+        for (final company in _companies)
+          ..._group(
+            title: company.name,
+            icon: Icons.business_outlined,
+            banks: company.banks,
+            ids: company.ids,
+            onMenu: () => _companyMenu(company),
+            onOpen: () => _openTaxes(company),
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => _newCompany(),
+              icon: const Icon(Icons.add),
+              label: const Text('Nova empresa'),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
