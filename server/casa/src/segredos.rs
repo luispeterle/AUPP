@@ -1,5 +1,5 @@
 //! Os segredos do servidor, um por arquivo, em `AUPP_SEGREDOS` (padrão `~/Drive/AUPP/segredos`): `dinzo.txt`,
-//! `brapi.txt`, `sec.txt`, `r2.txt` e `chaves/<espaço>.txt`. Nunca vão para o log.
+//! `brapi.txt`, `sec.txt`, `r2.txt`, `worker.txt` (o endereço do Worker) e `chaves/<espaço>.txt`. Nunca vão para o log.
 
 use std::path::PathBuf;
 

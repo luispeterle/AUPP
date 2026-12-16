@@ -1,6 +1,7 @@
 //! Servidor de casa do AUPP: dono do banco; os aparelhos só pedem.
 
 pub mod acesso;
+pub mod backup;
 pub mod bancos;
 pub mod config;
 pub mod dinzo;

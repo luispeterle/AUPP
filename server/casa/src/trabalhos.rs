@@ -26,10 +26,13 @@ pub const DINZO_RAPIDA: &str = "dinzo_rapida";
 pub const DINZO_COMPLETA: &str = "dinzo_completa";
 pub const CARTEIRA: &str = "carteira";
 pub const RECORRENTES: &str = "recorrentes";
+pub const BACKUP: &str = "backup";
 
 /// A rápida a cada 3 h; a carteira a partir das 6 h.
 const HORAS_ENTRE_RAPIDAS: i64 = 3;
 const HORA_DA_CARTEIRA: u32 = 6;
+/// O backup do dia, de madrugada (com o dia anterior inteiro).
+const HORA_DO_BACKUP: u32 = 3;
 
 /// O que já rodou, de cada trabalho em cada espaço: quando, e o mês da completa.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -46,7 +49,11 @@ pub fn devidos(agora: NaiveDateTime, feitos: &HashMap<String, Feito>, com_dinzo:
     if ultimo(RECORRENTES).is_none_or(|u| u.date() != hoje) {
         v.push(RECORRENTES);
     }
+    let backup = agora.hour() >= HORA_DO_BACKUP && ultimo(BACKUP).is_none_or(|u| u.date() != hoje);
     if !com_dinzo {
+        if backup {
+            v.push(BACKUP);
+        }
         return v;
     }
     let mes = format!("{}-{:02}", hoje.year(), hoje.month());
@@ -57,6 +64,9 @@ pub fn devidos(agora: NaiveDateTime, feitos: &HashMap<String, Feito>, com_dinzo:
     }
     if agora.hour() >= HORA_DA_CARTEIRA && ultimo(CARTEIRA).is_none_or(|u| u.date() != hoje) {
         v.push(CARTEIRA);
+    }
+    if backup {
+        v.push(BACKUP);
     }
     v
 }
@@ -391,6 +401,20 @@ pub fn recorrentes(estado: &Arc<Estado>, espaco: &str) -> Result<usize, Erro> {
     Ok(n)
 }
 
+/// O backup cifrado do dia no R2.
+pub async fn backup(estado: &Arc<Estado>, espaco: &str) -> Result<(), String> {
+    let r = crate::backup::enviar(estado, espaco).await;
+    match &r {
+        Ok(texto) => {
+            let _ = estado.trabalhos.marcar(BACKUP, espaco, "feito", texto, true);
+        }
+        Err(e) => {
+            let _ = estado.trabalhos.marcar(BACKUP, espaco, "erro", e, false);
+        }
+    }
+    r.map(|_| ())
+}
+
 /// Uma volta do agendador: em cada espaço, o que venceu.
 pub async fn volta(estado: &Arc<Estado>) {
     let com_dinzo = dinzo(estado).is_some();
@@ -408,6 +432,7 @@ pub async fn volta(estado: &Arc<Estado>) {
                 RECORRENTES => recorrentes(estado, &espaco).map(|_| ()).map_err(|e| e.to_string()),
                 DINZO_COMPLETA => sincronizar(estado, &espaco, true, "auto").await.map(|_| ()),
                 DINZO_RAPIDA => sincronizar(estado, &espaco, false, "auto").await.map(|_| ()),
+                BACKUP => backup(estado, &espaco).await,
                 _ => carteira(estado, &espaco).await,
             };
             if let Err(e) = r {
@@ -466,9 +491,11 @@ mod testes {
     fn pc_volta_depois_de_dias_roda_cada_um_uma_vez() {
         let antes = em(2026, 12, 10, 9);
         let feitos: HashMap<String, Feito> = [RECORRENTES, DINZO_COMPLETA, DINZO_RAPIDA, CARTEIRA].iter().map(|n| (n.to_string(), feito(antes))).collect();
-        assert_eq!(devidos(em(2026, 12, 16, 10), &feitos, true), [RECORRENTES, DINZO_RAPIDA, CARTEIRA]);
-        // Sem a Dinzo, só as recorrentes.
-        assert_eq!(devidos(em(2026, 12, 16, 10), &feitos, false), [RECORRENTES]);
+        assert_eq!(devidos(em(2026, 12, 16, 10), &feitos, true), [RECORRENTES, DINZO_RAPIDA, CARTEIRA, BACKUP]);
+        // Sem a Dinzo, as recorrentes e o backup.
+        assert_eq!(devidos(em(2026, 12, 16, 10), &feitos, false), [RECORRENTES, BACKUP]);
+        // Antes das 3 h, o backup espera.
+        assert_eq!(devidos(em(2026, 12, 16, 2), &feitos, false), [RECORRENTES]);
     }
 
     #[test]
@@ -485,6 +512,7 @@ mod testes {
             (RECORRENTES, em(2026, 12, 16, 0)),
             (DINZO_COMPLETA, em(2026, 12, 1, 3)),
             (DINZO_RAPIDA, em(2026, 12, 16, 4)),
+            (BACKUP, em(2026, 12, 16, 3)),
         ]
         .iter()
         .map(|(n, t)| (n.to_string(), feito(*t)))
