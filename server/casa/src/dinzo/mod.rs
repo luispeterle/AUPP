@@ -9,3 +9,6 @@ pub mod marcas;
 pub mod modelos;
 pub mod motor;
 pub mod titulo;
+
+#[cfg(test)]
+mod motor_testes;
