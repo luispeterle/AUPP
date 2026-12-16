@@ -1,6 +1,10 @@
 // Syncing through the server: conditional sends, a device that arrives
 // second joins and sends again, no network keeps the change to send, and a
 // refused token stops (made-up data, a local stand-in for the server).
+// Each key is 600k PBKDF2 rounds: slow under the whole suite's load.
+@Timeout(Duration(minutes: 2))
+library;
+
 import 'dart:convert';
 import 'dart:io';
 

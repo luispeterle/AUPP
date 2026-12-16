@@ -1,6 +1,10 @@
 // One file and one key per person; nothing of one space goes into another's
 // file, and a space that is not this install's home never touches its
 // preferences (made-up people, data and keys; a local stand-in server).
+// Each key is 600k PBKDF2 rounds: slow under the whole suite's load.
+@Timeout(Duration(minutes: 2))
+library;
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';

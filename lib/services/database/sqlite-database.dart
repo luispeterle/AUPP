@@ -259,7 +259,11 @@ class SqliteDatabase implements DatabaseInterface {
     try {
       db = await databaseFactory.openDatabase(
         path,
-        options: OpenDatabaseOptions(readOnly: true, singleInstance: false),
+        // Read only forces a second connection, which the browser refuses:
+        // there it is opened as is (a scratch copy, thrown away after).
+        options: AppPlatform.isWeb
+            ? OpenDatabaseOptions()
+            : OpenDatabaseOptions(readOnly: true, singleInstance: false),
       );
       final result = await db.rawQuery('PRAGMA integrity_check');
       if (result.length != 1 || result.first.values.first != 'ok') {
@@ -289,9 +293,6 @@ class SqliteDatabase implements DatabaseInterface {
     }
   }
 
-  /// Puts the file at [incoming] (already checked, in the database directory)
-  /// in place of the live database. The rename is atomic: a crash leaves one
-  /// whole database or the other, never a mix.
   /// The current space's database as bytes: a consistent copy, how the
   /// browser (which has no files) packs and keeps it.
   static Future<Uint8List?> databaseBytes() async {
@@ -350,6 +351,9 @@ class SqliteDatabase implements DatabaseInterface {
     await instance.database;
   }
 
+  /// Puts the file at [incoming] (already checked, in the database directory)
+  /// in place of the live database. The rename is atomic: a crash leaves one
+  /// whole database or the other, never a mix.
   static Future<void> swapDatabaseFile(File incoming) async {
     final open = _db;
     _db = null;
@@ -396,7 +400,11 @@ class SqliteDatabase implements DatabaseInterface {
       if (readOnly) {
         final db = await databaseFactory.openDatabase(
           _path,
-          options: OpenDatabaseOptions(readOnly: true),
+          // The browser refuses read only (a second connection): the app's
+          // own read-only mode still keeps it from writing.
+          options: AppPlatform.isWeb
+              ? OpenDatabaseOptions()
+              : OpenDatabaseOptions(readOnly: true),
         );
         _logger.info('Database opened read-only');
         await onOpened?.call(db);

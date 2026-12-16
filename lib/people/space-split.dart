@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/database/sqlite-migration-service.dart';
@@ -128,7 +129,7 @@ Future<void> _keepOnly(String path, String person, List<int> ids) async {
   final db = await databaseFactory.openDatabase(
     path,
     options: OpenDatabaseOptions(
-      singleInstance: false,
+      singleInstance: !AppPlatform.isWeb,
       version: SqliteDatabase.version,
       onUpgrade: SqliteMigrationService.onUpgradeCopy,
     ),

@@ -1179,7 +1179,7 @@ class HybridSync {
         options: OpenDatabaseOptions(
           version: SqliteDatabase.version,
           onUpgrade: SqliteMigrationService.onUpgradeCopy,
-          singleInstance: false,
+          singleInstance: !AppPlatform.isWeb,
         ),
       );
 
