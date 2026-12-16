@@ -1,3 +1,6 @@
+import 'package:aupp/people/space-prefs.dart';
+import 'package:aupp/casa/casa-client.dart';
+
 import 'dart:convert';
 
 import 'package:aupp/services/local-blobs.dart';
@@ -79,10 +82,11 @@ class DashboardData {
   String? get firstName {
     final person = People.mainPerson;
     final profile = me['profile'] as Map<String, dynamic>? ?? me;
-    final name = (person != People.mainId && People.several
-            ? People.nameOf(person)
-            : profile['name'] as String?)
-        ?.trim();
+    final name =
+        (person != People.mainId && People.several
+                ? People.nameOf(person)
+                : profile['name'] as String?)
+            ?.trim();
     if (name == null || name.isEmpty) return null;
     return name.split(RegExp(r'\s+')).first;
   }
@@ -105,7 +109,8 @@ class DashboardData {
       for (final b in rows) {
         final due = DateTime.tryParse('${b['due_date']}');
         if (due == null || due.isBefore(from) || due.isAfter(to)) continue;
-        final left = (b['amount_due'] as num?)?.toDouble() ??
+        final left =
+            (b['amount_due'] as num?)?.toDouble() ??
             (b['amount'] as num).toDouble();
         if (left <= 0) continue;
         result.add(
@@ -132,18 +137,19 @@ class DashboardData {
 
   /// Subscriptions still running (not cancelled or rejected), [person]'s
   /// only when given.
-  List<ActiveSubscription> activeSubscriptions({String? person}) => subscriptions
-      .where((s) => !const {'CANCELLED', 'REJECTED'}.contains(s['status']))
-      .where((s) => _isOf(s['account_id'] as String?, person))
-      .map(
-        (s) => ActiveSubscription(
-          (s['merchant_name'] as String? ?? '').trim(),
-          (s['amount'] as num).toDouble(),
-          s['charge_day'] as int?,
-          s['cadence'] as String? ?? '',
-        ),
-      )
-      .toList();
+  List<ActiveSubscription> activeSubscriptions({String? person}) =>
+      subscriptions
+          .where((s) => !const {'CANCELLED', 'REJECTED'}.contains(s['status']))
+          .where((s) => _isOf(s['account_id'] as String?, person))
+          .map(
+            (s) => ActiveSubscription(
+              (s['merchant_name'] as String? ?? '').trim(),
+              (s['amount'] as num).toDouble(),
+              s['charge_day'] as int?,
+              s['cadence'] as String? ?? '',
+            ),
+          )
+          .toList();
 
   Map<String, dynamic> toJson() => {
     'bills': bills,
@@ -173,8 +179,9 @@ class DashboardData {
   ) {
     final result = <String, List<Map<String, dynamic>>>{};
     if (overview is! Map) return result;
-    for (final b in ((overview['next_bills'] as List?) ?? const [])
-        .cast<Map<String, dynamic>>()) {
+    for (final b
+        in ((overview['next_bills'] as List?) ?? const [])
+            .cast<Map<String, dynamic>>()) {
       result.putIfAbsent(b['card_account_id'] as String, () => []).add({
         'due_date': b['due_date'],
         'amount': b['amount'],
@@ -215,6 +222,13 @@ class DashboardCache {
   static void use(DashboardData? data) => _last = data;
 
   static Future<DashboardData?> load() async {
+    // With the home server, the copy it keeps.
+    if (CasaClient.instance != null) {
+      final raw = SpacePrefs.getString('dinzo:painel');
+      return _last = raw == null
+          ? null
+          : DashboardData.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    }
     try {
       final file = await _file();
       if (!await file.exists()) return null;

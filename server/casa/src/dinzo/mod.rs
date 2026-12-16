@@ -5,6 +5,7 @@ pub mod aplicar;
 pub mod catalogo;
 pub mod categorias_dinzo;
 pub mod config;
+pub mod copias;
 pub mod dinheiro;
 pub mod impostos;
 pub mod limite;

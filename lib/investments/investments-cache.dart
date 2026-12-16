@@ -1,3 +1,6 @@
+import 'package:aupp/people/space-prefs.dart';
+import 'package:aupp/casa/casa-client.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -54,9 +57,7 @@ class InvestmentsSnapshot {
       return this;
     }
     final mine = DailyMoney.positionsOf(investments, person);
-    final codes = {
-      for (final i in mine) ?i.code?.toUpperCase(),
-    };
+    final codes = {for (final i in mine) ?i.code?.toUpperCase()};
     final balances = accounts.isEmpty
         ? null
         : DailyMoney.balances(accounts, investments, person: person);
@@ -121,6 +122,15 @@ class InvestmentsCache {
   static Future<BlobFile> _file() async => const BlobFile(_fileName);
 
   static Future<InvestmentsSnapshot?> load() async {
+    // With the home server, the copy it keeps (it fetches the positions).
+    if (CasaClient.instance != null) {
+      final raw = SpacePrefs.getString('dinzo:carteira');
+      return raw == null
+          ? null
+          : InvestmentsSnapshot.fromJson(
+              jsonDecode(raw) as Map<String, dynamic>,
+            );
+    }
     try {
       final file = await _file();
       if (!await file.exists()) return null;
@@ -320,11 +330,7 @@ class InvestmentsCache {
       await ConnectionsCache.store(await api.connections());
       final accounts = await api.accounts();
       final investments = await fetch(api, restart: restart);
-      final balances = DailyMoney.balances(
-        accounts,
-        investments,
-        person: null,
-      );
+      final balances = DailyMoney.balances(accounts, investments, person: null);
       final now = DateTime.now();
       final snapshot = InvestmentsSnapshot(
         investments: investments,

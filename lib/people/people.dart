@@ -1,4 +1,7 @@
+import 'package:aupp/people/space-prefs.dart';
+import 'package:aupp/casa/casa-client.dart';
 import 'package:aupp/casa/portable-prefs.dart';
+
 import 'dart:convert';
 import 'dart:math';
 
@@ -43,9 +46,7 @@ class People {
   static final changes = ValueNotifier<int>(0);
 
   static Map<String, dynamic> _read() {
-    final raw = PortablePrefs.getString(
-      PreferencesKeys.people,
-    );
+    final raw = PortablePrefs.getString(PreferencesKeys.people);
     if (raw == null) return {};
     try {
       final json = jsonDecode(raw);
@@ -57,10 +58,7 @@ class People {
   }
 
   static Future<void> _write(Map<String, dynamic> json) async {
-    await PortablePrefs.setString(
-      PreferencesKeys.people,
-      jsonEncode(json),
-    );
+    await PortablePrefs.setString(PreferencesKeys.people, jsonEncode(json));
     changes.value++;
   }
 
@@ -170,8 +168,8 @@ class People {
   /// (who she is in a Pix between her own accounts). The main person's are
   /// the Dinzo config's ([DinzoConfig.selfIdentifiers]).
   static List<String> documentsOf(String personId) => [
-    for (final d in ((_read()['documentos'] as Map?)?[personId] as List?) ??
-        const [])
+    for (final d
+        in ((_read()['documentos'] as Map?)?[personId] as List?) ?? const [])
       if (d is String && d.trim().isNotEmpty) d,
   ];
 
@@ -255,6 +253,16 @@ class ConnectionsCache {
   static Future<BlobFile> _file() async => const BlobFile(_fileName);
 
   static Future<List<DinzoConnection>> load() async {
+    // With the home server, the copy it keeps.
+    if (CasaClient.instance != null) {
+      final raw = SpacePrefs.getString('dinzo:conexoes');
+      return _last = raw == null
+          ? const []
+          : [
+              for (final c in jsonDecode(raw) as List)
+                DinzoConnection.fromJson(c as Map<String, dynamic>),
+            ];
+    }
     try {
       final file = await _file();
       if (!await file.exists()) return _last;
