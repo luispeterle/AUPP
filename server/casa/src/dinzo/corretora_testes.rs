@@ -529,3 +529,57 @@ fn before_the_wallets_explain_each_month_it_is_in_their_balances() {
     let p = sem_par(&[okx], &[registrado], None);
     assert!(p.do_tipo(Tipo::Apagar).next().is_none());
 }
+
+// money_on_the_way_test.dart: what the sync sees leaving
+
+fn a_caminho(tesouro_e_dinheiro: bool, txs: &[Transacao]) -> Vec<(String, String, f64)> {
+    let nu = Conta {
+        id: "nu".into(),
+        tipo: "BANK".into(),
+        titulo: "Nu".into(),
+        banco: Some("Nubank".into()),
+        ..Default::default()
+    };
+    let mut m = Motor::novo(Config { inicio: d(2026, 10, 1), ..Config::default() }, vec![nu], vec![], Some(1));
+    m.carteira_investir = Some(3);
+    m.regras.conta_do_dia = Box::new(|_| true);
+    m.regras.produto_do_dia = if tesouro_e_dinheiro { Box::new(|_, _| true) } else { Box::new(|_, p| p != "Tesouro") };
+    m.a_caminho(txs).into_iter().map(|a| (a.banco, a.produto, a.valor)).collect()
+}
+
+fn saindo(id: &str, tipo: &str, valor: f64, texto: &str) -> Transacao {
+    Transacao {
+        id: id.into(),
+        data: "2026-11-18".into(),
+        tipo: tipo.into(),
+        valor,
+        descricao: texto.into(),
+        conta: "nu".into(),
+        categoria: Some("aplicacao".into()),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn tesouro_and_cdb_kept_as_everyday_money_in_the_bank() {
+    let enviados = a_caminho(
+        true,
+        &[
+            saindo("t", "DEBIT", 9918.49, "Aplicação em Tesouro Direto"),
+            saindo("rdb", "DEBIT", 100.0, "Aplicação RDB"),
+            saindo("volta", "CREDIT", 50.0, "Resgate RDB"),
+        ],
+    );
+    assert_eq!(
+        enviados,
+        [
+            ("Nubank".to_string(), "Tesouro".to_string(), 9918.49),
+            ("Nubank".to_string(), "CDB".to_string(), 100.0)
+        ]
+    );
+}
+
+#[test]
+fn tesouro_chosen_as_an_investment_there_is_an_aporte_not_money() {
+    assert!(a_caminho(false, &[saindo("t", "DEBIT", 9918.49, "Aplicação em Tesouro Direto")]).is_empty());
+}
