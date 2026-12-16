@@ -20,20 +20,26 @@ DatabaseInterface get spaceDatabase => CasaClient.instance != null
     ? CasaDatabase.current
     : SqliteDatabase.instance;
 
+/// Makes [tags] exist with no record using them, in the current space.
+Future<void> addStandaloneTagsHere(Iterable<String> tags) =>
+    CasaClient.instance != null
+    ? CasaDatabase.current.addStandaloneTags(tags)
+    : SqliteDatabase.instance.addStandaloneTags(tags);
+
 /// A space's database on the home server: each method is a request with the
 /// same name, answered with the same rows the local file gives.
 class CasaDatabase implements DatabaseInterface {
-  CasaDatabase.forSpace(this.space);
+  factory CasaDatabase.forSpace(String space) =>
+      _bySpace.putIfAbsent(space, () => CasaDatabase._(space));
+
+  CasaDatabase._(this.space);
 
   final String space;
 
   static final _bySpace = <String, CasaDatabase>{};
 
   /// The database of [Spaces.current].
-  static CasaDatabase get current => _bySpace.putIfAbsent(
-    Spaces.current,
-    () => CasaDatabase.forSpace(Spaces.current),
-  );
+  static CasaDatabase get current => CasaDatabase.forSpace(Spaces.current);
 
   Future<Object?> _call(
     String method, [

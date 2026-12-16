@@ -1,3 +1,5 @@
+import 'package:aupp/casa/casa-sql.dart';
+
 import 'dart:convert';
 import 'dart:math';
 
@@ -328,8 +330,7 @@ class DailyMoney {
 
   /// A sync has already brought the history: the first one must bring it all.
   static Future<bool> started() async {
-    final db = await SqliteDatabase.instance.database;
-    if (db == null) return false;
+    final db = await spaceSqlDatabase();
     final rows = await db.rawQuery(
       "SELECT 1 FROM records WHERE dinzo_id IS NOT NULL "
       "AND dinzo_id NOT LIKE 'livre:%' LIMIT 1",
@@ -340,8 +341,7 @@ class DailyMoney {
   /// A sync has already brought [person]'s records (someone else than the
   /// main person: their wallets have her id).
   static Future<bool> startedFor(String person) async {
-    final db = await SqliteDatabase.instance.database;
-    if (db == null) return false;
+    final db = await spaceSqlDatabase();
     final rows = await db.rawQuery(
       'SELECT 1 FROM records r JOIN wallets w ON r.wallet_id = w.id '
       "WHERE r.dinzo_id IS NOT NULL AND r.dinzo_id NOT LIKE 'livre:%' "
@@ -356,8 +356,7 @@ class DailyMoney {
   /// month; before it, it is inside the wallets' starting balances. Null
   /// before the first one (the first sync).
   static Future<DateTime?> adjustedSince({String? person}) async {
-    final db = await SqliteDatabase.instance.database;
-    if (db == null) return null;
+    final db = await spaceSqlDatabase();
     final who = person ?? People.mainPerson;
     final rows = who == People.mainPerson
         ? await db.rawQuery(
@@ -463,7 +462,7 @@ class DailyMoney {
     DateTime today,
     String person,
   ) async {
-    final sqlite = (await SqliteDatabase.instance.database)!;
+    final sqlite = await spaceSqlDatabase();
     await SqliteDatabase.ensureCategory(sqlite, Category.adjustment());
     final db = ServiceConfig.database;
     final id = adjustmentId(person, today);

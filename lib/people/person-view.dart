@@ -1,4 +1,7 @@
+import 'package:aupp/casa/casa-sql.dart';
+
 import 'dart:async';
+
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
@@ -67,7 +70,6 @@ class PersonView {
     SqliteDatabase.dataChangeNotifier.value++;
   }
 
-
   /// Whether the main person is shown (alone or with everyone): what was hers
   /// before anyone else came, with no owner of its own, shows only then.
   static bool get showsMain {
@@ -85,8 +87,7 @@ class PersonView {
   /// the two columns: it runs after every database write.
   static Future<void> refresh() async {
     try {
-      final db = await SqliteDatabase.instance.database;
-      if (db == null) return;
+      final db = await spaceSqlDatabase();
       _walletPerson = {
         for (final row in await db.rawQuery('SELECT id, person FROM wallets'))
           row['id'] as int: row['person'] as String?,
@@ -151,15 +152,16 @@ class PersonView {
 
   static Record _onOtherCard(Record r) {
     final owner = People.nameOf(personOfRecord(r));
-    final lines = (r.description ?? '')
-        .split('\n')
-        .where(
-          (l) =>
-              l.trim().isNotEmpty &&
-              !l.startsWith(DinzoSyncEngine.buyerPrefix),
-        )
-        .toList()
-      ..add('$otherCardPrefix$owner');
+    final lines =
+        (r.description ?? '')
+            .split('\n')
+            .where(
+              (l) =>
+                  l.trim().isNotEmpty &&
+                  !l.startsWith(DinzoSyncEngine.buyerPrefix),
+            )
+            .toList()
+          ..add('$otherCardPrefix$owner');
     return r.copyWith(description: lines.join('\n'))..otherCardView = true;
   }
 

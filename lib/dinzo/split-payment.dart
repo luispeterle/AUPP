@@ -1,3 +1,5 @@
+import 'package:aupp/casa/casa-sql.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -6,7 +8,6 @@ import 'package:aupp/budget_plan/budget-plan.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
 import 'package:aupp/models/record.dart';
 import 'package:aupp/models/wallet.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/service-config.dart';
 
 /// A purchase paid partly with a caixinha. The
@@ -29,7 +30,7 @@ class SplitPayment {
       (r.value ?? 0) < 0;
 
   static Future<Record?> partOf(Record purchase) async {
-    final db = (await SqliteDatabase.instance.database)!;
+    final db = await spaceSqlDatabase();
     final rows = await db.query(
       'records',
       columns: ['id'],

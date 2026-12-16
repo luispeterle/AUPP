@@ -1,3 +1,7 @@
+import 'package:aupp/casa/casa-client.dart';
+import 'package:aupp/casa/casa-sql.dart';
+
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart';
@@ -38,8 +42,24 @@ class SpacePrefs {
   /// space switch or arriving data): work in a space that is not on screen
   /// (its Dinzo sync) reads its own. A database opened later fills itself
   /// ([fill]).
+  /// The home server's "changed" notices, heard once.
+  static StreamSubscription<CasaChange>? _changes;
+
   static Future<void> load() async {
     SqliteDatabase.onOpened = fill;
+    // With the home server, a write anywhere (another device too) that
+    // touches them reads that space again.
+    if (CasaClient.instance != null) {
+      _changes ??= CasaClient.changes.listen((change) async {
+        if (change.space == '*') {
+          for (final space in Spaces.here) {
+            await fill(CasaSql.forSpace(space));
+          }
+        } else if (change.tables.contains('space_prefs')) {
+          await fill(CasaSql.forSpace(change.space));
+        }
+      });
+    }
     final current = Spaces.current;
     for (final space in {current, ...Spaces.here}) {
       await Spaces.runInSpace(space, () async {
@@ -47,8 +67,8 @@ class SpacePrefs {
         // fill themselves when they open.
         try {
           final db = space == current
-              ? await SqliteDatabase.instance.database
-              : SqliteDatabase.openHandle;
+              ? await spaceSqlDatabase()
+              : spaceOpenHandle;
           if (db != null) await fill(db);
         } catch (e, st) {
           _logger.handle(e, st, 'Could not read the space preferences');
@@ -81,7 +101,7 @@ class SpacePrefs {
   }
 
   static String? _raw(String key) {
-    final db = SqliteDatabase.openHandle;
+    final db = spaceOpenHandle;
     final values = db == null ? null : _cache[db];
     if (values != null && values.containsKey(key)) return values[key];
     return _onHome ? _fromPreferences(key) : null;
@@ -105,9 +125,9 @@ class SpacePrefs {
   static Future<void> setString(String key, String? value) async {
     // Together is only to look at: no one's preferences change there.
     if (Spaces.together) return;
-    var db = SqliteDatabase.openHandle;
+    var db = spaceOpenHandle;
     // Another person's never fall back to this device's preferences.
-    if (db == null && !_onHome) db = await SqliteDatabase.instance.database;
+    if (db == null && !_onHome) db = await spaceSqlDatabase();
     if (db == null) {
       final prefs = ServiceConfig.sharedPreferences;
       if (value == null) {
@@ -136,7 +156,9 @@ class SpacePrefs {
   /// The current space's values, for the JSON backup.
   static Map<String, Object> export() => {
     for (final key in keys)
-      if (_lists.contains(key) ? getStringList(key) != null : getString(key) != null)
+      if (_lists.contains(key)
+          ? getStringList(key) != null
+          : getString(key) != null)
         key: _lists.contains(key) ? getStringList(key)! : getString(key)!,
   };
 

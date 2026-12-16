@@ -58,17 +58,19 @@ _Sql _delete(String table, String? where, List<Object?>? whereArgs) => (
 /// server with the logic around it). A transaction, a cursor and the like
 /// are not available ([UnsupportedError]).
 class CasaSql implements Database {
-  CasaSql.forSpace(this.space);
+  /// One per space: what keeps things per database (the space
+  /// preferences' cache) finds the same one.
+  factory CasaSql.forSpace(String space) =>
+      _bySpace.putIfAbsent(space, () => CasaSql._(space));
+
+  CasaSql._(this.space);
 
   final String space;
 
   static final _bySpace = <String, CasaSql>{};
 
   /// The one of [Spaces.current].
-  static CasaSql get current => _bySpace.putIfAbsent(
-    Spaces.current,
-    () => CasaSql.forSpace(Spaces.current),
-  );
+  static CasaSql get current => CasaSql.forSpace(Spaces.current);
 
   Future<Object?> _call(String method, Map<String, Object?> args) =>
       CasaClient.instance!.call(space, method, args);
