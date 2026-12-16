@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:aupp/services/local-blobs.dart';
 import 'package:aupp/services/logger.dart';
 
@@ -47,7 +48,7 @@ class BenchmarkRates {
   /// Today's dollar in reais (PTAX, SGS 1), once per run. Null offline.
   static Future<double?> dollar() async {
     if (_dollar != null) return _dollar;
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    final client = http.Client();
     try {
       final now = DateTime.now();
       final rates = await _series(
@@ -122,8 +123,7 @@ class BenchmarkRates {
         )) {
       return cached;
     }
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 20);
+    final client = http.Client();
     try {
       final rates = BenchmarkRates(
         await _series(client, _selicSeries, start, now),
@@ -150,7 +150,7 @@ class BenchmarkRates {
       '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 
   static Future<Map<DateTime, double>> _series(
-    HttpClient client,
+    http.Client client,
     int series,
     DateTime from,
     DateTime to,
@@ -159,9 +159,8 @@ class BenchmarkRates {
       'https://api.bcb.gov.br/dados/serie/bcdata.sgs.$series/dados'
       '?formato=json&dataInicial=${_br(from)}&dataFinal=${_br(to)}',
     );
-    final request = await client.getUrl(uri);
-    final response = await request.close().timeout(const Duration(seconds: 60));
-    final body = await response.transform(utf8.decoder).join();
+    final response = await client.get(uri).timeout(const Duration(seconds: 60));
+    final body = utf8.decode(response.bodyBytes);
     if (response.statusCode != 200) {
       throw HttpException('BCB ${response.statusCode}', uri: uri);
     }

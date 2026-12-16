@@ -1,3 +1,4 @@
+import 'package:aupp/services/relay-client.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/dinzo/dinzo-settings-page.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
@@ -22,8 +23,10 @@ class _IntegrationsItemState extends State<IntegrationsItem>
     lowerBound: 0.25,
   );
 
+  /// With the server the keys live there: nothing is missing here.
   bool get _missingKey =>
-      DinzoSyncService.apiKey == null || BrapiApi.key == null;
+      !RelayClient.relaying &&
+      (DinzoSyncService.apiKey == null || BrapiApi.key == null);
 
   void _update() {
     if (_missingKey) {

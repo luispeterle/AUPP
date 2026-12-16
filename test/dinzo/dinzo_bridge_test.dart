@@ -55,12 +55,17 @@ void main() {
     expect(seen.single.$2, isNot(contains('dz_')));
   });
 
-  test('a local key wins: the bridge is only without one', () async {
+  test('with the bridge on, the bridge wins over a local key', () async {
     await ServiceConfig.sharedPreferences!.setBool(
       PreferencesKeys.dinzoBridge,
       true,
     );
     await Secrets.write(Secrets.dinzoKey, 'dz_live_local');
+    expect(DinzoSyncService.apiKey, DinzoApi.bridgeKey);
+    await ServiceConfig.sharedPreferences!.setBool(
+      PreferencesKeys.dinzoBridge,
+      false,
+    );
     expect(DinzoSyncService.apiKey, 'dz_live_local');
   });
 }

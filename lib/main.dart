@@ -1,3 +1,5 @@
+import 'package:http/http.dart' as http;
+import 'package:aupp/services/relay-client.dart';
 import 'package:aupp/hybrid_sync/login-page.dart';
 import 'package:sqflite/sqflite.dart' show databaseFactory;
 import 'package:aupp/services/web/web-database-factory.dart';
@@ -85,7 +87,11 @@ void _handlePendingQuickAction() {
       });
 }
 
-main() async {
+/// Every HTTP call goes through [RelayClient]: with the sync server, the
+/// public APIs go through it.
+Future<void> main() => http.runWithClient(_main, RelayClient.new);
+
+Future<void> _main() async {
   // Background isolates' plugins: there are none in the browser.
   if (!AppPlatform.isWeb) DartPluginRegistrant.ensureInitialized();
   // The browser's sqlite, before anything (the caches too) opens a database.
