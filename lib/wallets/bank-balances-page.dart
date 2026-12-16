@@ -1,3 +1,5 @@
+import 'package:aupp/people/people.dart';
+import 'package:aupp/people/person-view.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/components/known-tags.dart';
 import 'package:aupp/dashboard/dashboard-data.dart';
@@ -21,12 +23,20 @@ String _dayText(String iso) {
 /// One bank, with what Dinzo says is in it.
 class BankHoldings {
   final Institution institution;
+
+  /// Whose it is, when there is someone else ([People]); null otherwise.
+  final String? person;
   final List<DinzoAccount> accounts = [];
   final List<DinzoAccount> cards = [];
   final List<DinzoInvestment> fixedIncome = [];
   final List<DinzoInvestment> otherInvestments = [];
 
-  BankHoldings(this.institution);
+  BankHoldings(this.institution, [this.person]);
+
+  /// The bank's name, with whose it is when the screen shows everyone.
+  String get title => person == null || PersonView.current != null
+      ? institution.name
+      : '${institution.name} · ${People.nameOf(person!)}';
 
   bool get isDaily => DailyBanks.isDaily(institution.name);
 
@@ -45,16 +55,24 @@ class BankHoldings {
   /// What is there, cards left out (they are what is owed).
   double get total => accountsTotal + fixedIncomeTotal + otherTotal;
 
-  /// By bank: accounts and cards by their connection, positions by the
-  /// institution they are at ([Institution.of]). Archived ones are left out.
+  /// By bank and person: accounts and cards by their connection, positions
+  /// by the institution they are at ([Institution.of]). Two people at the
+  /// same bank are two cards. Archived ones and what is not in the
+  /// [PersonView] are left out.
   static List<BankHoldings> group(
     List<DinzoAccount> accounts,
     List<DinzoInvestment> investments,
   ) {
+    final several = People.several;
     final byName = <String, BankHoldings>{};
-    BankHoldings of(Institution institution) =>
-        byName.putIfAbsent(institution.name, () => BankHoldings(institution));
+    String? person;
+    BankHoldings of(Institution institution) => byName.putIfAbsent(
+      '$person|${institution.name}',
+      () => BankHoldings(institution, person),
+    );
     for (final account in accounts.where((a) => !a.archived)) {
+      if (!PersonView.includesAccount(account.id)) continue;
+      person = several ? People.ownerOfAccount(account.id) : null;
       final connector = account.connectorName;
       final tag = connector == null ? null : KnownTag.bankIn(connector);
       final bank = of(
@@ -69,6 +87,10 @@ class BankHoldings {
       (account.isCreditCard ? bank.cards : bank.accounts).add(account);
     }
     for (final inv in investments.where((i) => !i.archived)) {
+      person = several ? People.ownerOfPosition(inv) : null;
+      if (PersonView.current case final shown? when several && person != shown) {
+        continue;
+      }
       final bank = of(Institution.of(inv));
       (inv.type == DailyMoney.fixedIncomeType
               ? bank.fixedIncome
@@ -108,7 +130,7 @@ class _BankBalancesPageState extends State<BankBalancesPage> {
 
   Future<void> _load() async {
     final dashboard = await DashboardCache.load();
-    final investments = await InvestmentsCache.load();
+    final investments = await InvestmentsCache.loadForView();
     if (!mounted) return;
     setState(() {
       _dashboard = dashboard;
@@ -199,8 +221,14 @@ class _BankBalancesPageState extends State<BankBalancesPage> {
                     ),
                   ),
                 for (final bank in BankHoldings.group(_accounts, _positions))
-                  _BankCard(bank, bills: _dashboard?.upcomingBills() ?? const []),
-                _MoneyCard(DailyMoney.balances(_accounts, _positions)),
+                  _BankCard(bank, bills: _dashboard?.upcomingBills(person: PersonView.current) ?? const []),
+                _MoneyCard(
+                  DailyMoney.balances(
+                    _accounts,
+                    _positions,
+                    person: PersonView.current,
+                  ),
+                ),
               ],
             ),
     );
@@ -260,7 +288,7 @@ class _BankCard extends StatelessWidget {
           ListTile(
             leading: InstitutionLogo(institution: bank.institution, size: 36),
             title: Text(
-              bank.institution.name,
+              bank.title,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
             ),
             subtitle: Text(

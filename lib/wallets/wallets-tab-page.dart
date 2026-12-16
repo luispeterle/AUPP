@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:aupp/accounts/money-accounts.dart';
+import 'package:aupp/people/person-view.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/components/on-the-way-chip.dart';
 import 'package:aupp/dinzo/daily-money.dart';
@@ -52,6 +54,7 @@ class WalletsTabPageState extends State<WalletsTabPage> {
     super.initState();
     DailyBanks.revision.addListener(_loadInvestments);
     InvestmentsCache.revision.addListener(_loadInvestments);
+    MoneyAccounts.changes.addListener(_loadWallets);
     _loadWallets().then((_) => _initializeSortPreference());
   }
 
@@ -59,6 +62,7 @@ class WalletsTabPageState extends State<WalletsTabPage> {
   void dispose() {
     DailyBanks.revision.removeListener(_loadInvestments);
     InvestmentsCache.revision.removeListener(_loadInvestments);
+    MoneyAccounts.changes.removeListener(_loadWallets);
     super.dispose();
   }
 
@@ -88,18 +92,24 @@ class WalletsTabPageState extends State<WalletsTabPage> {
 
   Future<void> _loadInvestments() async {
     final totals = await InvestmentTotals.load();
-    final positions = (await InvestmentsCache.load())?.investments ?? const [];
+    final positions = (await InvestmentsCache.loadForView())?.investments ?? const [];
     if (mounted) {
       setState(() {
         _investments = totals;
-        _onTheWay = DailyMoney.onTheWay(positions);
+        _onTheWay = DailyMoney.onTheWay(
+          positions,
+          person: PersonView.current,
+        );
       });
     }
   }
 
   Future<void> _loadWallets() async {
     unawaited(_loadInvestments());
-    final wallets = await database.getAllWallets();
+    // Only the wallets of the person shown.
+    final wallets = (await database.getAllWallets())
+        .where(PersonView.includesWallet)
+        .toList();
     final allNonArchived = wallets.where((w) => !w.isArchived).toList();
 
     List<Wallet> updatedSelection = _selectedWallets;

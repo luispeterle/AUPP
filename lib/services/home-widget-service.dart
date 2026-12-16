@@ -1,3 +1,4 @@
+import 'package:aupp/people/person-view.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'dart:io';
 
@@ -104,7 +105,7 @@ class HomeWidgetService {
         for (final r in bills)
           if (!r.markedPaid && DueBills.daysUntil(r.dateTime) >= -_overdueDays)
             _day(r.dateTime),
-        for (final b in (await DashboardCache.load())?.upcomingBills() ??
+        for (final b in (await DashboardCache.load())?.upcomingBills(person: PersonView.current) ??
             const <UpcomingBill>[])
           if (DueBills.daysUntil(b.dueDate) >= 0) _day(b.dueDate),
       };

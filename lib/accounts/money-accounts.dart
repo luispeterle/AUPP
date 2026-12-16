@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:aupp/components/known-tags.dart';
 import 'package:aupp/fiscal/fiscal-data.dart';
 import 'package:aupp/models/record.dart';
+import 'package:aupp/people/person-view.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:flutter/foundation.dart';
@@ -211,7 +212,8 @@ class MoneyAccounts {
 
   /// [records] without the transfers between own accounts whose two sides
   /// are there: they cancel out. What the screens that show everything use.
-  static List<T> withoutTransfers<T extends Record?>(List<T> records) {
+  static List<T> withoutTransfers<T extends Record?>(List<T> all) {
+    final records = PersonView.filter(all);
     final pairs = transferPairs(records);
     if (pairs.isEmpty) return records;
     return [
@@ -223,7 +225,8 @@ class MoneyAccounts {
   /// [records] as the Extrato shows them: only the accounts switched on,
   /// and a transfer between own accounts only when its other side is left
   /// out (with both sides on, the money did not leave).
-  static List<T> shown<T extends Record?>(List<T> records) {
+  static List<T> shown<T extends Record?>(List<T> all) {
+    final records = PersonView.filter(all);
     final out = hidden;
     final pairs = transferPairs(records);
     if (out.isEmpty && pairs.isEmpty) return records;

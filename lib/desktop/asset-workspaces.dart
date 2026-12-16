@@ -210,7 +210,7 @@ class AssetWorkspaces extends ChangeNotifier {
   }
 
   Future<void> _loadHeld() async {
-    final snapshot = await InvestmentsCache.load();
+    final snapshot = await InvestmentsCache.loadForView();
     final now = <String>{
       for (final inv in snapshot?.investments ?? const <DinzoInvestment>[])
         if (!inv.archived && inv.balance > 0)

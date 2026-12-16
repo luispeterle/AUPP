@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:aupp/people/people.dart';
+import 'package:aupp/people/person-view.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -83,6 +85,10 @@ class _EditWalletPageState extends State<EditWalletPage> {
         iconCodePoint: FontAwesomeIcons.wallet.codePoint,
         isDefault: false,
         sortOrder: 0,
+        // Made while someone else's things are shown: hers.
+        person: PersonView.current == People.mainPerson
+            ? null
+            : PersonView.current,
       );
     } else {
       wallet = Wallet.fromMap(
@@ -342,7 +348,9 @@ class _EditWalletPageState extends State<EditWalletPage> {
       _logger.debug('Moving records to wallet "${targetWallet.name}" (ID ${targetWallet.id})');
       await database.moveRecordsToWallet(passedWallet!.id!, targetWallet.id!);
     } else if (choice == _WalletDeletionChoice.keepInDefault) {
-      final defaultWallet = await database.getDefaultWallet();
+      final defaultWallet = await database.getDefaultWallet(
+        person: passedWallet!.person,
+      );
       if (!mounted) return;
       _logger.debug('Moving records to default wallet (ID ${defaultWallet!.id})');
       await database.moveRecordsToWallet(passedWallet!.id!, defaultWallet.id!);

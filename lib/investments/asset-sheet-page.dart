@@ -281,7 +281,7 @@ class _AssetSheetPageState extends State<AssetSheetPage> {
   }
 
   Future<void> _loadPortfolio() async {
-    final snapshot = await InvestmentsCache.load();
+    final snapshot = await InvestmentsCache.loadForView();
     if (!mounted) return;
     final overview = snapshot == null
         ? null
@@ -1247,7 +1247,7 @@ class _AssetSearchPageState extends State<AssetSearchPage> {
   }
 
   Future<void> _load() async {
-    final snapshot = await InvestmentsCache.load();
+    final snapshot = await InvestmentsCache.loadForView();
     final held = <String>{
       for (final inv in snapshot?.investments ?? const [])
         if (!inv.archived && inv.balance > 0) ?StockCompany.tickerOf(inv),

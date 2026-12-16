@@ -1,0 +1,99 @@
+import 'package:aupp/accounts/money-accounts.dart';
+import 'package:aupp/investments/investments-cache.dart';
+import 'package:aupp/models/record.dart';
+import 'package:aupp/models/wallet.dart';
+import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/services/logger.dart';
+import 'package:aupp/services/service-config.dart';
+import 'package:aupp/settings/constants/preferences-keys.dart';
+
+import 'people.dart';
+import 'person-wallets.dart';
+
+/// Whose things the screens show: one person, or everyone together (null).
+/// A record is the person's whose wallet it is in (the sync puts each one in
+/// its account owner's wallet; one moved by hand goes with the wallet). A
+/// locked install always shows its person.
+class PersonView {
+  PersonView._();
+
+  static final _logger = Logger.withClass(PersonView);
+
+  /// Stored for "everyone together".
+  static const _together = 'juntos';
+
+  /// Wallet id → its person column (null: the main person), so filtering
+  /// needs no database read.
+  static Map<int, String?> _walletPerson = const {};
+
+  /// Whether there is a choice to make here: more than one person and no lock.
+  static bool get choosable => People.locked == null && People.several;
+
+  /// The person shown; null for everyone together.
+  static String? get current {
+    final locked = People.locked;
+    if (locked != null) return locked;
+    final saved = ServiceConfig.sharedPreferences?.getString(
+      PreferencesKeys.personView,
+    );
+    if (saved == _together) return null;
+    if (saved != null && People.all.any((p) => p.id == saved)) return saved;
+    return People.mainPerson;
+  }
+
+  static Future<void> set(String? personId) async {
+    await ServiceConfig.sharedPreferences?.setString(
+      PreferencesKeys.personView,
+      personId ?? _together,
+    );
+    MoneyAccounts.changes.value++;
+    InvestmentsCache.revision.value++;
+  }
+
+  /// Uses [wallets] to tell whose each record is.
+  static void useWallets(Iterable<Wallet> wallets) => _walletPerson = {
+    for (final w in wallets)
+      if (w.id != null) w.id!: w.person,
+  };
+
+  /// Reads whose each wallet is again (any write may have made one). Only
+  /// the two columns: it runs after every database write.
+  static Future<void> refresh() async {
+    try {
+      final db = await SqliteDatabase.instance.database;
+      if (db == null) return;
+      _walletPerson = {
+        for (final row in await db.rawQuery('SELECT id, person FROM wallets'))
+          row['id'] as int: row['person'] as String?,
+      };
+    } catch (e, st) {
+      _logger.handle(e, st, 'Failed to read the wallets for the view');
+    }
+  }
+
+  /// Whose [record] is.
+  static String personOfRecord(Record record) =>
+      _walletPerson[record.walletId] ?? People.mainPerson;
+
+  /// Whether nothing is left out: everyone shown, or no one else.
+  static bool get _all {
+    final person = current;
+    return person == null || (!People.several && People.locked == null);
+  }
+
+  /// [records] of the person shown.
+  static List<T> filter<T extends Record?>(List<T> records) {
+    if (_all) return records;
+    final person = current;
+    return [
+      for (final r in records)
+        if (r == null || personOfRecord(r) == person) r,
+    ];
+  }
+
+  static bool includesWallet(Wallet wallet) =>
+      _all || PersonWallets.personOf(wallet) == current;
+
+  static bool includesAccount(String? accountId) =>
+      _all || People.ownerOfAccount(accountId) == current;
+}

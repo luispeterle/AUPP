@@ -180,7 +180,7 @@ Future<AssetKind> resolveAssetKind(String ticker, {AssetQuote? quote}) async {
   // The B3 says what it lists; a position from the Dinzo calls a BDR a stock.
   final b3 = B3Instrument.of(ticker);
   if (b3 != null) return b3.kind;
-  final snapshot = await InvestmentsCache.load();
+  final snapshot = await InvestmentsCache.loadForView();
   for (final inv in snapshot?.investments ?? const []) {
     if (!inv.archived && StockCompany.tickerOf(inv) == ticker) {
       final kind = kindOfProduct(productOf(inv));

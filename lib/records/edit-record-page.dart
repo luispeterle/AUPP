@@ -1,3 +1,5 @@
+import 'package:aupp/people/people.dart';
+import 'package:aupp/people/person-view.dart';
 import 'package:aupp/budget_plan/budget-plan.dart';
 import 'package:aupp/budget_plan/budget-plan-groups.dart'
     show showBudgetGroupPicker;
@@ -1968,6 +1970,10 @@ class EditRecordPageState extends State<EditRecordPage> {
           await database.getWalletById(record!.walletId!) ??
           await database.getPredefinedWallet() ??
           await database.getDefaultWallet();
+    } else if (PersonView.current case final person?
+        when person != People.mainPerson) {
+      // Typed while someone else's things are shown: hers.
+      walletToSelect = await database.getDefaultWallet(person: person);
     } else {
       // Start with the predefined wallet for new records
       walletToSelect = await database.getPredefinedWallet();
