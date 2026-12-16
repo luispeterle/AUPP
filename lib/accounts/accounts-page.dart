@@ -13,6 +13,7 @@ import 'package:aupp/investments/investments-cache.dart';
 import 'package:aupp/investments/investments-page.dart' show InstitutionLogo;
 import 'package:aupp/people/owner-change.dart';
 import 'package:aupp/people/people.dart';
+import 'package:aupp/people/person-build.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:flutter/material.dart';
@@ -418,12 +419,15 @@ class _AccountsPageState extends State<AccountsPage> {
         subtitle: Text(
           [?status, _summary(key, products.keys)].join(' · '),
         ),
-        trailing: _peopleMenu(
-          tooltip: 'Dono',
-          icon: Icons.manage_accounts_outlined,
-          current: owner,
-          onPick: (id) => _moved(OwnerChange.connection(c.id, id)),
-        ),
+        // A build for one person has no one to give it to.
+        trailing: PersonBuild.active
+            ? null
+            : _peopleMenu(
+                tooltip: 'Dono',
+                icon: Icons.manage_accounts_outlined,
+                current: owner,
+                onPick: (id) => _moved(OwnerChange.connection(c.id, id)),
+              ),
         shape: const Border(),
         childrenPadding: const EdgeInsets.only(bottom: 8),
         children: [
@@ -489,7 +493,9 @@ class _AccountsPageState extends State<AccountsPage> {
           subtitle: People.userOfCard(id, last) == People.ownerOfAccount(id)
               ? null
               : Text('Usado por ${People.nameOf(People.userOfCard(id, last))}'),
-          trailing: _peopleMenu(
+          trailing: PersonBuild.active
+              ? null
+              : _peopleMenu(
             tooltip: 'Quem usa',
             icon: Icons.person_search_outlined,
             current: People.userOfCard(id, last),
