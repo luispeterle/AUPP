@@ -452,7 +452,10 @@ class DinzoSyncEngine {
     final account = accounts[tx.accountId];
     final product = _productOf(tx);
     if (account == null || product == null) return true;
-    return isDailyProduct(_bankName(account), product);
+    return isDailyProduct(
+      DailyBanks.keyOf(_bankName(account), personOf(account.id)),
+      product,
+    );
   }
 
   /// Money an everyday bank took from the account into Tesouro, stocks or a
@@ -806,7 +809,12 @@ class DinzoSyncEngine {
     if (!_isBankAccount(account) || !_inBank(tx)) return null;
     final product = _productOf(tx);
     if (product == null) return null;
-    return isDailyProduct(_bankName(account!), product) ? null : product;
+    return isDailyProduct(
+          DailyBanks.keyOf(_bankName(account!), personOf(account.id)),
+          product,
+        )
+        ? null
+        : product;
   }
 
   /// The bank outside the everyday ones that [tx] names as the other side
@@ -814,7 +822,10 @@ class DinzoSyncEngine {
   String? _outsideBankNamedIn(DinzoTransaction tx) {
     for (final text in [tx.description, ?tx.originalDescription]) {
       final bank = KnownTag.bankIn(counterparty(text));
-      if (bank != null && !isDailyBank(bank.name)) return bank.name;
+      if (bank != null &&
+          !isDailyBank(DailyBanks.keyOf(bank.name, personOf(tx.accountId)))) {
+        return bank.name;
+      }
     }
     return null;
   }

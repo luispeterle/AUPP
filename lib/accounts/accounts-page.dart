@@ -340,6 +340,8 @@ class _AccountsPageState extends State<AccountsPage> {
     }
     final status = _status(c.status);
     final theme = Theme.of(context);
+    // The owner's choices at this bank.
+    final key = DailyBanks.keyFor(bank, owner);
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
       clipBehavior: Clip.antiAlias,
@@ -359,7 +361,7 @@ class _AccountsPageState extends State<AccountsPage> {
           ],
         ),
         subtitle: Text(
-          [?status, _summary(bank, products.keys)].join(' · '),
+          [?status, _summary(key, products.keys)].join(' · '),
         ),
         trailing: _peopleMenu(
           tooltip: 'Dono',
@@ -374,8 +376,8 @@ class _AccountsPageState extends State<AccountsPage> {
             dense: true,
             title: const Text('O banco'),
             trailing: _side(
-              DailyBanks.isDaily(bank),
-              (daily) => _daily(() => DailyBanks.choose(bank, daily)),
+              DailyBanks.isDaily(key),
+              (daily) => _daily(() => DailyBanks.choose(key, daily)),
             ),
           ),
           for (final MapEntry(key: product, value: total) in products.entries)
@@ -385,19 +387,19 @@ class _AccountsPageState extends State<AccountsPage> {
               title: Text(product),
               subtitle: Text(getCurrencyValueString(total)),
               trailing: _side(
-                DailyBanks.holdsProduct(bank, product),
+                DailyBanks.holdsProduct(key, product),
                 (daily) => _daily(
-                  () => DailyBanks.chooseProduct(bank, product, daily),
+                  () => DailyBanks.chooseProduct(key, product, daily),
                 ),
               ),
             ),
-          if (products.keys.any((p) => DailyBanks.isException(bank, p)))
+          if (products.keys.any((p) => DailyBanks.isException(key, p)))
             Align(
               alignment: Alignment.centerLeft,
               child: Padding(
                 padding: const EdgeInsets.only(left: 24),
                 child: TextButton(
-                  onPressed: () => _daily(() => DailyBanks.followBank(bank)),
+                  onPressed: () => _daily(() => DailyBanks.followBank(key)),
                   child: const Text('Tudo como o banco'),
                 ),
               ),
@@ -453,10 +455,7 @@ class _AccountsPageState extends State<AccountsPage> {
       subtitle: Text(
         locked == null ? 'Todas as pessoas' : 'Só ${People.nameOf(locked)}',
       ),
-      // Chosen before the first sync only: then it is fixed.
-      trailing: !_lockFree
-          ? null
-          : PopupMenuButton<String>(
+      trailing: PopupMenuButton<String>(
         tooltip: 'Quem esta instalação mostra',
         onSelected: (choice) async {
           try {
@@ -524,7 +523,8 @@ class _AccountsPageState extends State<AccountsPage> {
                 ),
               ),
             ),
-          if (People.several || People.locked != null) _install(),
+          // Only while it can be chosen: before the first sync.
+          if (_lockFree && People.several) _install(),
           const Divider(),
           const ExtratoAccounts(),
         ],

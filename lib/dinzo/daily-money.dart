@@ -65,7 +65,25 @@ class DailyBanks {
   /// stay open and must split again.
   static final revision = ValueNotifier<int>(0);
 
-  static bool isDaily(String bank) => _choices[bank] ?? !brokers.contains(bank);
+  /// Where a person's choices for [bank] are kept, and what the functions
+  /// below take as "bank": the bank's name for the main person of this
+  /// install (as it always was), "<person>|<bank>" for anyone else. Each
+  /// person chooses for her own accounts at that bank.
+  static String keyFor(String bank, String person) =>
+      person == People.mainPerson ? bank : '$person|$bank';
+
+  /// [keyFor] with the person engine-style: null for the main person.
+  static String keyOf(String bank, String? person) =>
+      person == null ? bank : keyFor(bank, person);
+
+  /// The bank's name in a [keyFor] key.
+  static String bankOf(String key) {
+    final bar = key.indexOf('|');
+    return bar < 0 ? key : key.substring(bar + 1);
+  }
+
+  static bool isDaily(String bank) =>
+      _choices[bank] ?? !brokers.contains(bankOf(bank));
 
   static Future<void> choose(String bank, bool daily) async {
     await ServiceConfig.sharedPreferences!.setString(
@@ -132,7 +150,12 @@ class DailyBanks {
   static bool holdsAccount(DinzoAccount account) {
     final connector = account.connectorName;
     if (connector == null) return true;
-    return isDaily(KnownTag.bankIn(connector)?.name ?? connector);
+    return isDaily(
+      keyFor(
+        KnownTag.bankIn(connector)?.name ?? connector,
+        People.ownerOfAccount(account.id),
+      ),
+    );
   }
 }
 
@@ -151,7 +174,10 @@ class DailyMoney {
   static const adjustmentPrefix = 'livre:ajuste:';
 
   static bool isMoney(DinzoInvestment investment) => DailyBanks.holdsProduct(
-    Institution.of(investment).name,
+    DailyBanks.keyFor(
+      Institution.of(investment).name,
+      People.ownerOfPosition(investment),
+    ),
     productOf(investment),
   );
 
