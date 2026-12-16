@@ -1,3 +1,4 @@
+import 'package:aupp/people/spaces.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:aupp/components/category_icon_circle.dart';
@@ -88,6 +89,8 @@ class _DinzoSyncPageState extends State<DinzoSyncPage> {
   void initState() {
     super.initState();
     DinzoAutoSync.pause();
+    // Together writes nothing: each person's sync runs by itself.
+    if (Spaces.together) return;
     final ready = widget.prepared;
     if (ready != null) {
       // Replanned against the database as it is now.
@@ -248,6 +251,14 @@ class _DinzoSyncPageState extends State<DinzoSyncPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (Spaces.together) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Sincronizar com a Dinzo')),
+        body: const Center(
+          child: Text('Juntos é só para consultar: escolha uma pessoa na Visão.'),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Sincronizar com a Dinzo'),

@@ -1,3 +1,4 @@
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/budget_plan/budget-plan-tab.dart';
 import 'package:aupp/desktop/desktop-layout.dart';
@@ -403,7 +404,9 @@ class TabRecordsState extends State<TabRecords> {
         appBar: _buildAppBar(),
         bottomNavigationBar: _buildLinkingBar(),
         floatingActionButton:
-            _linkingEstimate == null ? _buildFloatingActionButton() : null,
+            _linkingEstimate == null && !Spaces.together
+                ? _buildFloatingActionButton()
+                : null,
       ),
     );
   }

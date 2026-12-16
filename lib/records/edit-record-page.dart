@@ -1,3 +1,4 @@
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/people/person-view.dart';
@@ -95,7 +96,7 @@ class EditRecordPageState extends State<EditRecordPage> {
   /// Records imported from Dinzo mirror the bank: only their name and note
   /// can change here, and a new name is written back to Dinzo.
   bool get _fromDinzo => record?.dinzoId != null;
-  bool get _locked => readOnly || _fromDinzo;
+  bool get _locked => readOnly || _fromDinzo || Spaces.together;
   String? _originalTitle;
   String? _originalCategoryName;
 

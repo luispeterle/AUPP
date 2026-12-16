@@ -1,3 +1,4 @@
+import 'package:aupp/people/spaces.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
@@ -100,7 +101,7 @@ class _AssetLotsPageState extends State<AssetLotsPage> {
     final average = _averagePrice;
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: Spaces.together ? null : FloatingActionButton(
         tooltip: 'Adicionar compra',
         onPressed: () => _edit(),
         child: const Icon(Icons.add),

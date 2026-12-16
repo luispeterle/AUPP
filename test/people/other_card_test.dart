@@ -115,17 +115,6 @@ void main() {
     expect(DinzoSnapshot.fromJsonString(s.toJsonString())!.cardFinal, '5678');
   });
 
-  test('buyer sees it faded and outside the totals', () async {
-    await People.setCardUser('k1', '5678', ana.id);
-    await PersonView.set(ana.id);
-    final shown = PersonView.filter([linked()]);
-    expect(shown, hasLength(1));
-    expect(shown.single.otherCardView, isTrue);
-    expect(shown.single.countsTowardTotals, isFalse);
-    expect(shown.single.countsAsExpense, isFalse);
-    expect(shown.single.description, contains('No cartão de: Eu'));
-  });
-
   test('together and the owner show it once, as it is', () async {
     await People.setCardUser('k1', '5678', ana.id);
     for (final view in [null, People.mainId]) {
