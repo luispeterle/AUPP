@@ -7,4 +7,5 @@ pub mod impostos;
 pub mod limite;
 pub mod marcas;
 pub mod modelos;
+pub mod motor;
 pub mod titulo;
