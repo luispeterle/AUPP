@@ -14,6 +14,114 @@ export interface Env {
   ASSETS: Fetcher;
   /** The host that serves the web app; elsewhere only the API answers. */
   WEB_HOST?: string;
+  /** JSON: { "<user>": { auth: "<sha256 hex of what the password derives>",
+   * scopes: [...], keys: { "<space>": "<space key wrapped by the password>" } } } */
+  USERS?: string;
+  /** Keys the relay puts in; never sent to an app. */
+  BRAPI_TOKEN?: string;
+  SEC_CONTACT?: string;
+}
+
+/** Sessions live here in R2; no space name can start with "_". */
+const SESSIONS = "_sessions/";
+const DAY_MS = 86400000;
+
+type Session = { user: string; scopes: string[]; exp: number };
+
+async function sessionOf(token: string, env: Env): Promise<Session | null> {
+  const object = await env.FILES.get(SESSIONS + (await sha256Hex(token)));
+  if (!object) return null;
+  try {
+    const session = JSON.parse(await object.text()) as Session;
+    return session.exp > Date.now() && Array.isArray(session.scopes) ? session : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Logging in: what the password derives (never the password) against the
+ * stored hash; the same answer and work for a wrong password and an
+ * unknown user. */
+async function login(request: Request, env: Env): Promise<Response> {
+  let body: { user?: unknown; auth?: unknown; device?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return json(400, { error: "body" });
+  }
+  const user = typeof body.user === "string" ? body.user.trim().toLowerCase() : "";
+  const auth = typeof body.auth === "string" ? body.auth : "";
+  let users: Record<string, { auth?: string; scopes?: unknown; keys?: unknown }> = {};
+  try {
+    users = JSON.parse(env.USERS ?? "{}");
+  } catch {
+    users = {};
+  }
+  const entry = Object.prototype.hasOwnProperty.call(users, user) ? users[user] : undefined;
+  const given = await sha256Hex(auth);
+  const ok = sameText(entry?.auth ?? "0".repeat(64), given) && entry !== undefined && auth !== "";
+  if (!ok) {
+    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    const { success } = await env.AUTH_FAILURES.limit({ key: ip });
+    return success ? denied(401) : json(429, { error: "slow down" });
+  }
+  const scopes = Array.isArray(entry.scopes) ? entry.scopes.filter((x): x is string => typeof x === "string") : [];
+  const days = body.device === "app" ? 365 : 30;
+  const exp = Date.now() + days * DAY_MS;
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const token = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  await env.FILES.put(SESSIONS + (await sha256Hex(token)), JSON.stringify({ user, scopes, exp }));
+  return json(200, {
+    token,
+    scopes,
+    keys: entry.keys && typeof entry.keys === "object" ? entry.keys : {},
+    expires: new Date(exp).toISOString(),
+  });
+}
+
+/** The public APIs the app uses, called here: in the browser they have no
+ * CORS, and the keys never leave the Worker. Nothing outside this list. */
+const RELAY_HOSTS = new Set([
+  "brapi.dev",
+  "query1.finance.yahoo.com",
+  "query2.finance.yahoo.com",
+  "api.coingecko.com",
+  "api.kraken.com",
+  "mempool.space",
+  "api.bcb.gov.br",
+  "olinda.bcb.gov.br",
+  "dados.cvm.gov.br",
+  "www.rad.cvm.gov.br",
+  "www.sec.gov",
+  "data.sec.gov",
+  "api.openfigi.com",
+]);
+
+async function relay(request: Request, env: Env, rest: string[], search: string): Promise<Response> {
+  const host = rest[0] ?? "";
+  if (!RELAY_HOSTS.has(host) || !["GET", "POST"].includes(request.method)) {
+    return json(404, { error: "not found" });
+  }
+  const target = new URL(`https://${host}/${rest.slice(1).join("/")}${search}`);
+  if (target.hostname !== host) return json(404, { error: "not found" });
+  const headers = new Headers({ "User-Agent": "AUPP" });
+  for (const name of ["Accept", "Content-Type"]) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  if (host === "brapi.dev" && env.BRAPI_TOKEN) headers.set("Authorization", `Bearer ${env.BRAPI_TOKEN}`);
+  if (host.endsWith("sec.gov") && env.SEC_CONTACT) headers.set("User-Agent", env.SEC_CONTACT);
+  const upstream = await fetch(target.toString(), {
+    method: request.method,
+    headers,
+    body: request.method === "POST" ? await request.arrayBuffer() : undefined,
+  });
+  const out = new Headers({ "Cache-Control": "no-store" });
+  for (const name of ["Content-Type", "Content-Length", "Last-Modified", "Retry-After"]) {
+    const value = upstream.headers.get(name);
+    if (value) out.set(name, value);
+  }
+  return new Response(upstream.body, { status: upstream.status, headers: out });
 }
 
 /** What every page of the app carries: no other site frames it, it talks
@@ -53,7 +161,7 @@ const NAME = /^[a-z0-9][a-z0-9._-]{0,80}$/;
 const MAX_BODY = 50 * 1024 * 1024;
 
 /** The scope that lets a token use the Dinzo bridge; never a space. */
-export const DINZO_SCOPE = "dinzo";
+const DINZO_SCOPE = "dinzo";
 
 const json = (status: number, body: unknown, headers: HeadersInit = {}) =>
   new Response(JSON.stringify(body), {
@@ -94,7 +202,9 @@ async function scopesOf(request: Request, env: Env): Promise<string[] | null> {
       found = scopes.filter((s): s is string => typeof s === "string");
     }
   }
-  return found;
+  if (found) return found;
+  // A session from logging in.
+  return (await sessionOf(match[1], env))?.scopes ?? null;
 }
 
 /** A daily backup's day: `aupp_backup_YYYY-MM-DD_<device>.enc`. */
@@ -209,6 +319,7 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/v1/health") return json(200, { ok: true });
     if (parts[0] !== "v1") return page(request, env, url.hostname);
+    if (request.method === "POST" && url.pathname === "/v1/login") return login(request, env);
 
     const scopes = await scopesOf(request, env);
     if (!scopes) {
@@ -222,6 +333,14 @@ export default {
     if (parts[1] === "spaces" && parts.length === 2 && request.method === "GET") {
       return json(200, { spaces: scopes.filter((s) => s !== DINZO_SCOPE) });
     }
+
+    if (parts[1] === "logout" && parts.length === 2 && request.method === "POST") {
+      const token = /^Bearer (.+)$/.exec(request.headers.get("Authorization") ?? "")?.[1];
+      if (token) await env.FILES.delete(SESSIONS + (await sha256Hex(token)));
+      return new Response(null, { status: 204 });
+    }
+
+    if (parts[1] === "ext") return relay(request, env, parts.slice(2), url.search);
 
     if (parts[1] === "dinzo") {
       if (!scopes.includes(DINZO_SCOPE)) return denied(403);
