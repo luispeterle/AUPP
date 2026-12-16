@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use crate::bancos::Erro;
 
+pub mod carteiras;
 pub mod categorias;
 pub mod lancamentos;
 pub mod tags;
@@ -36,6 +37,9 @@ impl Resposta {
 }
 
 pub fn chamar(con: &mut Connection, m: &str, a: &Value, ctx: &Contexto) -> Result<Resposta, Erro> {
+    if let Some(r) = carteiras::chamar(con, m, a, ctx) {
+        return r;
+    }
     if let Some(r) = categorias::chamar(con, m, a, ctx) {
         return r;
     }
