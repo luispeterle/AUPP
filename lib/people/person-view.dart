@@ -30,13 +30,13 @@ class PersonView {
   /// needs no database read.
   static Map<int, String?> _walletPerson = const {};
 
-  /// Whether there is a choice to make here: more than one person and no lock.
-  static bool get choosable => People.locked == null && People.several;
+  /// Whether there is a choice to make here: this install holds more than
+  /// one person's database.
+  static bool get choosable => Spaces.here.length > 1;
 
   /// The person shown; null for everyone together.
   static String? get current {
-    final locked = People.locked;
-    if (locked != null) return locked;
+    if (Spaces.here.length < 2) return People.mainPerson;
     final saved = ServiceConfig.sharedPreferences?.getString(
       PreferencesKeys.personView,
     );
@@ -100,7 +100,7 @@ class PersonView {
   /// Whether nothing is left out: everyone shown, or no one else.
   static bool get _all {
     final person = current;
-    return person == null || (!People.several && People.locked == null);
+    return person == null || !People.several;
   }
 
   static final _cardLine = RegExp(

@@ -75,13 +75,13 @@ class DashboardData {
     required this.fetchedAt,
   });
 
-  /// First name for the greeting: the person this install is locked to, or
-  /// the Dinzo profile's.
+  /// First name for the greeting: the person shown, when it is not the
+  /// main one, else the Dinzo profile's.
   String? get firstName {
-    final locked = People.locked;
+    final person = People.mainPerson;
     final profile = me['profile'] as Map<String, dynamic>? ?? me;
-    final name = (locked != null
-            ? People.nameOf(locked)
+    final name = (person != People.mainId && People.several
+            ? People.nameOf(person)
             : profile['name'] as String?)
         ?.trim();
     if (name == null || name.isEmpty) return null;

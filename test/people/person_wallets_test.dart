@@ -1,6 +1,7 @@
 // Each person has her own default wallet and wallet to invest (schema 38).
 import 'dart:io';
 
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/models/wallet.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/people/person-wallets.dart';
@@ -113,9 +114,10 @@ void main() {
   test('personOf', () async {
     expect(PersonWallets.personOf(Wallet('X')), People.mainId);
     expect(PersonWallets.personOf(Wallet('X', person: ana.id)), ana.id);
-    await People.lock(ana.id);
+    await Spaces.setHere([ana.id]);
+    await Spaces.runInSpace(ana.id, TestDatabaseHelper.setupTestDatabase);
     expect(PersonWallets.personOf(Wallet('X')), ana.id);
-    // The main person on a locked install uses the wallets with no person.
+    // On an install of hers only, the wallets with no person are hers.
     expect(
       (await PersonWallets.defaultOf(ana.id)).id,
       (await ServiceConfig.database.getDefaultWallet())!.id,

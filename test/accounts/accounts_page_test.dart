@@ -1,5 +1,6 @@
 // One page for the accounts, the banks and whose each connection is
 // (made-up people and banks).
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/accounts/accounts-page.dart';
 import 'package:aupp/dashboard/dashboard-data.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
@@ -110,10 +111,13 @@ void main() {
     expect(People.userOfCard('k2', '1111'), People.mainId);
   });
 
-  testWidgets('locked install hides the view switch', (tester) async {
+  testWidgets('an install of one person has no view switch', (tester) async {
     await open(tester);
     expect(find.byType(SegmentedButton<String>), findsOneWidget);
-    await People.lock(ana.id);
+    await Spaces.setHere([ana.id]);
+    await tester.runAsync(
+      () => Spaces.runInSpace(ana.id, TestDatabaseHelper.setupTestDatabase),
+    );
     await tester.pumpWidget(const SizedBox());
     await open(tester);
     expect(find.byType(SegmentedButton<String>), findsNothing);
