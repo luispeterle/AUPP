@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:aupp/services/app-platform.dart';
+import 'package:aupp/services/local-blobs.dart';
+import 'package:aupp/services/web/page-reload.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
@@ -133,6 +136,10 @@ class DemoMode {
       _logger.handle(e, st, 'Failed to write the start marker');
     }
     _logger.info('Restarting into $mode mode');
+    if (AppPlatform.isWeb) {
+      reloadPage();
+      return;
+    }
     try {
       await _appChannel.invokeMethod<void>('restart');
     } catch (_) {
@@ -146,8 +153,7 @@ class DemoMode {
     }
   }
 
-  static Future<File> _marker() async =>
-      File(join((await getApplicationSupportDirectory()).path, _markerName));
+  static Future<BlobFile> _marker() async => const BlobFile(_markerName);
 
   /// Where caches live (Dinzo data, market data, sync log): the app support
   /// folder, or its demo subfolder.

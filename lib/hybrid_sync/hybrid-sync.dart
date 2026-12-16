@@ -1,3 +1,4 @@
+import 'package:aupp/services/local-blobs.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/services/app-platform.dart';
 import 'dart:async';
@@ -627,16 +628,15 @@ class HybridSync {
     required List<String> chain,
     bool keepAsBase = false,
   }) async {
-    final copy = await SqliteDatabase.createDatabaseSnapshot();
-    if (copy == null) throw StateError('Could not copy the database');
-    final Uint8List database;
+    final database = await SqliteDatabase.databaseBytes();
+    if (database == null) throw StateError('Could not copy the database');
+    final check = await SqliteDatabase.scratch('envio.db', database);
     try {
-      if (await SqliteDatabase.checkDatabaseFile(copy.path) == null) {
+      if (await SqliteDatabase.checkDatabaseFile(check) == null) {
         throw StateError('The database failed its integrity check');
       }
-      database = await copy.readAsBytes();
     } finally {
-      if (await copy.exists()) await copy.delete();
+      await SqliteDatabase.dropScratch(check);
     }
     // Another person's space carries back what came in its file, never this
     // device's preferences.
@@ -833,6 +833,7 @@ class HybridSync {
     Uint8List database,
     String preferences,
   ) async {
+    if (AppPlatform.isWeb) return _replaceInBrowser(database, preferences);
     final dir = await SqliteDatabase.getDatabaseDirectory();
     final target = join(dir, SqliteDatabase.currentFileName);
     final fresh = File('$target$_incomingSuffix');
@@ -866,6 +867,44 @@ class HybridSync {
     }
   }
 
+  /// [_replaceFile] in the browser: checked as a scratch database, the data
+  /// here kept as `.old` in [LocalBlobs], then the bytes swapped in.
+  static Future<bool> _replaceInBrowser(
+    Uint8List database,
+    String preferences,
+  ) async {
+    final fresh = await SqliteDatabase.scratch('recebido.db', database);
+    try {
+      final records = await SqliteDatabase.checkDatabaseFile(fresh);
+      if (records == null || (records == 0 && !await _localIsEmpty())) {
+        await _event('Arquivo recebido com problema: nada foi alterado');
+        return false;
+      }
+    } finally {
+      await SqliteDatabase.dropScratch(fresh);
+    }
+    await _keepOld();
+    await _clearStalePrefs();
+    try {
+      await SqliteDatabase.replaceWithBytes(database);
+    } catch (e, st) {
+      _logger.handle(e, st, 'Could not swap the database');
+      await _putOldBack();
+      await _event('Não consegui restaurar: seus dados foram mantidos');
+      return false;
+    }
+    if (_isHome) {
+      final decoded = jsonDecode(preferences) as Map<String, dynamic>;
+      await PreferencesBackupService.restorePreferences(
+        ServiceConfig.sharedPreferences!,
+        decoded,
+      );
+    }
+    await CategoryHierarchy.refresh();
+    _s.backupStale = true;
+    return true;
+  }
+
   static Future<void> _clearStalePrefs() async {
     final prefs = ServiceConfig.sharedPreferences!;
     for (final key in _staleKeys) {
@@ -890,8 +929,18 @@ class HybridSync {
 
   static String get _oldHint => '${SqliteDatabase.currentFileName}$_oldSuffix';
 
+  /// In the browser, `.old` and the safety copies live in [LocalBlobs].
+  static String get _oldBlob => 'hybrid_sync_old/$_oldHint.db';
+  static String get _oldPrefsBlob => 'hybrid_sync_old/$_oldHint.prefs.json';
+  static String get _safetyFolder =>
+      _isHome ? 'hybrid_sync_safety/' : 'hybrid_sync_safety/${Spaces.current}/';
+
   /// When the data on this device was kept as `.old`; null if there is none.
   static Future<DateTime?> oldDataDate() async {
+    if (AppPlatform.isWeb) {
+      final stamp = ServiceConfig.sharedPreferences?.getInt(_scoped('hybridSyncOldAt'));
+      return stamp == null ? null : DateTime.fromMillisecondsSinceEpoch(stamp);
+    }
     final old = File(await _oldPath());
     return await old.exists() ? (await old.stat()).modified : null;
   }
@@ -900,6 +949,7 @@ class HybridSync {
   /// (never in the sync folder); the `.old` it replaces goes to [_safetyDir],
   /// which keeps the last few.
   static Future<void> _keepOld() async {
+    if (AppPlatform.isWeb) return _keepOldInBrowser();
     final path = await _oldPath();
     final prefsFile = File(
       path.substring(0, path.length - _oldSuffix.length) + _oldPrefsSuffix,
@@ -948,8 +998,49 @@ class HybridSync {
     );
   }
 
+  static Future<void> _keepOldInBrowser() async {
+    final prefs = ServiceConfig.sharedPreferences!;
+    final previous = await LocalBlobs.read(_oldBlob);
+    if (previous != null) {
+      final stamp = prefs.getInt(_scoped('hybridSyncOldAt')) ?? 0;
+      await LocalBlobs.write('${_safetyFolder}before_$stamp.db', previous);
+      final previousPrefs = await LocalBlobs.readText(_oldPrefsBlob);
+      if (previousPrefs != null) {
+        await LocalBlobs.writeText(
+          '${_safetyFolder}before_$stamp.prefs.json',
+          previousPrefs,
+        );
+      }
+      final copies = [
+        for (final name in await LocalBlobs.list(_safetyFolder))
+          if (name.endsWith('.db') && !name.substring(_safetyFolder.length).contains('/'))
+            name,
+      ];
+      for (final extra in copies.skip(_keepSafetyCopies)) {
+        await LocalBlobs.delete(extra);
+        await LocalBlobs.delete(extra.replaceAll(RegExp(r'\.db$'), '.prefs.json'));
+      }
+    }
+    final now = await SqliteDatabase.databaseBytes();
+    if (now == null) throw StateError('Could not copy the database');
+    await LocalBlobs.write(_oldBlob, now);
+    await LocalBlobs.writeText(
+      _oldPrefsBlob,
+      jsonEncode(PreferencesBackupService.exportPreferences(prefs)),
+    );
+    await prefs.setInt(
+      _scoped('hybridSyncOldAt'),
+      DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
   /// The swap failed: the `.old` just made goes back in place.
   static Future<void> _putOldBack() async {
+    if (AppPlatform.isWeb) {
+      final old = await LocalBlobs.read(_oldBlob);
+      if (old != null) await SqliteDatabase.replaceWithBytes(old);
+      return;
+    }
     final path = await _oldPath();
     final copy = File('$path$_incomingSuffix');
     await File(path).copy(copy.path);
@@ -959,6 +1050,19 @@ class HybridSync {
   /// Back to the data kept as `.old`; what is here becomes the new `.old`, so
   /// that this can be undone the same way. Counts as a change by the user.
   static Future<void> _restoreOld() async {
+    if (AppPlatform.isWeb) {
+      final old = await LocalBlobs.read(_oldBlob);
+      if (old == null) {
+        await _event('Não há versão anterior: nada foi alterado');
+        return;
+      }
+      final preferences = await LocalBlobs.readText(_oldPrefsBlob) ?? '{}';
+      if (!await _replaceFile(old, preferences)) return;
+      await ServiceConfig.sharedPreferences!.setBool(_dirtyKey, true);
+      await _logDecision('Voltou para a versão anterior');
+      await _event('Voltou para a versão anterior');
+      return;
+    }
     final path = await _oldPath();
     final old = File(path);
     if (!await old.exists()) {
@@ -985,29 +1089,21 @@ class HybridSync {
   // ---------------------------------------------------------------------------
   // Joining both sides
 
-  static Future<Directory> _baseDir() async {
-    final base = await getApplicationSupportDirectory();
-    final dir = join(base.path, 'hybrid_sync_base');
-    return Directory(_isHome ? dir : join(dir, Spaces.current));
-  }
+  /// Where this space's bases live in [LocalBlobs]: on a device, the same
+  /// folder as always.
+  static String get _baseFolder =>
+      _isHome ? 'hybrid_sync_base' : 'hybrid_sync_base/${Spaces.current}';
 
   /// The preferences that came in another person's file, carried back as
   /// they are: never read into this device, never replaced by its own.
-  static Future<String> _passThrough() async {
-    final file = File(join((await _baseDir()).path, 'passthrough.prefs.json'));
-    return await file.exists() ? file.readAsString() : '{}';
-  }
+  static Future<String> _passThrough() async =>
+      await LocalBlobs.readText('$_baseFolder/passthrough.prefs.json') ?? '{}';
 
-  static Future<void> _keepPassThrough(String preferences) async {
-    final dir = await _baseDir();
-    await dir.create(recursive: true);
-    await File(
-      join(dir.path, 'passthrough.prefs.json'),
-    ).writeAsString(preferences);
-  }
+  static Future<void> _keepPassThrough(String preferences) =>
+      LocalBlobs.writeText('$_baseFolder/passthrough.prefs.json', preferences);
 
-  static Future<File> _baseFile(String rev, String suffix) async =>
-      File(join((await _baseDir()).path, '$rev$suffix'));
+  static Future<BlobFile> _baseFile(String rev, String suffix) async =>
+      BlobFile('$_baseFolder/$rev$suffix');
 
   /// The data of [rev] as this device sent or received it: what the next join
   /// compares both sides with. The last few stay, for when two devices sent
@@ -1017,28 +1113,18 @@ class HybridSync {
     Uint8List database,
     String preferences,
   ) async {
-    final dir = await (await _baseDir()).create(recursive: true);
-    final db = await _baseFile(rev, '.db');
-    final partial = File('${db.path}.tmp');
-    await partial.writeAsBytes(database, flush: true);
-    await (await _baseFile(
-      rev,
-      '.prefs.json',
-    )).writeAsString(preferences, flush: true);
-    await partial.rename(db.path);
-    final saved =
-        dir
-            .listSync()
-            .whereType<File>()
-            .where((f) => f.path.endsWith('.db'))
-            .toList()
-          ..sort(
-            (a, b) => b.statSync().modified.compareTo(a.statSync().modified),
-          );
+    // The preferences first: a base's database never goes without them.
+    await LocalBlobs.writeText('$_baseFolder/$rev.prefs.json', preferences);
+    await LocalBlobs.write('$_baseFolder/$rev.db', database);
+    final saved = [
+      for (final name in await LocalBlobs.list('$_baseFolder/'))
+        if (name.endsWith('.db') &&
+            !name.substring(_baseFolder.length + 1).contains('/'))
+          name,
+    ];
     for (final old in saved.skip(_keepBases)) {
-      final prefs = File(old.path.replaceAll(RegExp(r'\.db$'), '.prefs.json'));
-      if (await prefs.exists()) await prefs.delete();
-      await old.delete();
+      await LocalBlobs.delete(old.replaceAll(RegExp(r'\.db$'), '.prefs.json'));
+      await LocalBlobs.delete(old);
     }
   }
 
@@ -1106,22 +1192,21 @@ class HybridSync {
       await _event('Senha errada ou arquivo danificado: nada foi alterado');
       return false;
     }
-    final work = await Directory(
-      join((await getTemporaryDirectory()).path, 'hybrid_sync_merge'),
-    ).create(recursive: true);
-    final remoteFile = File(join(work.path, 'remote.db'));
-    final baseFile = File(join(work.path, 'base.db'));
+    String? remotePath, basePath;
     Database? remoteDb, baseDb;
     try {
-      await remoteFile.writeAsBytes(opened.database, flush: true);
-      await (await _baseFile(ancestor, '.db')).copy(baseFile.path);
-      final records = await SqliteDatabase.checkDatabaseFile(remoteFile.path);
+      remotePath = await SqliteDatabase.scratch('remoto.db', opened.database);
+      basePath = await SqliteDatabase.scratch(
+        'base.db',
+        await (await _baseFile(ancestor, '.db')).readAsBytes(),
+      );
+      final records = await SqliteDatabase.checkDatabaseFile(remotePath);
       if (records == null || (records == 0 && !await _localIsEmpty())) {
         await _event('Arquivo recebido com problema: nada foi alterado');
         return false;
       }
-      remoteDb = await _openAligned(remoteFile.path);
-      baseDb = await _openAligned(baseFile.path);
+      remoteDb = await _openAligned(remotePath);
+      baseDb = await _openAligned(basePath);
 
       final prefs = ServiceConfig.sharedPreferences!;
       final wasDirty = _dirty;
@@ -1199,8 +1284,8 @@ class HybridSync {
     } finally {
       await remoteDb?.close();
       await baseDb?.close();
-      for (final file in [remoteFile, baseFile]) {
-        if (await file.exists()) await file.delete();
+      for (final path in [remotePath, basePath]) {
+        if (path != null) await SqliteDatabase.dropScratch(path);
       }
     }
   }
@@ -1477,13 +1562,9 @@ class HybridSync {
     if (base != null) {
       await _saveBase(rev, base, '{}');
     } else {
-      final copy = await SqliteDatabase.createDatabaseSnapshot();
-      if (copy == null) return;
-      try {
-        await _saveBase(rev, await copy.readAsBytes(), '{}');
-      } finally {
-        await copy.delete();
-      }
+      final now = await SqliteDatabase.databaseBytes();
+      if (now == null) return;
+      await _saveBase(rev, now, '{}');
     }
     final prefs = ServiceConfig.sharedPreferences!;
     await prefs.setStringList(_chainKey, [rev]);
@@ -1521,8 +1602,11 @@ class HybridSync {
     ]) {
       await prefs.remove(key);
     }
-    final bases = await _baseDir();
-    if (await bases.exists()) await bases.delete(recursive: true);
+    for (final name in await LocalBlobs.list('$_baseFolder/')) {
+      if (!name.substring(_baseFolder.length + 1).contains('/')) {
+        await LocalBlobs.delete(name);
+      }
+    }
     _show(conflict, null);
     _show(incoming, null);
     _show(readOnly, null);

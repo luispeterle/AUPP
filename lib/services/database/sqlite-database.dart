@@ -308,6 +308,31 @@ class SqliteDatabase implements DatabaseInterface {
     }
   }
 
+  /// A database made from [bytes] beside the app's own, to be checked or read
+  /// (a received snapshot, a base): a temporary file on a device, a name in
+  /// the browser's storage. Remove it with [dropScratch].
+  static Future<String> scratch(String name, Uint8List bytes) async {
+    final String path;
+    if (AppPlatform.isWeb) {
+      path = '/aupp/tmp/$name';
+    } else {
+      final dir = await Directory(
+        join((await getTemporaryDirectory()).path, 'aupp_scratch'),
+      ).create(recursive: true);
+      path = join(dir.path, name);
+    }
+    await databaseFactory.writeDatabaseBytes(path, bytes);
+    return path;
+  }
+
+  static Future<void> dropScratch(String path) async {
+    try {
+      await databaseFactory.deleteDatabase(path);
+    } catch (e, st) {
+      _logger.handle(e, st, 'Could not remove a scratch database');
+    }
+  }
+
   /// Puts [bytes] in place of the current space's database and opens it.
   static Future<void> replaceWithBytes(Uint8List bytes) async {
     final open = _db;
