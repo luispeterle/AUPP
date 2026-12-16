@@ -145,7 +145,27 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
 
   Future<void> _logout() async {
     setState(() => _busy = true);
-    await HybridSync.logout();
+    final question = await HybridSync.logout();
+    if (question != null && mounted) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Sair'),
+          content: Text(question),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Ficar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Sair mesmo assim'),
+            ),
+          ],
+        ),
+      );
+      if (go == true) await HybridSync.logout(force: true);
+    }
     if (!mounted) return;
     setState(() {
       _busy = false;

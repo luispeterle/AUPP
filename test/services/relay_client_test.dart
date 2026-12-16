@@ -19,8 +19,13 @@ void main() {
     });
   });
 
-  RelayClient client({String? server, String? token}) =>
-      RelayClient(inner: inner, server: () => server, token: () => token);
+  RelayClient client({String? server, String? token, bool browser = true}) =>
+      RelayClient(
+        inner: inner,
+        server: () => server,
+        token: () => token,
+        everything: () => browser,
+      );
 
   test('with the server, brapi goes through it with the token, not the key', () async {
     final c = client(server: 'https://srv.exemplo', token: 'tok');
@@ -52,5 +57,12 @@ void main() {
     await c.get(Uri.parse('https://srv.exemplo/v1/spaces'));
     await c.get(Uri.parse('https://api.dinzo.com.br/v1/me'));
     expect(sent.map((r) => r.url.host), ['srv.exemplo', 'api.dinzo.com.br']);
+  });
+
+  test('a device sends only the keyed APIs through the server', () async {
+    final c = client(server: 'https://srv.exemplo', token: 'tok', browser: false);
+    await c.get(Uri.parse('https://api.coingecko.com/api/v3/simple/price'));
+    await c.get(Uri.parse('https://brapi.dev/api/quote/PETR4'));
+    expect(sent.map((r) => r.url.host), ['api.coingecko.com', 'srv.exemplo']);
   });
 }

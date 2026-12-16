@@ -18,7 +18,9 @@ void main(List<String> args) {
     exit(64);
   }
   final user = args.first.trim().toLowerCase();
-  final password = stdin.readLineSync()?.trim() ?? '';
+  // The password as typed: only the line's end goes, never its spaces (the
+  // app does not trim it either).
+  final password = stdin.readLineSync() ?? '';
   if (password.length < 12) {
     stderr.writeln('Senha curta demais (mínimo 12)');
     exit(65);
@@ -34,7 +36,7 @@ void main(List<String> args) {
     final at = arg.indexOf('=');
     final space = arg.substring(0, at);
     final key = File(arg.substring(at + 1)).readAsStringSync().trim();
-    keys[space] = LoginKeys.wrapSpaceKey(derived.wrap, key);
+    keys[space] = LoginKeys.wrapSpaceKey(derived.wrap, key, user: user, space: space);
     scopes.insert(keys.length - 1, space);
   }
   stdout.writeln(jsonEncode({

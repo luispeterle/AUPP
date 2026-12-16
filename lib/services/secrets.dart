@@ -137,6 +137,20 @@ class Secrets {
     if (legacy != null) await ServiceConfig.sharedPreferences?.remove(legacy);
   }
 
+  /// Everything in the vault goes (the browser's way out).
+  static Future<void> clearAll() async {
+    if (DemoMode.active) {
+      _demo.clear();
+      return;
+    }
+    try {
+      await _storage.deleteAll();
+    } catch (e, st) {
+      _logger.handle(e, st, 'The system vault could not be cleared');
+    }
+    _cache.clear();
+  }
+
   /// Moves the secrets that lived in the preferences into the vault. Kept
   /// where they were if the vault fails, so nothing stops working.
   static Future<void> migrateFromPreferences() async {

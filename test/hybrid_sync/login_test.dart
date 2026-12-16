@@ -132,7 +132,8 @@ void main() {
       auth: derived.auth,
       scopes: [...spaces.keys, ...extra],
       keys: {
-        for (final e in spaces.entries) e.key: LoginKeys.wrapSpaceKey(derived.wrap, e.value),
+        for (final e in spaces.entries)
+          e.key: LoginKeys.wrapSpaceKey(derived.wrap, e.value, user: name, space: e.key),
       },
     );
   }
@@ -204,5 +205,55 @@ void main() {
     expect(fake.loggedOut, 1);
     expect(HybridSync.signedIn, isFalse);
     expect(HybridSync.user, isNull);
+  });
+
+  test('on a device with someone else\'s data, another login is refused', () async {
+    await HybridSync.check();
+    await freshInstall();
+    addUser('eu', 'senha muito boa do dono', {'eu': myKey, her: herKey});
+    addUser('ana', 'senha muito boa da ana', {her: herKey});
+    await HybridSync.login(url: fake.url, user: 'eu', password: 'senha muito boa do dono');
+    await HybridSync.logout();
+    expect(
+      await HybridSync.login(url: fake.url, user: 'ana', password: 'senha muito boa da ana'),
+      contains('tem os dados de eu'),
+    );
+    expect(HybridSync.signedIn, isFalse);
+    expect(Spaces.here, ['eu', her]);
+  });
+
+  test('in the browser, another login forgets the data before', () async {
+    await HybridSync.check();
+    await freshInstall();
+    addUser('eu', 'senha muito boa do dono', {'eu': myKey, her: herKey});
+    addUser('ana', 'senha muito boa da ana', {her: herKey});
+    await HybridSync.login(url: fake.url, user: 'eu', password: 'senha muito boa do dono');
+    expect(
+      await HybridSync.login(
+        url: fake.url,
+        user: 'ana',
+        password: 'senha muito boa da ana',
+        wipeOthers: true,
+      ),
+      isNull,
+    );
+    expect(Spaces.here, [her]);
+    expect(HybridSync.user, 'ana');
+    expect(Secrets.cached('${Secrets.syncKey}@eu'), isNull);
+    expect(Secrets.cached(Secrets.syncKey), isNot(myKey));
+  });
+
+  test('the same user logs in again: keys renewed, data kept', () async {
+    await HybridSync.check();
+    await freshInstall();
+    addUser('ana', 'senha muito boa da ana', {her: herKey});
+    await HybridSync.login(url: fake.url, user: 'ana', password: 'senha muito boa da ana');
+    await AutomaticWrites.run(HybridSync.startup);
+    await HybridSync.logout();
+    expect(
+      await HybridSync.login(url: fake.url, user: 'ana', password: 'senha muito boa da ana'),
+      isNull,
+    );
+    expect(await titles(), ['dela']);
   });
 }

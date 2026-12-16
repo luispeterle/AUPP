@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
+import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/services/secrets.dart';
 import 'package:http/http.dart' as http;
 
@@ -14,13 +15,23 @@ class RelayClient extends http.BaseClient {
     http.Client? inner,
     String? Function()? server,
     String? Function()? token,
+    bool Function()? everything,
   }) : _inner = inner ?? Zone.root.run(http.Client.new),
        _server = server ?? (() => HybridSync.server),
-       _token = token ?? (() => Secrets.cached(Secrets.syncToken));
+       _token = token ?? (() => Secrets.cached(Secrets.syncToken)),
+       _everything = everything ?? (() => AppPlatform.isWeb);
 
   final http.Client _inner;
   final String? Function() _server;
   final String? Function() _token;
+
+  /// The browser sends every listed host (they have no CORS); a device only
+  /// the ones whose key or contact lives on the server, and the rest
+  /// straight from its own connection (some block datacenters).
+  final bool Function() _everything;
+
+  /// What needs the server's key or contact.
+  static const keyed = {'brapi.dev', 'www.sec.gov', 'data.sec.gov'};
 
   /// What the server relays (server/sync: RELAY_HOSTS).
   static const hosts = {
@@ -51,7 +62,7 @@ class RelayClient extends http.BaseClient {
     if (server == null ||
         token == null ||
         url.scheme != 'https' ||
-        !hosts.contains(url.host)) {
+        !(_everything() ? hosts : keyed).contains(url.host)) {
       return _inner.send(request);
     }
     final base = server.replaceAll(RegExp(r'/+$'), '');
