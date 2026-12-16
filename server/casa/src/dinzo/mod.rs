@@ -11,4 +11,6 @@ pub mod motor;
 pub mod titulo;
 
 #[cfg(test)]
+mod corretora_testes;
+#[cfg(test)]
 mod motor_testes;
