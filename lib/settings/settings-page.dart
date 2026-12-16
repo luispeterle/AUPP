@@ -83,7 +83,7 @@ class TabSettings extends StatelessWidget {
               ),
               iconBackgroundColor: Colors.indigo.shade400,
               title: 'Celular e computador',
-              subtitle: 'Mesmos dados nos dois, pelo Syncthing',
+              subtitle: 'Servidor próprio (login) ou pasta local',
               onPressed: () async => await Navigator.push(
                   context,
                   MaterialPageRoute(

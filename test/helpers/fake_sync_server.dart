@@ -16,6 +16,11 @@ class FakeServer {
   String token = 'tok';
   List<String> spaces = ['eu'];
 
+  /// Who can log in: what the password derives, the scopes and the wrapped
+  /// space keys (as the Worker's USERS).
+  final users = <String, ({String auth, List<String> scopes, Map<String, String> keys})>{};
+  var loggedOut = 0;
+
   /// Names the server keeps (a backup younger than 90 days): 409 on delete.
   Set<String> keep = {};
 
@@ -43,6 +48,27 @@ class FakeServer {
     if (!online) {
       await res.detachSocket().then((s) => s.destroy());
       return;
+    }
+    if (req.method == 'POST' && req.uri.path == '/v1/login') {
+      final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map;
+      final user = users[body['user']];
+      if (user == null || user.auth != body['auth']) {
+        res.statusCode = 401;
+        res.write('{"error":"denied"}');
+        return res.close();
+      }
+      res.write(jsonEncode({
+        'token': token,
+        'scopes': user.scopes,
+        'keys': user.keys,
+        'expires': '2027-01-15T00:00:00.000Z',
+      }));
+      return res.close();
+    }
+    if (req.method == 'POST' && req.uri.path == '/v1/logout') {
+      loggedOut++;
+      res.statusCode = 204;
+      return res.close();
     }
     final auth = req.headers.value('authorization');
     if (auth != 'Bearer $token') {

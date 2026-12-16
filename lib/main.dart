@@ -1,3 +1,4 @@
+import 'package:aupp/hybrid_sync/login-page.dart';
 import 'package:sqflite/sqflite.dart' show databaseFactory;
 import 'package:aupp/services/web/web-database-factory.dart';
 import 'package:aupp/services/app-platform.dart';
@@ -320,6 +321,8 @@ class AppCore extends StatelessWidget {
         ),
         if (CalculatorGate.enabled && !DemoMode.startUnlocked)
           CalculatorGate.route(),
+        // The browser starts at the login until someone logs in.
+        if (AppPlatform.isWeb && !HybridSync.signedIn) LoginPage.route(),
       ],
     );
   }

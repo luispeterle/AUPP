@@ -6,6 +6,7 @@ import 'package:aupp/services/secrets.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/hybrid_sync/sync-store.dart';
 import 'package:aupp/people/spaces.dart';
+import 'package:aupp/hybrid_sync/login-page.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/hybrid_sync/change-log-page.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-core.dart';
@@ -74,6 +75,9 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
 
   /// Through the sync server (else the folder).
   bool _cloud = false;
+
+  /// The server with token and key typed by hand, instead of the login.
+  bool _advanced = false;
   String? _path;
   String? _uri;
   String? _error;
@@ -89,6 +93,7 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
     _server.text = HybridSync.server ?? HybridSync.builtInServer;
     _token.text = Secrets.cached(Secrets.syncToken) ?? '';
     _cloud =
+        AppPlatform.isWeb ||
         HybridSync.server != null ||
         (_path == null && HybridSync.builtInServer.isNotEmpty);
     if (HybridSync.enabled) HybridSync.check();
@@ -332,6 +337,17 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
     _showPassword = true;
   });
 
+  Future<void> _logout() async {
+    setState(() => _busy = true);
+    await HybridSync.logout();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _password.clear();
+      _error = null;
+    });
+  }
+
   Future<void> _disable() async {
     await HybridSync.disable();
     if (!mounted) return;
@@ -351,16 +367,17 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          SegmentedButton<bool>(
+          // The browser has no folder: only the server.
+          if (!AppPlatform.isWeb) SegmentedButton<bool>(
             segments: const [
               ButtonSegment(
                 value: true,
-                label: Text('Servidor'),
+                label: Text('Self-hosted'),
                 icon: Icon(Icons.cloud_outlined),
               ),
               ButtonSegment(
                 value: false,
-                label: Text('Pasta'),
+                label: Text('Local'),
                 icon: Icon(Icons.folder_outlined),
               ),
             ],
@@ -373,110 +390,138 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
                   }),
           ),
           const SizedBox(height: 16),
-          if (_cloud) ...[
-            if (AppPlatform.isAndroid)
+          if (_cloud && !_advanced) ...[
+            if (HybridSync.signedIn)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.verified_user_outlined),
+                title: Text(
+                  HybridSync.user == null
+                      ? 'Conectado com token'
+                      : 'Conectado como ${HybridSync.user}',
+                ),
+                subtitle: Text(Uri.tryParse(HybridSync.server ?? '')?.host ?? ''),
+                trailing: TextButton(
+                  onPressed: _busy ? null : _logout,
+                  child: const Text('Sair'),
+                ),
+              )
+            else
+              LoginForm(onDone: () => setState(() {})),
+            if (!AppPlatform.isWeb)
               Align(
                 alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: _busy ? null : _scanPairing,
-                  icon: const Icon(Icons.qr_code_scanner),
-                  label: const Text('Ler QR'),
+                child: TextButton(
+                  onPressed: () => setState(() => _advanced = true),
+                  child: const Text('Usar token e chave'),
                 ),
               ),
-            TextField(
-              controller: _server,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              decoration: const InputDecoration(
-                labelText: 'Endereço do servidor',
-                border: OutlineInputBorder(),
+          ] else ...[
+            if (_cloud) ...[
+              if (AppPlatform.isAndroid)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _busy ? null : _scanPairing,
+                    icon: const Icon(Icons.qr_code_scanner),
+                    label: const Text('Ler QR'),
+                  ),
+                ),
+              TextField(
+                controller: _server,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                decoration: const InputDecoration(
+                  labelText: 'Endereço do servidor',
+                  border: OutlineInputBorder(),
+                ),
               ),
-            ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _token,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(
+                  labelText: 'Token deste aparelho',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ] else
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.folder_outlined),
+                title: const Text('Pasta'),
+                subtitle: Text(_path ?? 'Nenhuma escolhida'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _busy ? null : _pickFolder,
+              ),
             const SizedBox(height: 8),
             TextField(
-              controller: _token,
-              obscureText: true,
+              controller: _password,
+              obscureText: !_showPassword,
               autocorrect: false,
               enableSuggestions: false,
-              decoration: const InputDecoration(
-                labelText: 'Token deste aparelho',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ] else
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.folder_outlined),
-              title: const Text('Pasta'),
-              subtitle: Text(_path ?? 'Nenhuma escolhida'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _busy ? null : _pickFolder,
-            ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _password,
-            obscureText: !_showPassword,
-            autocorrect: false,
-            enableSuggestions: false,
-            decoration: InputDecoration(
-              labelText: _cloud ? 'Chave' : 'Senha do arquivo',
-              helperText:
-                  'Sem ela ninguém lê o arquivo, nem você: não há como recuperar.',
-              helperMaxLines: 2,
-              border: const OutlineInputBorder(),
-              suffixIcon: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_cloud)
+              decoration: InputDecoration(
+                labelText: _cloud ? 'Chave' : 'Senha do arquivo',
+                helperText:
+                    'Sem ela ninguém lê o arquivo, nem você: não há como recuperar.',
+                helperMaxLines: 2,
+                border: const OutlineInputBorder(),
+                suffixIcon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_cloud)
+                      IconButton(
+                        tooltip: 'Gerar chave',
+                        icon: const Icon(Icons.key_outlined),
+                        onPressed: _busy ? null : _generateKey,
+                      ),
                     IconButton(
-                      tooltip: 'Gerar chave',
-                      icon: const Icon(Icons.key_outlined),
-                      onPressed: _busy ? null : _generateKey,
+                      icon: Icon(
+                        _showPassword ? Icons.visibility_off : Icons.visibility,
+                      ),
+                      onPressed: () =>
+                          setState(() => _showPassword = !_showPassword),
                     ),
-                  IconButton(
-                    icon: Icon(
-                      _showPassword ? Icons.visibility_off : Icons.visibility,
-                    ),
-                    onPressed: () =>
-                        setState(() => _showPassword = !_showPassword),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-          ],
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _busy ? null : _save,
-            child: _busy
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(HybridSync.enabled ? 'Salvar e sincronizar' : 'Ativar'),
-          ),
-          if (HybridSync.enabled)
-            TextButton(
-              onPressed: _busy ? null : _disable,
-              child: const Text('Desativar neste aparelho'),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+            ],
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _busy ? null : _save,
+              child: _busy
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(HybridSync.enabled ? 'Salvar e sincronizar' : 'Ativar'),
             ),
-          // Each other person's database has its own key.
-          if (_cloud && HybridSync.server != null)
-            for (final space in Spaces.here)
-              if (space != Spaces.home)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.key_outlined),
-                  title: Text('Chave de ${_nameOf(space)}'),
-                  subtitle: Text(
-                    HybridSync.keyOf(space) == null ? 'Falta' : 'Guardada',
+            if (HybridSync.enabled)
+              TextButton(
+                onPressed: _busy ? null : _disable,
+                child: const Text('Desativar neste aparelho'),
+              ),
+            // Each other person's database has its own key.
+            if (_cloud && HybridSync.server != null)
+              for (final space in Spaces.here)
+                if (space != Spaces.home)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.key_outlined),
+                    title: Text('Chave de ${_nameOf(space)}'),
+                    subtitle: Text(
+                      HybridSync.keyOf(space) == null ? 'Falta' : 'Guardada',
+                    ),
+                    trailing: const Icon(Icons.edit_outlined),
+                    onTap: _busy ? null : () => _spaceKey(space),
                   ),
-                  trailing: const Icon(Icons.edit_outlined),
-                  onTap: _busy ? null : () => _spaceKey(space),
-                ),
+          ],
           const SizedBox(height: 16),
           ValueListenableBuilder<String?>(
             valueListenable: HybridSync.lastEvent,
