@@ -1,3 +1,4 @@
+import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/services/service-config.dart';
@@ -33,6 +34,19 @@ class Secrets {
   };
 
   static const _storage = FlutterSecureStorage();
+
+  /// In the browser, how long a login lasts: then the token and the keys go
+  /// and the data stays ([sessionEnded]).
+  static const sessionLength = Duration(days: 30);
+
+  /// When the browser's login was made (in the vault, with the secrets).
+  static const _sessionStartKey = 'sessaoDesde';
+
+  /// The browser's login ran out at this start: the screens ask for it again.
+  static bool sessionEnded = false;
+
+  /// For tests of the session's end.
+  static DateTime Function() clock = DateTime.now;
   static final Map<String, String> _cache = {};
 
   /// False when the vault could not be read or written: the old places stay
@@ -53,6 +67,19 @@ class Secrets {
         ..clear()
         ..addAll(await _storage.readAll());
       available = true;
+      sessionEnded = false;
+      if (AppPlatform.isWeb) {
+        final started = int.tryParse(_cache[_sessionStartKey] ?? '');
+        final age = started == null
+            ? null
+            : clock().difference(DateTime.fromMillisecondsSinceEpoch(started));
+        if (age != null && age > sessionLength) {
+          await _storage.deleteAll();
+          _cache.clear();
+          sessionEnded = true;
+          _logger.info('The browser login ran out: token and keys removed');
+        }
+      }
     } catch (e, st) {
       available = false;
       _logger.handle(e, st, 'The system vault could not be read');
@@ -62,6 +89,8 @@ class Secrets {
   /// The value, from the vault, else from where it lived before migrating.
   static String? cached(String name) {
     if (DemoMode.active) return _demo[name];
+    // The browser never keeps the Dinzo key, nor reads the old places.
+    if (AppPlatform.isWeb) return name == dinzoKey ? null : _cache[name];
     final value = _cache[name];
     if (value != null && value.isNotEmpty) return value;
     final legacy = _legacy[name];
@@ -84,7 +113,14 @@ class Secrets {
       return;
     }
     if (!available) throw StateError('Sem cofre de senhas no sistema');
+    if (AppPlatform.isWeb && name == dinzoKey) return;
     try {
+      if (AppPlatform.isWeb && value != null && value.isNotEmpty) {
+        // Each login in the browser counts its 30 days from now.
+        final now = '${clock().millisecondsSinceEpoch}';
+        await _storage.write(key: _sessionStartKey, value: now);
+        _cache[_sessionStartKey] = now;
+      }
       if (value == null || value.isEmpty) {
         await _storage.delete(key: name);
         _cache.remove(name);

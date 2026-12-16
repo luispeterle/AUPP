@@ -491,6 +491,12 @@ class HybridSync {
   /// Back to the app (or opened the page): new data arriving restarts the app.
   static Future<void> check() => _eachSpace(() async {
     if (!enabled && configured && password == null) {
+      if (Secrets.sessionEnded) {
+        if (_isHome) {
+          await _event('O acesso deste navegador venceu: entre de novo');
+        }
+        return;
+      }
       // Another person's database with no key here yet: it waits for it.
       if (!_isHome && Secrets.available) return;
       await _event('Cofre de senhas indisponível: a sincronização está parada');
