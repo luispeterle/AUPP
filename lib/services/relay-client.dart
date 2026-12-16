@@ -25,7 +25,7 @@ class RelayClient extends http.BaseClient {
   final String? Function() _server;
   final String? Function() _token;
 
-  /// The browser sends every listed host (they have no CORS); a device only
+  /// The browser sends the listed hosts but [browserDirect]; a device only
   /// the ones whose key or contact lives on the server, and the rest
   /// straight from its own connection (some block datacenters).
   final bool Function() _everything;
@@ -50,6 +50,18 @@ class RelayClient extends http.BaseClient {
     'api.openfigi.com',
   };
 
+  /// What the browser calls straight, since these APIs allow it (CORS) and
+  /// need no key: through the server they fail, as some block the
+  /// Cloudflare (Banco Central: 403) or limit its shared addresses
+  /// (CoinGecko: 429).
+  static const browserDirect = {
+    'api.bcb.gov.br',
+    'olinda.bcb.gov.br',
+    'api.coingecko.com',
+    'api.kraken.com',
+    'mempool.space',
+  };
+
   /// With a server, the public APIs go through it.
   static bool get relaying =>
       HybridSync.server != null && Secrets.cached(Secrets.syncToken) != null;
@@ -62,7 +74,9 @@ class RelayClient extends http.BaseClient {
     if (server == null ||
         token == null ||
         url.scheme != 'https' ||
-        !(_everything() ? hosts : keyed).contains(url.host)) {
+        !(_everything()
+            ? hosts.difference(browserDirect)
+            : keyed).contains(url.host)) {
       return _inner.send(request);
     }
     final base = server.replaceAll(RegExp(r'/+$'), '');
