@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,16 +20,12 @@ class PreferencesBackupService {
     PreferencesKeys.walletListSortOption,
     // The Dinzo API key is deliberately absent.
     PreferencesKeys.dinzoConfig,
-    PreferencesKeys.assetLots,
     PreferencesKeys.dailyBanks,
     PreferencesKeys.dailyProducts,
     PreferencesKeys.companies,
     PreferencesKeys.people,
     PreferencesKeys.assetNotes,
     PreferencesKeys.portfolioDiagram,
-    PreferencesKeys.budgetPlan,
-    PreferencesKeys.totalWallets,
-    PreferencesKeys.cashWallet,
     PreferencesKeys.disguiseEnabled,
   };
 
@@ -61,8 +58,13 @@ class PreferencesBackupService {
   /// Exports only recognized, portable, JSON-safe preferences that are
   /// currently present. Missing preferences are omitted so defaults remain
   /// active after restore.
-  static Map<String, dynamic> exportPreferences(SharedPreferences prefs) {
-    final result = <String, dynamic>{};
+  /// [withSpace] adds the person's own preferences ([SpacePrefs]), for the
+  /// JSON backup; the sync leaves them out (they travel in the database).
+  static Map<String, dynamic> exportPreferences(
+    SharedPreferences prefs, {
+    bool withSpace = false,
+  }) {
+    final result = <String, dynamic>{if (withSpace) ...SpacePrefs.export()};
     var present = 0;
     var exported = 0;
     var skippedInvalid = 0;
@@ -123,6 +125,20 @@ class PreferencesBackupService {
     for (final entry in preferences.entries) {
       final key = entry.key;
       final value = entry.value;
+      if (SpacePrefs.keys.contains(key)) {
+        // The person's own: into her database.
+        try {
+          if (value is String) await SpacePrefs.setString(key, value);
+          if (value is List) {
+            await SpacePrefs.setStringList(key, value.cast<String>());
+          }
+          restored++;
+        } catch (error, stackTrace) {
+          skippedErrors++;
+          _logger.handle(error, stackTrace, 'Skipping preference: $key');
+        }
+        continue;
+      }
       if (!_portableKeys.contains(key)) {
         skippedUnknown++;
         _logger.warning('Skipping unknown preference from backup: $key');

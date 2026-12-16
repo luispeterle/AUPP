@@ -1,10 +1,10 @@
+import 'package:aupp/people/space-prefs.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/budget_plan/budget-plan-page.dart';
 import 'package:aupp/budget_plan/budget-plan.dart';
 import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/records/edit-record-page.dart';
-import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 
 import '../components/category_icon_circle.dart';
@@ -108,8 +108,7 @@ class _CategoriesPickListState extends State<CategoriesPickList> {
     }
 
     final plan = _isExpense
-        ? BudgetPlan.decode(ServiceConfig.sharedPreferences
-            ?.getString(PreferencesKeys.budgetPlan))
+        ? BudgetPlan.decode(SpacePrefs.getString(PreferencesKeys.budgetPlan))
         : null;
     String groupOf(Category c) =>
         plan?.groupOfCategory(c.name) ?? CategoriesPickList.noGroup;

@@ -36,10 +36,13 @@ class SqliteDatabase implements DatabaseInterface {
 
   SqliteDatabase._privateConstructor();
   static final SqliteDatabase instance = SqliteDatabase._privateConstructor();
-  static int get version => 38;
+  static int get version => 39;
   /// The open database of each space ([Spaces]): the current space's.
   static final Map<String, Database?> _dbs = {};
   static Database? get _db => _dbs[Spaces.current];
+
+  /// The current space's database when it is open, without opening it.
+  static Database? get openHandle => _db;
   static set _db(Database? db) => _dbs[Spaces.current] = db;
 
   static const String databaseFileName = 'movements.db';

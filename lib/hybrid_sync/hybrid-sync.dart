@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:aupp/people/space-prefs.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' show join;
@@ -23,7 +24,6 @@ import 'package:aupp/services/database/sqlite-migration-service.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/services/preferences-backup-service.dart';
 import 'package:aupp/services/service-config.dart';
-import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:uuid/uuid.dart';
 
 /// Keeps phone and computer on the same data through one encrypted snapshot
@@ -96,12 +96,12 @@ class HybridSync {
   /// Raised when the set of portable preferences shrinks: what is hashed
   /// changes, and without this each device would see a change by the user
   /// after updating, then a conflict.
-  static const _prefsHashVersion = 5;
+  static const _prefsHashVersion = 6;
 
   /// Device-only state pointing at the data being replaced (wallet ids change).
   /// The Dinzo key, other logins and the sync bookmarks stay: only the
   /// next sync's work depends on them.
-  static const _staleKeys = [PreferencesKeys.budgetPlan];
+  static const _staleKeys = <String>[];
   static const _staleKeyPrefixes = [
     'homePageWalletFilter_',
     'walletsTabWalletFilter_',
@@ -475,7 +475,10 @@ class HybridSync {
               DinzoAutoSync.whenIdle(),
               SyncExtensions.whenIdle(),
             ]);
-            if (await _merge(remote, ancestor)) dataArrived.value++;
+            if (await _merge(remote, ancestor)) {
+              await SpacePrefs.load();
+              dataArrived.value++;
+            }
           } else if (action == SyncAction.apply) {
             incoming.value = remote.header;
           } else {

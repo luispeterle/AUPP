@@ -1,5 +1,5 @@
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/models/wallet.dart';
-import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 
 /// The wallets whose money is "to spend", chosen in the Extrato's
@@ -15,9 +15,7 @@ class TotalWallets {
   static String _key(String name) => name.trim().toLowerCase();
 
   static List<String> get names =>
-      ServiceConfig.sharedPreferences?.getStringList(
-        PreferencesKeys.totalWallets,
-      ) ??
+      SpacePrefs.getStringList(PreferencesKeys.totalWallets) ??
       const [];
 
   /// Whether [w] is one of the chosen wallets ([defaultWalletId] when none).
@@ -50,7 +48,7 @@ class TotalWallets {
   };
 
   static Future<void> save(Iterable<Wallet> wallets) async {
-    await ServiceConfig.sharedPreferences?.setStringList(
+    await SpacePrefs.setStringList(
       PreferencesKeys.totalWallets,
       wallets.map((w) => w.name.trim()).toList(),
     );
@@ -60,7 +58,7 @@ class TotalWallets {
   static Future<void> rename(String from, String to) async {
     final current = names;
     if (!current.any((n) => _key(n) == _key(from))) return;
-    await ServiceConfig.sharedPreferences?.setStringList(
+    await SpacePrefs.setStringList(
       PreferencesKeys.totalWallets,
       [for (final n in current) _key(n) == _key(from) ? to.trim() : n],
     );

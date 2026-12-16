@@ -1,3 +1,4 @@
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/models/wallet.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
@@ -12,9 +13,7 @@ class CashWallet {
   static String _key(String name) => name.trim().toLowerCase();
 
   static String? get name {
-    final saved = ServiceConfig.sharedPreferences?.getString(
-      PreferencesKeys.cashWallet,
-    );
+    final saved = SpacePrefs.getString(PreferencesKeys.cashWallet);
     return saved == null || saved.trim().isEmpty ? null : saved;
   }
 
@@ -36,21 +35,16 @@ class CashWallet {
 
   /// Makes [wallet] the paper money one, or none.
   static Future<void> save(Wallet? wallet) async {
-    final prefs = ServiceConfig.sharedPreferences;
-    if (wallet == null) {
-      await prefs?.remove(PreferencesKeys.cashWallet);
-    } else {
-      await prefs?.setString(PreferencesKeys.cashWallet, wallet.name.trim());
-    }
+    await SpacePrefs.setString(
+      PreferencesKeys.cashWallet,
+      wallet?.name.trim(),
+    );
   }
 
   /// Keeps a renamed wallet as the paper money one.
   static Future<void> rename(String from, String to) async {
     final chosen = name;
     if (chosen == null || _key(chosen) != _key(from)) return;
-    await ServiceConfig.sharedPreferences?.setString(
-      PreferencesKeys.cashWallet,
-      to.trim(),
-    );
+    await SpacePrefs.setString(PreferencesKeys.cashWallet, to.trim());
   }
 }

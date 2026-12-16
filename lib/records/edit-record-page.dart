@@ -1,3 +1,4 @@
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/budget_plan/budget-plan.dart';
@@ -1884,7 +1885,7 @@ class EditRecordPageState extends State<EditRecordPage> {
   }
 
   String? _categoryGroup(Category category) => BudgetPlan.decode(
-    ServiceConfig.sharedPreferences?.getString(PreferencesKeys.budgetPlan),
+    SpacePrefs.getString(PreferencesKeys.budgetPlan),
   )?.groupOfCategory(category.name);
 
   String? _budgetGroupOf(Category category) =>

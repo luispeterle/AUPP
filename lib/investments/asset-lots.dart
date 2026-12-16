@@ -1,11 +1,11 @@
 import 'dart:convert';
 
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import 'package:aupp/services/crypto-quote-service.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
-import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
@@ -135,9 +135,7 @@ class AssetLots {
 
   /// Everything stored, whoever is shown.
   static Map<String, List<AssetLot>> get _stored {
-    final raw = ServiceConfig.sharedPreferences?.getString(
-      PreferencesKeys.assetLots,
-    );
+    final raw = SpacePrefs.getString(PreferencesKeys.assetLots);
     if (raw == null) return {};
     try {
       return {
@@ -164,7 +162,7 @@ class AssetLots {
     } else {
       current[asset] = lots;
     }
-    await ServiceConfig.sharedPreferences!.setString(
+    await SpacePrefs.setString(
       PreferencesKeys.assetLots,
       jsonEncode({
         for (final e in current.entries)

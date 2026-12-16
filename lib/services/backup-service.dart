@@ -77,7 +77,10 @@ class BackupService {
       var recordTagAssociations = await database.getAllRecordTagAssociations();
       var wallets = await database.getAllWallets();
       var prefs = await SharedPreferences.getInstance();
-      var preferences = PreferencesBackupService.exportPreferences(prefs);
+      var preferences = PreferencesBackupService.exportPreferences(
+        prefs,
+        withSpace: true,
+      );
 
       _logger.info(
         'Backup data: ${records.length} records, ${categories.length} categories, ${recurrentRecordPatterns.length} recurrent patterns, ${recordTagAssociations.length} tags, ${wallets.length} wallets',

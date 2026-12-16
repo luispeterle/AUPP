@@ -1,3 +1,4 @@
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/dinzo/dinzo-default-categories.dart';
 import 'package:aupp/services/database/change-log.dart';
 import 'package:aupp/services/database/dinzo-duplicates.dart';
@@ -178,7 +179,7 @@ class SqliteMigrationService {
     int newVersion, {
     required bool log,
   }) async {
-    if (oldVersion < 36 || oldVersion >= newVersion || newVersion > 38) {
+    if (oldVersion < 36 || oldVersion >= newVersion || newVersion > 39) {
       throw StateError('Banco de dados antigo demais (versão $oldVersion)');
     }
     if (oldVersion < 37) {
@@ -193,7 +194,19 @@ class SqliteMigrationService {
         await db.execute('ALTER TABLE wallets ADD COLUMN person TEXT');
       }
     }
+    if (oldVersion < 39 && newVersion >= 39) {
+      // The person's own preferences, in her database.
+      await db.execute(spacePrefsTable);
+      // This device's database (not a copy read from the other device):
+      // what lived in the preferences moves in.
+      if (log) await SpacePrefs.moveFromPreferences(db);
+    }
   }
+
+  /// Preferences of the database's person ([SpacePrefs]).
+  static const spacePrefsTable =
+      'CREATE TABLE IF NOT EXISTS space_prefs '
+      '(key TEXT PRIMARY KEY, value TEXT)';
 
   static Future<void> onCreate(Database db, int version) async {
     _logger.info('Creating new database (version $version)');
@@ -204,6 +217,7 @@ class SqliteMigrationService {
     await db.execute(_walletsTable);
     await db.execute(_forkTagsTable);
     await db.execute(ChangeLog.createTable);
+    await db.execute(spacePrefsTable);
     await db.execute(_recordsIndex);
     await _createRecordTriggers(db);
 
