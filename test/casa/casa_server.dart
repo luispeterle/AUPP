@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:aupp/casa/casa-client.dart';
+import 'package:aupp/hybrid_sync/login-crypto.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/database/sqlite-migration-service.dart';
 import 'package:crypto/crypto.dart';
@@ -47,7 +48,15 @@ Future<void> createAppDatabase(String path) async {
 }
 
 /// Starts the server with a copy of each `space → database file`.
-Future<StartedCasa> startCasaServer(Map<String, String> databases) async {
+/// With [password], the user's `auth` is the one the server derives from it
+/// (the login of the app); without, the fixed `abc`.
+Future<StartedCasa> startCasaServer(
+  Map<String, String> databases, {
+  String? password,
+}) async {
+  final auth = password == null
+      ? 'abc'
+      : LoginKeys.derive('teste', password).auth;
   final build = await Process.run('cargo', [
     'build',
     '--manifest-path',
@@ -62,7 +71,7 @@ Future<StartedCasa> startCasaServer(Map<String, String> databases) async {
   await File('${dir.path}/usuarios.json').writeAsString(
     jsonEncode({
       'teste': {
-        'auth': sha256.convert(utf8.encode('abc')).toString(),
+        'auth': sha256.convert(utf8.encode(auth)).toString(),
         'scopes': databases.keys.toList(),
       },
     }),
@@ -87,7 +96,7 @@ Future<StartedCasa> startCasaServer(Map<String, String> databases) async {
       login = await http.post(
         base.replace(path: '/v1/login'),
         headers: {'content-type': 'application/json'},
-        body: jsonEncode({'user': 'teste', 'auth': 'abc', 'device': 'app'}),
+        body: jsonEncode({'user': 'teste', 'auth': auth, 'device': 'app'}),
       );
     } on SocketException {
       await Future<void>.delayed(const Duration(milliseconds: 100));

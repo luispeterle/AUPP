@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart' show GZipDecoder;
 import 'package:aupp/services/database/change-log.dart';
 import 'package:aupp/services/logger.dart';
+import 'package:aupp/services/secrets.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -93,7 +94,7 @@ class CasaClient {
     if (server == null || server.isEmpty) return;
     instance = CasaClient(
       Uri.parse(server),
-      () => ServiceConfig.sharedPreferences?.getString('casaToken'),
+      () => Secrets.cached(Secrets.casaToken),
     );
   }
 
