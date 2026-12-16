@@ -1,0 +1,346 @@
+//! A conexão aberta com cada aparelho: pedidos e respostas, e o aviso de que algo mudou.
+
+use std::collections::HashMap;
+use std::io::Write;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::extract::State;
+use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use futures_util::{SinkExt, StreamExt};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::sync::{broadcast, mpsc};
+
+use crate::Estado;
+use crate::acesso::Sessao;
+use crate::metodos::{self, Contexto};
+
+/// Acima disto a resposta vai em gzip, num quadro binário.
+const GZIP_ACIMA: usize = 16 * 1024;
+#[cfg(not(test))]
+const PING: Duration = Duration::from_secs(30);
+#[cfg(test)]
+const PING: Duration = Duration::from_millis(200);
+/// Fechamento quando a sessão deixou de valer: o app volta para o login.
+pub const FECHA_SESSAO: u16 = 4401;
+
+/// Um canal por espaço: o "mudou" de uma gravação vai para todos os aparelhos daquele espaço.
+pub struct Avisos {
+    canais: HashMap<String, broadcast::Sender<String>>,
+}
+
+impl Avisos {
+    pub fn para(espacos: &[String]) -> Avisos {
+        Avisos {
+            canais: espacos.iter().map(|e| (e.clone(), broadcast::channel(256).0)).collect(),
+        }
+    }
+
+    pub fn avisar(&self, espaco: &str, tabelas: &[&str]) {
+        if let Some(canal) = self.canais.get(espaco) {
+            let _ = canal.send(json!({"ev": "mudou", "s": espaco, "t": tabelas}).to_string());
+        }
+    }
+
+    fn assinar(&self, espaco: &str) -> Option<broadcast::Receiver<String>> {
+        self.canais.get(espaco).map(|c| c.subscribe())
+    }
+}
+
+#[derive(Deserialize)]
+struct Pedido {
+    id: u64,
+    s: String,
+    m: String,
+    #[serde(default)]
+    a: Value,
+}
+
+/// O token vem no protocolo (`aupp, <token>`): o navegador não manda cabeçalho próprio num WebSocket.
+fn token_de(cabecalhos: &HeaderMap) -> Option<String> {
+    let valor = cabecalhos.get("Sec-WebSocket-Protocol")?.to_str().ok()?;
+    let mut partes = valor.split(',').map(str::trim);
+    (partes.next()? == "aupp").then(|| partes.next().map(str::to_string)).flatten().filter(|t| !t.is_empty())
+}
+
+pub async fn conectar(State(estado): State<Arc<Estado>>, cabecalhos: HeaderMap, upgrade: WebSocketUpgrade) -> Response {
+    let Some(token) = token_de(&cabecalhos) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Some(sessao) = estado.acesso.sessao(&token) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    upgrade.protocols(["aupp"]).on_upgrade(move |socket| atender(socket, estado, token, sessao))
+}
+
+/// O quadro de uma resposta: texto, ou gzip quando é grande.
+fn quadro(texto: String) -> Message {
+    if texto.len() <= GZIP_ACIMA {
+        return Message::Text(texto.into());
+    }
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    gz.write_all(texto.as_bytes()).expect("gzip na memória");
+    Message::Binary(gz.finish().expect("gzip na memória").into())
+}
+
+async fn atender(socket: WebSocket, estado: Arc<Estado>, token: String, sessao: Sessao) {
+    let (mut envio, mut recebe) = socket.split();
+    let (tx, mut rx) = mpsc::unbounded_channel::<Message>();
+    let escritor = tokio::spawn(async move {
+        while let Some(m) = rx.recv().await {
+            let fecha = matches!(m, Message::Close(_));
+            if envio.send(m).await.is_err() || fecha {
+                break;
+            }
+        }
+    });
+    let mut tarefas = Vec::new();
+    for espaco in &sessao.escopos {
+        let Some(mut avisos) = estado.avisos.assinar(espaco) else { continue };
+        let tx = tx.clone();
+        tarefas.push(tokio::spawn(async move {
+            loop {
+                match avisos.recv().await {
+                    Ok(texto) => {
+                        if tx.send(Message::Text(texto.into())).is_err() {
+                            break;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        }));
+    }
+    {
+        let (tx, estado, token) = (tx.clone(), estado.clone(), token.clone());
+        tarefas.push(tokio::spawn(async move {
+            let mut relogio = tokio::time::interval(PING);
+            relogio.tick().await;
+            loop {
+                relogio.tick().await;
+                if estado.acesso.sessao(&token).is_none() {
+                    let _ = tx.send(Message::Close(Some(CloseFrame {
+                        code: FECHA_SESSAO,
+                        reason: "sessão encerrada".into(),
+                    })));
+                    break;
+                }
+                if tx.send(Message::Ping(Default::default())).is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+    let escopos = Arc::new(sessao.escopos);
+    while let Some(Ok(msg)) = recebe.next().await {
+        let texto = match msg {
+            Message::Text(t) => t,
+            Message::Close(_) => break,
+            _ => continue,
+        };
+        let Ok(pedido) = serde_json::from_str::<Pedido>(&texto) else {
+            tracing::warn!("Pedido ilegível do aparelho");
+            continue;
+        };
+        let (tx, estado, escopos) = (tx.clone(), estado.clone(), escopos.clone());
+        tokio::spawn(async move {
+            let id = pedido.id;
+            let resposta = if !escopos.contains(&pedido.s) {
+                json!({"id": id, "e": {"code": "negado", "msg": "Sem acesso a este espaço"}})
+            } else {
+                let estado2 = estado.clone();
+                let espaco = pedido.s.clone();
+                let r = tokio::task::spawn_blocking(move || {
+                    let ctx = Contexto::de(&pedido.a);
+                    estado2.bancos.com(&pedido.s, |con| metodos::chamar(con, &pedido.m, &pedido.a, &ctx))
+                })
+                .await
+                .expect("pedido");
+                match r {
+                    Ok(r) => {
+                        if !r.mudou.is_empty() {
+                            estado.avisos.avisar(&espaco, &r.mudou);
+                        }
+                        json!({"id": id, "r": r.valor})
+                    }
+                    Err(e) => {
+                        if e.codigo() == "banco" {
+                            tracing::error!("Pedido falhou no banco: {e}");
+                        }
+                        json!({"id": id, "e": {"code": e.codigo(), "msg": e.to_string()}})
+                    }
+                }
+            };
+            let _ = tx.send(quadro(resposta.to_string()));
+        });
+    }
+    for t in tarefas {
+        t.abort();
+    }
+    drop(tx);
+    let _ = escritor.await;
+}
+
+#[cfg(test)]
+mod testes {
+    use std::io::Read;
+    use std::sync::Arc;
+
+    use futures_util::{SinkExt, StreamExt};
+    use serde_json::{Value, json};
+    use tokio_tungstenite::tungstenite::Message;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+    use crate::acesso::{PedidoLogin, sha256_hex};
+    use crate::bancos::teste::banco_vazio;
+    use crate::{Estado, servir};
+
+    type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+    struct Servidor {
+        url: String,
+        token: String,
+        estado: Arc<Estado>,
+        _dir: tempfile::TempDir,
+    }
+
+    async fn subir() -> Servidor {
+        let dir = tempfile::tempdir().unwrap();
+        banco_vazio(dir.path(), "eu");
+        banco_vazio(dir.path(), "p-outro");
+        let usuarios = json!({"teste": {"auth": sha256_hex("abc"), "scopes": ["eu"]}});
+        std::fs::write(dir.path().join("usuarios.json"), usuarios.to_string()).unwrap();
+        let estado = Arc::new(Estado::abrir(dir.path()).unwrap());
+        let pedido = PedidoLogin {
+            user: Some("teste".into()),
+            auth: Some("abc".into()),
+            device: Some("app".into()),
+        };
+        let token = estado.acesso.login(&pedido, "127.0.0.1").unwrap().token;
+        let ouvinte = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}/v1/ws", ouvinte.local_addr().unwrap());
+        tokio::spawn(servir(ouvinte, estado.clone()));
+        Servidor { url, token, estado, _dir: dir }
+    }
+
+    async fn conectar(url: &str, token: &str) -> Result<Ws, tokio_tungstenite::tungstenite::Error> {
+        let mut pedido = url.into_client_request().unwrap();
+        pedido.headers_mut().insert("Sec-WebSocket-Protocol", format!("aupp, {token}").parse().unwrap());
+        tokio_tungstenite::connect_async(pedido).await.map(|(ws, _)| ws)
+    }
+
+    async fn pedir(ws: &mut Ws, id: u64, s: &str, m: &str, a: Value) {
+        ws.send(Message::text(json!({"id": id, "s": s, "m": m, "a": a}).to_string())).await.unwrap();
+    }
+
+    /// A próxima mensagem que satisfaz [quer], em texto ou em gzip.
+    async fn esperar(ws: &mut Ws, quer: impl Fn(&Value) -> bool) -> Value {
+        loop {
+            let msg = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next()).await.expect("demorou").unwrap().unwrap();
+            let v: Value = match msg {
+                Message::Text(t) => serde_json::from_str(&t).unwrap(),
+                Message::Binary(b) => {
+                    let mut texto = String::new();
+                    flate2::read::GzDecoder::new(&b[..]).read_to_string(&mut texto).unwrap();
+                    serde_json::from_str(&texto).unwrap()
+                }
+                _ => continue,
+            };
+            if quer(&v) {
+                return v;
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn pedido_ping_responde_pong() {
+        let s = subir().await;
+        let mut ws = conectar(&s.url, &s.token).await.unwrap();
+        pedir(&mut ws, 1, "eu", "ping", json!({})).await;
+        assert_eq!(esperar(&mut ws, |v| v["id"] == 1).await["r"], "pong");
+    }
+
+    #[tokio::test]
+    async fn espaco_fora_do_escopo_e_negado() {
+        let s = subir().await;
+        let mut ws = conectar(&s.url, &s.token).await.unwrap();
+        pedir(&mut ws, 1, "p-outro", "ping", json!({})).await;
+        assert_eq!(esperar(&mut ws, |v| v["id"] == 1).await["e"]["code"], "negado");
+    }
+
+    #[tokio::test]
+    async fn gravacao_manda_mudou_para_os_dois_aparelhos() {
+        let s = subir().await;
+        let mut a = conectar(&s.url, &s.token).await.unwrap();
+        let mut b = conectar(&s.url, &s.token).await.unwrap();
+        pedir(&mut b, 9, "eu", "ping", json!({})).await;
+        esperar(&mut b, |v| v["id"] == 9).await;
+        pedir(&mut a, 1, "eu", "teste.gravar", json!({"key": "k", "value": "v"})).await;
+        for ws in [&mut a, &mut b] {
+            let aviso = esperar(ws, |v| v["ev"] == "mudou").await;
+            assert_eq!(aviso, json!({"ev": "mudou", "s": "eu", "t": ["space_prefs"]}));
+        }
+    }
+
+    #[tokio::test]
+    async fn duas_gravacoes_ao_mesmo_tempo_entram_as_duas() {
+        let s = subir().await;
+        let mut a = conectar(&s.url, &s.token).await.unwrap();
+        let mut b = conectar(&s.url, &s.token).await.unwrap();
+        for i in 0..10u64 {
+            pedir(&mut a, i, "eu", "teste.gravar", json!({"key": format!("a{i}"), "value": "x"})).await;
+            pedir(&mut b, i, "eu", "teste.gravar", json!({"key": format!("b{i}"), "value": "x"})).await;
+        }
+        for ws in [&mut a, &mut b] {
+            // As respostas chegam em qualquer ordem.
+            let mut vistas = std::collections::BTreeSet::new();
+            while vistas.len() < 10 {
+                let v = esperar(ws, |v| v.get("id").is_some()).await;
+                assert!(v.get("e").is_none(), "{v}");
+                vistas.insert(v["id"].as_u64().unwrap());
+            }
+        }
+        let n: i64 = s.estado.bancos.com("eu", |c| Ok(c.query_row("SELECT count(*) FROM space_prefs", [], |r| r.get(0))?)).unwrap();
+        assert_eq!(n, 20);
+    }
+
+    #[tokio::test]
+    async fn resposta_grande_vem_em_gzip() {
+        let s = subir().await;
+        let mut ws = conectar(&s.url, &s.token).await.unwrap();
+        pedir(&mut ws, 1, "eu", "teste.grande", json!({})).await;
+        let msg = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next()).await.unwrap().unwrap().unwrap();
+        let Message::Binary(b) = msg else { panic!("esperava binário, veio {msg:?}") };
+        let mut texto = String::new();
+        flate2::read::GzDecoder::new(&b[..]).read_to_string(&mut texto).unwrap();
+        let v: Value = serde_json::from_str(&texto).unwrap();
+        assert_eq!(v["r"].as_str().unwrap().len(), 20 * 1024);
+    }
+
+    #[tokio::test]
+    async fn token_invalido_nao_conecta() {
+        let s = subir().await;
+        let erro = conectar(&s.url, "errado").await.err().unwrap().to_string();
+        assert!(erro.contains("401"), "{erro}");
+    }
+
+    #[tokio::test]
+    async fn senha_trocada_fecha_com_4401() {
+        let s = subir().await;
+        let mut ws = conectar(&s.url, &s.token).await.unwrap();
+        let outra = json!({"teste": {"auth": sha256_hex("outra"), "scopes": ["eu"]}});
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        std::fs::write(s._dir.path().join("usuarios.json"), outra.to_string()).unwrap();
+        loop {
+            let msg = tokio::time::timeout(std::time::Duration::from_secs(5), ws.next()).await.expect("demorou").unwrap().unwrap();
+            if let Message::Close(Some(f)) = msg {
+                assert_eq!(u16::from(f.code), 4401);
+                break;
+            }
+        }
+    }
+}
