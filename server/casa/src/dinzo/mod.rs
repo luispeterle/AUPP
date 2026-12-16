@@ -2,6 +2,9 @@
 
 pub mod api;
 pub mod catalogo;
+pub mod config;
 pub mod impostos;
 pub mod limite;
+pub mod marcas;
 pub mod modelos;
+pub mod titulo;
