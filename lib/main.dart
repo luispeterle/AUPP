@@ -1,3 +1,4 @@
+import 'package:aupp/people/people.dart';
 import 'package:aupp/fiscal/fiscal-estimates.dart';
 import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/desktop/desktop-layout.dart';
@@ -139,6 +140,8 @@ main() async {
     }
     if (!DemoMode.active) await AssetWorkspaces.instance.init();
     await CategoryHierarchy.init();
+    // Whose each Dinzo account is, before any screen splits by person.
+    await ConnectionsCache.load();
     // Estimates linked to the company's taxes get their amounts.
     await FiscalEstimates.init();
 

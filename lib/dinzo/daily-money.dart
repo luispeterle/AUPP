@@ -9,6 +9,9 @@ import 'package:aupp/investments/investments-cache.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/models/record.dart';
 import 'package:aupp/models/wallet.dart';
+import 'package:aupp/people/people.dart';
+import 'package:aupp/people/person-sync.dart';
+import 'package:aupp/people/person-wallets.dart';
 import 'package:aupp/services/automatic-writes.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/logger.dart';
@@ -198,12 +201,16 @@ class DailyMoney {
   static List<MoneyOnTheWay> inTransit(
     Iterable<DinzoInvestment> investments, {
     DateTime? now,
+    String? person,
   }) {
     final today = now ?? DateTime.now();
     final since = DateTime(today.year, today.month, today.day - inTransitDays);
     final groups = <(String, String), List<MoneyOnTheWay>>{};
     for (final m in _sent) {
       if (m.since.isBefore(since)) continue;
+      if (person != null && (m.person ?? People.mainPerson) != person) {
+        continue;
+      }
       groups.putIfAbsent((m.bank, m.product), () => []).add(m);
     }
     final result = <MoneyOnTheWay>[];
@@ -223,7 +230,9 @@ class DailyMoney {
           )
           .fold(0.0, (sum, i) => sum + max(i.balance, _paidSince(i, first)));
       if (arrived >= sent * 0.98) continue;
-      result.add(MoneyOnTheWay(bank, product, first, sent - arrived));
+      result.add(
+        MoneyOnTheWay(bank, product, first, sent - arrived, person: person),
+      );
     }
     return result;
   }
@@ -257,8 +266,22 @@ class DailyMoney {
   }
 
   /// [inTransit], summed.
-  static double onTheWay(Iterable<DinzoInvestment> investments) =>
-      inTransit(investments).fold(0.0, (sum, m) => sum + m.amount);
+  static double onTheWay(
+    Iterable<DinzoInvestment> investments, {
+    String? person,
+  }) => inTransit(
+    investments,
+    person: person,
+  ).fold(0.0, (sum, m) => sum + m.amount);
+
+  /// The positions of [person].
+  static List<DinzoInvestment> positionsOf(
+    Iterable<DinzoInvestment> investments,
+    String person,
+  ) => [
+    for (final i in investments)
+      if (People.ownerOfPosition(i) == person) i,
+  ];
 
   /// What is parked in the everyday banks as everyday money.
   static double parkedIn(Iterable<DinzoInvestment> investments) => investments
@@ -276,17 +299,37 @@ class DailyMoney {
     return rows.isNotEmpty;
   }
 
+  /// A sync has already brought [person]'s records (someone else than the
+  /// main person: their wallets have her id).
+  static Future<bool> startedFor(String person) async {
+    final db = await SqliteDatabase.instance.database;
+    if (db == null) return false;
+    final rows = await db.rawQuery(
+      'SELECT 1 FROM records r JOIN wallets w ON r.wallet_id = w.id '
+      "WHERE r.dinzo_id IS NOT NULL AND r.dinzo_id NOT LIKE 'livre:%' "
+      'AND w.person = ? LIMIT 1',
+      [person],
+    );
+    return rows.isNotEmpty;
+  }
+
   /// First day of the oldest month with an adjustment: since then the
   /// difference between the banks and the wallets is explained month by
   /// month; before it, it is inside the wallets' starting balances. Null
   /// before the first one (the first sync).
-  static Future<DateTime?> adjustedSince() async {
+  static Future<DateTime?> adjustedSince({String? person}) async {
     final db = await SqliteDatabase.instance.database;
     if (db == null) return null;
-    final rows = await db.rawQuery(
-      'SELECT MIN(dinzo_id) AS id FROM records WHERE dinzo_id LIKE ?',
-      ['$adjustmentPrefix%'],
-    );
+    final who = person ?? People.mainPerson;
+    final rows = who == People.mainPerson
+        ? await db.rawQuery(
+            'SELECT MIN(dinzo_id) AS id FROM records WHERE dinzo_id GLOB ?',
+            ['$adjustmentPrefix[0-9][0-9][0-9][0-9]-[0-9][0-9]'],
+          )
+        : await db.rawQuery(
+            'SELECT MIN(dinzo_id) AS id FROM records WHERE dinzo_id LIKE ?',
+            ['$adjustmentPrefix$who:%'],
+          );
     final id = rows.first['id'] as String?;
     final month = id == null
         ? null
@@ -295,13 +338,18 @@ class DailyMoney {
     return DateTime(int.parse(month[1]!), int.parse(month[2]!));
   }
 
+  /// The id of [person]'s adjustment of [month]'s month: the main person's
+  /// keeps the id it always had.
+  static String adjustmentId(String person, DateTime month) {
+    final m = '${month.year}-${month.month.toString().padLeft(2, '0')}';
+    return person == People.mainPerson
+        ? '$adjustmentPrefix$m'
+        : '$adjustmentPrefix$person:$m';
+  }
+
   /// The wallet to invest, once the first sync has made it.
   static Future<int?> toInvestWalletId() async {
-    final wallets = await ServiceConfig.database.getAllWallets();
-    for (final w in wallets) {
-      if (w.isInvestmentReserve && !w.isArchived) return w.id;
-    }
-    return null;
+    return (await PersonWallets.toInvestOf(People.mainPerson))?.id;
   }
 
   /// Leaves in the wallet to invest what [money] has beyond the other wallets.
@@ -310,16 +358,24 @@ class DailyMoney {
   /// wallet starts at the accounts minus the cards, and that wallet at the rest.
   static Future<void> reconcile(
     double money, {
+    String? person,
     double? spendable,
     DateTime? now,
   }) async {
     if (SqliteDatabase.readOnly) return;
     final db = ServiceConfig.database;
     final today = now ?? DateTime.now();
-    final defaultWallet = await db.getDefaultWallet();
-    if (defaultWallet?.id == null) return;
+    final who = person ?? People.mainPerson;
+    final isMain = who == People.mainPerson;
+    if (isMain && (await db.getDefaultWallet())?.id == null) return;
     await AutomaticWrites.run(() async {
-      var wallets = await db.getWalletsBalanceAsOf(today);
+      final defaultWallet = await PersonWallets.ensure(who);
+      // Only [who]'s wallets: the other people's are in their own banks.
+      Future<List<Wallet>> theirs() async => [
+        for (final w in await db.getWalletsBalanceAsOf(today))
+          if (PersonWallets.personOf(w) == who) w,
+      ];
+      var wallets = await theirs();
       if (!wallets.any((w) => w.isInvestmentReserve && !w.isArchived)) {
         await db.addWallet(
           Wallet(
@@ -327,22 +383,23 @@ class DailyMoney {
             kind: WalletKind.toInvest,
             iconCodePoint: FontAwesomeIcons.seedling.data.codePoint,
             sortOrder: wallets.length,
+            person: isMain ? null : who,
           ),
         );
       }
       if (spendable != null) {
-        final current = wallets.firstWhere((w) => w.id == defaultWallet!.id);
-        defaultWallet!.initialAmount +=
+        final current = wallets.firstWhere((w) => w.id == defaultWallet.id);
+        defaultWallet.initialAmount +=
             spendable - (current.balance ?? current.initialAmount);
         await db.updateWallet(defaultWallet.id!, defaultWallet);
       }
-      wallets = await db.getWalletsBalanceAsOf(today);
+      wallets = await theirs();
       Wallet? toInvest;
       var claimed = 0.0;
       for (final w in wallets) {
         if (w.isInvestmentReserve && !w.isArchived && toInvest == null) {
           toInvest = w;
-        } else if (w.id == defaultWallet!.id ||
+        } else if (w.id == defaultWallet.id ||
             !TotalWallets.includes(w, defaultWallet.id)) {
           // The other spending wallets (cash, food allowance) are not in the
           // banks that [money] comes from.
@@ -357,7 +414,7 @@ class DailyMoney {
         toInvest.initialAmount += difference;
         await db.updateWallet(toInvest.id!, toInvest);
       } else {
-        await _adjust(toInvest, difference, today);
+        await _adjust(toInvest, difference, today, who);
       }
     });
   }
@@ -366,12 +423,12 @@ class DailyMoney {
     Wallet wallet,
     double difference,
     DateTime today,
+    String person,
   ) async {
     final sqlite = (await SqliteDatabase.instance.database)!;
     await SqliteDatabase.ensureCategory(sqlite, Category.adjustment());
     final db = ServiceConfig.database;
-    final month = '${today.year}-${today.month.toString().padLeft(2, '0')}';
-    final id = '$adjustmentPrefix$month';
+    final id = adjustmentId(person, today);
     final rows = await sqlite.rawQuery(
       'SELECT id FROM records WHERE dinzo_id = ? LIMIT 1',
       [id],
@@ -408,32 +465,52 @@ class DailyMoney {
 
   static double _round(double v) => (v * 100).roundToDouble() / 100;
 
-  /// With the positions just saved.
+  /// With the positions just saved: each person's wallet to invest, from her
+  /// accounts and positions.
   static Future<void> refreshFromCache() async {
     try {
       final snapshot = await InvestmentsCache.load();
       if (snapshot == null || !snapshot.balancesComplete) return;
       if (!await started()) return;
-      await reconcile(
-        snapshot.bankBalance +
-            parkedIn(snapshot.investments) +
-            onTheWay(snapshot.investments) -
-            snapshot.cardDebt,
-      );
+      if (snapshot.accounts.isEmpty) {
+        // A cache from before the accounts were kept: only its totals, which
+        // are the main person's alone when there is no one else.
+        if (People.several) return;
+        await reconcile(
+          snapshot.bankBalance +
+              parkedIn(snapshot.investments) +
+              onTheWay(snapshot.investments) -
+              snapshot.cardDebt,
+        );
+        return;
+      }
+      for (final person in PersonSync.peopleOf(snapshot.accounts)) {
+        final balances = DailyMoney.balances(
+          snapshot.accounts,
+          snapshot.investments,
+          person: person,
+        );
+        if (!balances.complete) continue;
+        await reconcile(balances.money, person: person);
+      }
     } catch (e, st) {
       _logger.handle(e, st, 'Failed to refresh the wallet to invest');
     }
   }
 
   /// What the accounts and positions say, as of now.
+  /// Only [person]'s accounts and positions, when given.
   static DinzoBalances balances(
     List<DinzoAccount> accounts,
-    List<DinzoInvestment> investments,
-  ) {
+    List<DinzoInvestment> investments, {
+    String? person,
+  }) {
     double bank = 0, atBrokers = 0, cardDebt = 0;
     final unknown = <String>[];
+    if (person != null) investments = positionsOf(investments, person);
     for (final a in accounts) {
       if (a.archived || a.excludeFromTotals) continue;
+      if (person != null && People.ownerOfAccount(a.id) != person) continue;
       final daily = a.isCreditCard || DailyBanks.holdsAccount(a);
       if (a.balance == null) {
         // A broker's account rarely holds much: without its balance the
@@ -455,7 +532,7 @@ class DailyMoney {
       cardDebt: cardDebt,
       parked: parkedIn(investments),
       unknown: unknown,
-      onTheWay: inTransit(investments),
+      onTheWay: inTransit(investments, person: person),
     );
   }
 }

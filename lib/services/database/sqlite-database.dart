@@ -1,3 +1,4 @@
+import 'package:aupp/people/people.dart';
 import 'package:aupp/records/refund-link.dart';
 import 'dart:async';
 import 'dart:io';
@@ -34,7 +35,7 @@ class SqliteDatabase implements DatabaseInterface {
 
   SqliteDatabase._privateConstructor();
   static final SqliteDatabase instance = SqliteDatabase._privateConstructor();
-  static int get version => 37;
+  static int get version => 38;
   static Database? _db;
 
   static const String databaseFileName = 'movements.db';
@@ -1247,11 +1248,14 @@ class SqliteDatabase implements DatabaseInterface {
   /// one active wallet available.
   Future<void> _ensureDefaultWallet(dynamic db) async {
     final rows = await db.rawQuery(
-      'SELECT id FROM wallets WHERE is_archived = 0 ORDER BY sort_order LIMIT 1',
+      'SELECT id FROM wallets WHERE is_archived = 0 AND person IS NULL '
+      'ORDER BY sort_order LIMIT 1',
     );
     if (rows.isNotEmpty) {
       final nextId = rows.first['id'] as int;
-      await db.rawUpdate('UPDATE wallets SET is_default = 0');
+      await db.rawUpdate(
+        'UPDATE wallets SET is_default = 0 WHERE person IS NULL',
+      );
       await db.rawUpdate('UPDATE wallets SET is_default = 1 WHERE id = ?', [
         nextId,
       ]);
@@ -1280,7 +1284,12 @@ class SqliteDatabase implements DatabaseInterface {
   @override
   Future<void> setDefaultWallet(int id) async {
     final db = (await database)!;
-    await db.rawUpdate('UPDATE wallets SET is_default = 0');
+    // Each person keeps her own default wallet.
+    await db.rawUpdate(
+      'UPDATE wallets SET is_default = 0 '
+      'WHERE person IS (SELECT person FROM wallets WHERE id = ?)',
+      [id],
+    );
     await db.rawUpdate('UPDATE wallets SET is_default = 1 WHERE id = ?', [id]);
     _logger.info('Default wallet set: ID $id');
   }
@@ -1331,19 +1340,24 @@ class SqliteDatabase implements DatabaseInterface {
   }
 
   @override
-  Future<Wallet?> getDefaultWallet() async {
+  Future<Wallet?> getDefaultWallet({String? person}) async {
     final db = (await database)!;
-    final maps = await db.rawQuery("""
+    // The main person's wallets have no person.
+    final owner = person == null || person == People.mainPerson ? null : person;
+    final maps = await db.rawQuery(
+      """
       SELECT w.*,
              COALESCE(SUM(r.value), 0) +
              COALESCE((SELECT SUM(ABS(t.value)) FROM records t WHERE t.transfer_wallet_id = w.id), 0) +
              w.initial_amount AS balance
       FROM wallets w
       LEFT JOIN records r ON r.wallet_id = w.id
-      WHERE w.is_default = 1
+      WHERE w.is_default = 1 AND w.person IS ?
       GROUP BY w.id
       LIMIT 1
-    """);
+    """,
+      [owner],
+    );
     if (maps.isEmpty) return null;
     return Wallet.fromMap(Map<String, dynamic>.from(maps.first));
   }

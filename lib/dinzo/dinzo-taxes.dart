@@ -65,6 +65,10 @@ class DinzoInvestment {
   /// doesn't say. Stored in [raw] as `broker`.
   final String? broker;
 
+  /// The Dinzo connection that holds it (from the MCP, like [broker]). Stored
+  /// in [raw] as `broker_connection`.
+  String? get connectionId => raw['broker_connection'] as String?;
+
   /// The API row as received, kept for the local investments cache.
   final Map<String, dynamic> raw;
 

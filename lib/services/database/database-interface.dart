@@ -123,7 +123,9 @@ abstract class DatabaseInterface {
   Future<Wallet?> getPredefinedWallet();
 
   /// Returns the current default wallet with its computed balance, or null.
-  Future<Wallet?> getDefaultWallet();
+  /// The default wallet of [person] (a [People] id); the main person's when
+  /// null.
+  Future<Wallet?> getDefaultWallet({String? person});
 
   /// Persists the [sortOrder] of each wallet according to [ordered]'s position.
   Future<void> resetWalletOrderIndexes(List<Wallet> ordered);

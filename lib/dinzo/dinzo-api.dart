@@ -33,13 +33,23 @@ class MoneyOnTheWay {
   final DateTime since;
   final double amount;
 
-  const MoneyOnTheWay(this.bank, this.product, this.since, this.amount);
+  /// Whose it is ([People]); null = the main person of this install.
+  final String? person;
+
+  const MoneyOnTheWay(
+    this.bank,
+    this.product,
+    this.since,
+    this.amount, {
+    this.person,
+  });
 
   Map<String, dynamic> toJson() => {
     'bank': bank,
     'product': product,
     'since': since.toIso8601String().substring(0, 10),
     'amount': amount,
+    'person': ?person,
   };
 
   static MoneyOnTheWay? fromJson(dynamic json) {
@@ -52,6 +62,7 @@ class MoneyOnTheWay {
       '${json['product']}',
       since,
       amount,
+      person: json['person'] as String?,
     );
   }
 }
@@ -280,11 +291,13 @@ class DinzoApi {
     ];
   }
 
-  /// Bank connector of each position ("Nubank"), keyed by both the row `id`
+  /// Bank connector of each position ("Nubank") and its connection, keyed by
+  /// both the row `id`
   /// and the `asset_key` (several CDBs share one asset_key). REST
   /// `/v1/investments` doesn't say where a position is held (stocks come with
   /// no issuer); the MCP tool `listar_investimentos` adds its connection.
-  Future<Map<String, String>> investmentConnectors() async {
+  Future<Map<String, ({String? connectionId, String connector})>>
+  investmentConnectors() async {
     final json = await _request(
       'POST',
       '/mcp',
@@ -310,13 +323,17 @@ class DinzoApi {
         result['structuredContent'] as Map<String, dynamic>? ??
         jsonDecode((result['content'] as List).first['text'] as String)
             as Map<String, dynamic>;
-    final connectors = <String, String>{};
+    final connectors = <String, ({String? connectionId, String connector})>{};
     for (final row
         in (content['investments'] as List).cast<Map<String, dynamic>>()) {
       final connector = row['connection']?['connector_name'];
       if (connector is! String) continue;
-      connectors['${row['id']}'] = connector;
-      connectors.putIfAbsent(row['asset_key'] as String, () => connector);
+      final where = (
+        connectionId: row['connection']?['id'] as String?,
+        connector: connector,
+      );
+      connectors['${row['id']}'] = where;
+      connectors.putIfAbsent(row['asset_key'] as String, () => where);
     }
     return connectors;
   }
@@ -382,28 +399,36 @@ class DinzoApi {
         payload: {'category_id': categoryId},
       );
 
-  /// Asks every Open Finance connection to sync with its bank. Best effort:
-  /// a connection that is busy, rate limited or waiting for the user is
-  /// skipped. Returns the names of the connections that need attention.
-  Future<List<String>> refreshConnections() async {
+  /// The Open Finance connections, with the accounts each one brings.
+  Future<List<DinzoConnection>> connections() async {
     final json =
         await _get('/v1/open-finance/connections') as Map<String, dynamic>;
+    return [
+      for (final c in (json['data'] as List).cast<Map<String, dynamic>>())
+        DinzoConnection.fromJson(c),
+    ];
+  }
+
+  /// Asks every Open Finance connection to sync with its bank (only those
+  /// [include] accepts, when given). Best effort: a connection that is busy,
+  /// rate limited or waiting for the user is skipped. Returns the names of
+  /// the connections that need attention.
+  Future<List<String>> refreshConnections({
+    bool Function(DinzoConnection)? include,
+  }) async {
     final needsAttention = <String>[];
-    for (final c in (json['data'] as List).cast<Map<String, dynamic>>()) {
+    for (final c in await connections()) {
       // Leftovers of abandoned connection attempts back no account: nothing
       // to refresh and nothing the user needs to fix for the sync.
-      if ((c['accounts'] as List?)?.isEmpty ?? true) continue;
-      final name = c['connector_name'] as String? ?? 'Conexão sem nome';
-      final status = c['status'] as String?;
-      if (status == 'WAITING_USER_INPUT' || status == 'LOGIN_ERROR') {
+      if (c.accountIds.isEmpty) continue;
+      if (include != null && !include(c)) continue;
+      final name = c.connectorName ?? 'Conexão sem nome';
+      if (c.status == 'WAITING_USER_INPUT' || c.status == 'LOGIN_ERROR') {
         needsAttention.add(name);
         continue;
       }
       try {
-        await _request(
-          'POST',
-          '/v1/open-finance/connections/${c['id']}/refresh',
-        );
+        await _request('POST', '/v1/open-finance/connections/${c.id}/refresh');
       } on DinzoApiException catch (e) {
         _logger.info('Refresh of "$name" skipped: ${e.code} ${e.message}');
       }

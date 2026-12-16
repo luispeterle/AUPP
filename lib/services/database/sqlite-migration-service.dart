@@ -59,7 +59,8 @@ class SqliteMigrationService {
         is_default    INTEGER DEFAULT 0,
         is_predefined INTEGER DEFAULT 0,
         sort_order    INTEGER DEFAULT 0,
-        kind          TEXT NOT NULL DEFAULT 'normal'
+        kind          TEXT NOT NULL DEFAULT 'normal',
+        person        TEXT
     )""";
 
   static const _patternsTable = """
@@ -177,12 +178,21 @@ class SqliteMigrationService {
     int newVersion, {
     required bool log,
   }) async {
-    if (oldVersion != 36 || newVersion != 37) {
+    if (oldVersion < 36 || oldVersion >= newVersion || newVersion > 38) {
       throw StateError('Banco de dados antigo demais (versão $oldVersion)');
     }
-    await removeDinzoDuplicates(db, device: 'Atualização do app', log: log);
-    await db.execute('DROP INDEX IF EXISTS idx_records_dinzo_id');
-    await db.execute(_recordsIndex);
+    if (oldVersion < 37) {
+      await removeDinzoDuplicates(db, device: 'Atualização do app', log: log);
+      await db.execute('DROP INDEX IF EXISTS idx_records_dinzo_id');
+      await db.execute(_recordsIndex);
+    }
+    if (oldVersion < 38 && newVersion >= 38) {
+      // Whose each wallet is; the ones already there are the main person's.
+      final columns = await db.rawQuery('PRAGMA table_info(wallets)');
+      if (!columns.any((c) => c['name'] == 'person')) {
+        await db.execute('ALTER TABLE wallets ADD COLUMN person TEXT');
+      }
+    }
   }
 
   static Future<void> onCreate(Database db, int version) async {

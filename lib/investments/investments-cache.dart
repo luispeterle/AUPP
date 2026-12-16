@@ -7,10 +7,12 @@ import 'package:flutter/foundation.dart';
 import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/dinzo/dinzo-auto-sync.dart';
 import 'package:aupp/dinzo/dinzo-api.dart';
+import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/dinzo/dinzo-taxes.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/dinzo/daily-money.dart';
+import 'package:aupp/people/people.dart';
 
 /// Everything the Investments tab shows, as last fetched from Dinzo.
 class InvestmentsSnapshot {
@@ -24,6 +26,10 @@ class InvestmentsSnapshot {
   final double bankBalance;
   final double cardDebt;
 
+  /// The accounts the balances came from, so each person's can be told.
+  /// Empty in a cache from before they were kept.
+  final List<DinzoAccount> accounts;
+
   /// False when an account came without a balance ([DinzoBalances.complete]):
   /// the totals above miss it.
   final bool balancesComplete;
@@ -35,6 +41,7 @@ class InvestmentsSnapshot {
     required this.income,
     required this.bankBalance,
     required this.cardDebt,
+    this.accounts = const [],
     this.balancesComplete = true,
     required this.fetchedAt,
   });
@@ -45,6 +52,7 @@ class InvestmentsSnapshot {
     'income': income,
     'bankBalance': bankBalance,
     'cardDebt': cardDebt,
+    'accounts': [for (final a in accounts) a.raw],
     'balancesComplete': balancesComplete,
     'fetchedAt': fetchedAt.toIso8601String(),
   };
@@ -59,6 +67,10 @@ class InvestmentsSnapshot {
             .cast<Map<String, dynamic>>(),
         bankBalance: (json['bankBalance'] as num).toDouble(),
         cardDebt: (json['cardDebt'] as num).toDouble(),
+        accounts: [
+          for (final a in (json['accounts'] as List?) ?? const [])
+            DinzoAccount.fromJson(a as Map<String, dynamic>),
+        ],
         balancesComplete: json['balancesComplete'] as bool? ?? true,
         fetchedAt: DateTime.parse(json['fetchedAt'] as String),
       );
@@ -203,21 +215,34 @@ class InvestmentsCache {
     DinzoApi api,
     List<DinzoInvestment> investments,
   ) async {
-    Map<String, String> brokers;
+    Map<String, ({String? connectionId, String connector})> brokers;
     try {
       brokers = await api.investmentConnectors();
     } catch (e, st) {
       _logger.handle(e, st, 'Failed to read where the investments are held');
       brokers = {
         for (final inv in (await load())?.investments ?? <DinzoInvestment>[])
-          if (inv.broker != null) inv.assetKey: inv.broker!,
+          if (inv.broker != null) ...{
+            '${inv.raw['id']}': (
+              connectionId: inv.connectionId,
+              connector: inv.broker!,
+            ),
+            inv.assetKey: (
+              connectionId: inv.connectionId,
+              connector: inv.broker!,
+            ),
+          },
       };
     }
     return [
       for (final inv in investments)
         if (brokers['${inv.raw['id']}'] ?? brokers[inv.assetKey]
-            case final broker?)
-          DinzoInvestment.fromJson({...inv.raw, 'broker': broker})
+            case final where?)
+          DinzoInvestment.fromJson({
+            ...inv.raw,
+            'broker': where.connector,
+            'broker_connection': ?where.connectionId,
+          })
         else
           inv,
     ];
@@ -254,7 +279,11 @@ class InvestmentsCache {
     try {
       final accounts = await api.accounts();
       final investments = await fetch(api, restart: restart);
-      final balances = DailyMoney.balances(accounts, investments);
+      final balances = DailyMoney.balances(
+        accounts,
+        investments,
+        person: People.locked,
+      );
       final now = DateTime.now();
       final snapshot = InvestmentsSnapshot(
         investments: investments,
@@ -265,6 +294,7 @@ class InvestmentsCache {
         ),
         bankBalance: balances.bank,
         cardDebt: balances.cardDebt,
+        accounts: accounts,
         balancesComplete: balances.complete,
         fetchedAt: now,
       );

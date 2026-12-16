@@ -37,6 +37,13 @@ class PreferencesKeys {
   // portable), and the accounts this device leaves out of the Extrato.
   static const companies = 'empresas';
   static const hiddenAccounts = 'contasOcultas';
+
+  // The people sharing the Dinzo subscription and what is whose (JSON,
+  // portable); the person this install is locked to and the person the
+  // screens show (device only).
+  static const people = 'pessoas';
+  static const installationPerson = 'pessoaDaInstalacao';
+  static const personView = 'pessoaVisao';
   static const walletsTabWalletFilter = 'walletsTabWalletFilter_1';
 
   // Currency

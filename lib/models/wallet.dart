@@ -57,6 +57,10 @@ class Wallet extends Model {
   /// What this wallet is for, see [WalletKind].
   WalletKind kind;
 
+  /// Whose the wallet is (a [People] id); null = the main person of this
+  /// install ([People.mainPerson]).
+  String? person;
+
   bool get isInvestmentReserve => kind == WalletKind.toInvest;
   bool get isEmergencyReserve => kind == WalletKind.emergency;
   bool get isOpportunityReserve => kind == WalletKind.opportunity;
@@ -75,6 +79,7 @@ class Wallet extends Model {
     this.sortOrder = 0,
     this.balance,
     this.kind = WalletKind.normal,
+    this.person,
   }) {
     var categoryIcons = CategoryIcons.category_icons;
     if (iconEmoji == null) {
@@ -104,6 +109,7 @@ class Wallet extends Model {
       'is_predefined': isPredefined ? 1 : 0,
       'sort_order': sortOrder,
       'kind': kind.name,
+      'person': person,
     };
     if (color != null) {
       map['color'] = serializeColorToString(color!);
@@ -146,6 +152,7 @@ class Wallet extends Model {
       sortOrder: sortOrder,
       balance: balance,
       kind: WalletKind.of(map['kind']),
+      person: map['person'] as String?,
     );
   }
 }
