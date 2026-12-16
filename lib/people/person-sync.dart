@@ -16,6 +16,33 @@ class PersonSync {
     return owner == People.mainPerson ? null : owner;
   }
 
+  /// For [DinzoSyncEngine.buyerOf]: the name of who used the card, when it
+  /// is not the account's owner.
+  static String? buyerNameOf(String? accountId, String? cardFinal) {
+    if (accountId == null || cardFinal == null) return null;
+    final user = People.userOfCard(accountId, cardFinal);
+    return user == People.ownerOfAccount(accountId)
+        ? null
+        : People.nameOf(user);
+  }
+
+  /// On a locked install, the purchases its person made on someone else's
+  /// cards: kept apart ([OtherCards]), never in the database.
+  static List<DinzoTransaction> otherCardTransactions(
+    List<DinzoTransaction> transactions,
+  ) {
+    final locked = People.locked;
+    if (locked == null) return const [];
+    return [
+      for (final t in transactions)
+        if (!t.projected &&
+            !includes(t.accountId) &&
+            t.cardNumber != null &&
+            People.userOfCard(t.accountId, t.cardNumber!.trim()) == locked)
+          t,
+    ];
+  }
+
   /// Whether this install works with [accountId].
   static bool includes(String? accountId) {
     final locked = People.locked;

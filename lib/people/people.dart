@@ -36,6 +36,10 @@ class People {
   /// Id of the first person, the one everything unmarked belongs to.
   static const mainId = 'eu';
 
+  /// Tag of a purchase made by someone else on the owner's card (an
+  /// additional card), shown as an icon ([KnownTag]).
+  static const otherPersonTag = 'Outra pessoa';
+
   /// Raised when people or owners change, for the screens to reload.
   static final changes = ValueNotifier<int>(0);
 
@@ -201,6 +205,9 @@ class People {
     }
     return ownerOfAccount(accountId);
   }
+
+  /// Whether some card final was marked as used by someone.
+  static bool get anyCardUsers => _map(_read(), 'cartoes').isNotEmpty;
 
   /// A connection with accounts that nobody marked yet.
   static bool isNew(String connectionId) {

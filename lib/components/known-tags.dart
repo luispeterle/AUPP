@@ -374,6 +374,12 @@ class KnownTag {
       color: Color(0xFF546E7A),
     ),
     const KnownTag(
+      'Outra pessoa',
+      kind: KnownTagKind.origin,
+      icon: Icons.people_alt_outlined,
+      color: Color(0xFF00897B),
+    ),
+    const KnownTag(
       'Oculto',
       kind: KnownTagKind.origin,
       icon: Icons.visibility_off,

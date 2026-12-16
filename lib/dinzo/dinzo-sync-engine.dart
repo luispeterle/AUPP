@@ -1,4 +1,5 @@
 import 'package:aupp/accounts/money-accounts.dart';
+import 'package:aupp/people/people.dart';
 import 'package:aupp/components/known-tags.dart';
 
 import 'dart:convert';
@@ -34,6 +35,10 @@ class DinzoSnapshot {
   /// pending purchase that comes back under a new id can be matched again.
   final String? accountId;
 
+  /// The card's last digits, as the bank sent them (who used the card).
+  /// Not a record field either.
+  final String? cardFinal;
+
   const DinzoSnapshot({
     required this.title,
     required this.value,
@@ -42,6 +47,7 @@ class DinzoSnapshot {
     this.walletId,
     this.tags = const [],
     this.accountId,
+    this.cardFinal,
   });
 
   DinzoSnapshot withTitle(String newTitle) => DinzoSnapshot(
@@ -52,6 +58,7 @@ class DinzoSnapshot {
     walletId: walletId,
     tags: tags,
     accountId: accountId,
+    cardFinal: cardFinal,
   );
 
   DinzoSnapshot withCategory(String? newCategory) => DinzoSnapshot(
@@ -62,6 +69,7 @@ class DinzoSnapshot {
     walletId: walletId,
     tags: tags,
     accountId: accountId,
+    cardFinal: cardFinal,
   );
 
   bool sameFieldsAs(DinzoSnapshot other) =>
@@ -83,6 +91,7 @@ class DinzoSnapshot {
     'w': walletId,
     'g': tags,
     'a': accountId,
+    'k': ?cardFinal,
   });
 
   static DinzoSnapshot? fromJsonString(String? raw) {
@@ -96,6 +105,7 @@ class DinzoSnapshot {
       walletId: json['w'] as int?,
       tags: json['g'] is List ? List<String>.from(json['g'] as List) : const [],
       accountId: json['a'] as String?,
+      cardFinal: json['k'] as String?,
     );
   }
 
@@ -318,6 +328,10 @@ class DinzoSyncEngine {
   final Map<String, int?> toInvestWalletOf;
   final Map<String, DateTime?> aportesFromOf;
 
+  /// The name of who used the card of a purchase, when it is not the
+  /// account's owner (an additional card); null otherwise.
+  final String? Function(String? accountId, String? cardFinal) buyerOf;
+
   DinzoSyncEngine({
     required this.config,
     required List<DinzoAccount> accounts,
@@ -332,10 +346,17 @@ class DinzoSyncEngine {
     this.defaultWalletOf = const {},
     this.toInvestWalletOf = const {},
     this.aportesFromOf = const {},
+    this.buyerOf = _noBuyer,
   }) : accounts = {for (final a in accounts) a.id: a},
        categories = {for (final c in categories) c.id: c};
 
   static String? _mainPerson(String? accountId) => null;
+
+  static String? _noBuyer(String? accountId, String? cardFinal) => null;
+
+  /// [buyerOf] for [tx].
+  String? buyerNameOf(DinzoTransaction tx) =>
+      buyerOf(tx.accountId, tx.cardNumber?.trim());
 
   /// The wallet to invest of whoever owns [tx]'s account.
   int? toInvestWalletFor(DinzoTransaction tx) {
@@ -1013,6 +1034,8 @@ class DinzoSyncEngine {
     if (!_orders.containsKey(tx.id)) methodTag(tx),
     // An aporte has one side only: nothing to cancel it out.
     if (isOwnTransfer(tx) && !isAporte(tx)) MoneyAccounts.transferTag,
+    // Bought by someone else on this card.
+    if (buyerNameOf(tx) != null) People.otherPersonTag,
   ].whereType<String>().toList()..sort();
 
   /// Dinzo subcategory title → its top-level category title.
@@ -1101,6 +1124,7 @@ class DinzoSyncEngine {
       walletId: resolveWallet(tx),
       tags: syncedTagsFor(tx),
       accountId: tx.accountId,
+      cardFinal: tx.cardNumber?.trim(),
     );
   }
 
@@ -1115,11 +1139,16 @@ class DinzoSyncEngine {
     if (tx.notes != null && tx.notes!.trim().isNotEmpty) {
       parts.add(tx.notes!.trim());
     }
-    return notesWithBankName(parts.isEmpty ? null : parts.join('\n'), tx);
+    return notesWithBankName(
+      parts.isEmpty ? null : parts.join('\n'),
+      tx,
+      buyer: buyerNameOf(tx),
+    );
   }
 
   static const bankNamePrefix = 'No banco: ';
   static const cardPrefix = 'Cartão final ';
+  static const buyerPrefix = 'Compra de: ';
 
   /// What the bank itself wrote, before any rename in Dinzo or here.
   static String? bankName(DinzoTransaction tx) {
@@ -1132,7 +1161,11 @@ class DinzoSyncEngine {
   /// [notes] with the lines that are the sync's: "No banco: …" ([bankName])
   /// and "Cartão final …" (the card used, when there was one). The rest of
   /// the notes is never touched.
-  static String? notesWithBankName(String? notes, DinzoTransaction tx) {
+  static String? notesWithBankName(
+    String? notes,
+    DinzoTransaction tx, {
+    String? buyer,
+  }) {
     final name = bankName(tx);
     final card = tx.cardNumber?.trim();
     final lines = notes == null || notes.trim().isEmpty
@@ -1156,6 +1189,16 @@ class DinzoSyncEngine {
         '$cardPrefix$card',
         after: lines.indexWhere((l) => l.startsWith(bankNamePrefix)),
       );
+    }
+    // Who used the card, when it was someone else; gone when unmarked.
+    if (buyer != null) {
+      put(
+        buyerPrefix,
+        '$buyerPrefix$buyer',
+        after: lines.indexWhere((l) => l.startsWith(cardPrefix)),
+      );
+    } else {
+      lines.removeWhere((l) => l.startsWith(buyerPrefix));
     }
     return lines.isEmpty ? notes : lines.join('\n');
   }

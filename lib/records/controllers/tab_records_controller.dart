@@ -1,4 +1,5 @@
 
+import 'package:aupp/people/other-cards.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/records/refund-link.dart';
 import 'package:aupp/accounts/money-accounts.dart';
@@ -453,8 +454,15 @@ class TabRecordsController {
 
     // Merge future records with database records.
     // Only the accounts switched on (person button).
-    List<Record?> allRecords =
-        MoneyAccounts.shown([...newRecords, ...filteredFutureRecords]);
+    List<Record?> allRecords = MoneyAccounts.shown([
+      ...newRecords,
+      ...filteredFutureRecords,
+      // A locked install: what its person bought on someone else's card.
+      for (final r in OtherCards.last)
+        if (!r.dateTime.isBefore(fromDate) &&
+            r.dateTime.isBefore(toDate.add(const Duration(days: 1))))
+          r,
+    ]);
 
     records = allRecords;
     filteredRecords = allRecords;
