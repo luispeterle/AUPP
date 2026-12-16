@@ -38,7 +38,9 @@ class BankHoldings {
       ? institution.name
       : '${institution.name} · ${People.nameOf(person!)}';
 
-  bool get isDaily => DailyBanks.isDaily(institution.name);
+  bool get isDaily => DailyBanks.isDaily(
+    DailyBanks.keyFor(institution.name, person ?? People.mainPerson),
+  );
 
   static double _sum(Iterable<DinzoInvestment> list) =>
       list.fold(0.0, (sum, i) => sum + i.balance);
