@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -148,7 +149,11 @@ class AssetSheetPage extends StatefulWidget {
   State<AssetSheetPage> createState() => _AssetSheetPageState();
 }
 
-class _AssetSheetPageState extends State<AssetSheetPage> {
+class _AssetSheetPageState extends State<AssetSheetPage>
+    with ReloadOnDataChange<AssetSheetPage> {
+  @override
+  Future<void> reloadData() async => await _loadPortfolio();
+
   final _notes = AssetNotes.load();
   late final AssetNote _note = _notes.of(widget.ticker);
   late final _thesis = TextEditingController(text: _note.thesis);

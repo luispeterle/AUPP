@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/budget_plan/budget-plan.dart';
 import 'package:aupp/models/category-type.dart';
@@ -31,7 +32,11 @@ class CategoryTabPageView extends StatefulWidget {
   CategoryTabPageViewState createState() => CategoryTabPageViewState();
 }
 
-class CategoryTabPageViewState extends State<CategoryTabPageView> {
+class CategoryTabPageViewState extends State<CategoryTabPageView>
+    with ReloadOnDataChange<CategoryTabPageView> {
+  @override
+  Future<void> reloadData() async => await _fetchCategories();
+
   List<Category?>? _categories;
   CategoryType? categoryType;
   SortOption _selectedSortOption = SortOption.original;

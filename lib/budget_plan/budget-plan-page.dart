@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:community_charts_flutter/community_charts_flutter.dart'
     as charts;
 import 'package:flutter/material.dart';
@@ -24,7 +25,11 @@ class BudgetPlanPage extends StatefulWidget {
 const String _all = '*';
 const String _none = '-';
 
-class _BudgetPlanPageState extends State<BudgetPlanPage> {
+class _BudgetPlanPageState extends State<BudgetPlanPage>
+    with ReloadOnDataChange<BudgetPlanPage> {
+  @override
+  Future<void> reloadData() async => await _load();
+
   BudgetPlanSnapshot? _snap;
   late BudgetPlan _plan;
   bool _dirty = false;

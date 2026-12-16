@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'dart:async';
 
 import 'package:aupp/people/spaces.dart';
@@ -29,7 +30,14 @@ class WalletsTabPage extends StatefulWidget {
   WalletsTabPageState createState() => WalletsTabPageState();
 }
 
-class WalletsTabPageState extends State<WalletsTabPage> {
+class WalletsTabPageState extends State<WalletsTabPage>
+    with ReloadOnDataChange<WalletsTabPage> {
+  @override
+  Future<void> reloadData() async {
+    await _loadWallets();
+    await _loadInvestments();
+  }
+
   DatabaseInterface database = ServiceConfig.database;
   List<Wallet>? _wallets;
   List<Wallet> _selectedWallets = [];

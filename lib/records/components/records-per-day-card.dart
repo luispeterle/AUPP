@@ -1,3 +1,4 @@
+import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'dart:math' as math;
 
 import 'package:auto_size_text/auto_size_text.dart';
@@ -77,7 +78,10 @@ class RecordsPerDayCard extends StatefulWidget {
 }
 
 class _RecordsPerDayCardState extends State<RecordsPerDayCard>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, ReloadOnDataChange<RecordsPerDayCard> {
+  @override
+  Future<void> reloadData() async => await _loadWallets();
+
   // Denser rows (smaller fonts, icon further left, less spacing).
   // The amount leads the row: bigger and bold, tabular figures so amounts
   // line up; the name is plain and smaller.

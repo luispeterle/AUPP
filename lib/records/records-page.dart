@@ -1,3 +1,4 @@
+import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/budget_plan/budget-plan-tab.dart';
@@ -66,6 +67,7 @@ class TabRecordsState extends State<TabRecords> {
     for (final e in SyncExtensions.all) {
       e.status.addListener(_onExtensionStatus);
     }
+    HybridSync.transfer.addListener(_onTransfer);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _controller.initialize();
@@ -101,8 +103,14 @@ class TabRecordsState extends State<TabRecords> {
     }
   }
 
+  /// The cloud next to the person button follows the sync.
+  void _onTransfer() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    HybridSync.transfer.removeListener(_onTransfer);
     DinzoAutoSync.status.removeListener(_onDinzoStatus);
     for (final e in SyncExtensions.all) {
       e.status.removeListener(_onExtensionStatus);
@@ -696,6 +704,30 @@ class TabRecordsState extends State<TabRecords> {
             ),
           ),
         );
+    // Sending to or receiving from the server: a cloud, arrow up or down.
+    final moving = HybridSync.transfer.value;
+    if (moving != null) {
+      return Padding(
+        padding: const EdgeInsets.only(left: 2),
+        child: Material(
+          color: Colors.black.withValues(alpha: 0.28),
+          shape: const StadiumBorder(),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            child: Icon(
+              moving == SyncTransfer.up
+                  ? Icons.cloud_upload_rounded
+                  : Icons.cloud_download_rounded,
+              size: 18,
+              color: Colors.white,
+              semanticLabel: moving == SyncTransfer.up
+                  ? 'Enviando ao servidor'
+                  : 'Recebendo do servidor',
+            ),
+          ),
+        ),
+      );
+    }
     if (running(dinzo)) return pill('Dinzo', busy: true);
     for (final e in SyncExtensions.all) {
       if (running(e.status.value)) return pill(e.shortName, busy: true);

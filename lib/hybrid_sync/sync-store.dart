@@ -158,6 +158,10 @@ class CloudStore implements SyncStore {
   /// rewrites the same backup all day without reading it first.
   final Map<String, String> _etags = {};
 
+  /// The text of each file read here, with its version in [_etags]: a read
+  /// of the same version gets 304 and nothing comes again.
+  final Map<String, String> _texts = {};
+
   CloudStore(
     String baseUrl,
     this.token,
@@ -205,14 +209,29 @@ class CloudStore implements SyncStore {
 
   @override
   Future<({String text, String? etag})?> read(String name) async {
-    final res = await _send('GET', _uri(name));
-    if (res.statusCode == 404) return null;
+    final known = _texts.containsKey(name) ? _etags[name] : null;
+    final res = await _send(
+      'GET',
+      _uri(name),
+      headers: {if (known != null) 'If-None-Match': known},
+    );
+    if (res.statusCode == 304 && known != null) {
+      return (text: _texts[name]!, etag: known);
+    }
+    if (res.statusCode == 404) {
+      _texts.remove(name);
+      return null;
+    }
     if (res.statusCode != 200) {
       throw SyncHttpException('Servidor respondeu ${res.statusCode}');
     }
     final etag = res.headers['etag'];
-    if (etag != null) _etags[name] = etag;
-    return (text: utf8.decode(res.bodyBytes), etag: etag);
+    final text = utf8.decode(res.bodyBytes);
+    if (etag != null) {
+      _etags[name] = etag;
+      _texts[name] = text;
+    }
+    return (text: text, etag: etag);
   }
 
   @override
@@ -245,6 +264,13 @@ class CloudStore implements SyncStore {
     }
     final etag = res.headers['etag'];
     if (etag != null) _etags[name] = etag;
+    // What was sent is what that version holds; without a version, read
+    // it again next time.
+    if (etag != null && _texts.containsKey(name)) {
+      _texts[name] = text;
+    } else {
+      _texts.remove(name);
+    }
     return etag;
   }
 
@@ -266,6 +292,7 @@ class CloudStore implements SyncStore {
   Future<void> delete(String name) async {
     await _send('DELETE', _uri(name));
     _etags.remove(name);
+    _texts.remove(name);
   }
 
   /// The spaces this device's token may use.
