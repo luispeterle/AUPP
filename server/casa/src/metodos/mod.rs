@@ -9,6 +9,7 @@ pub mod carteiras;
 pub mod categorias;
 pub mod lancamentos;
 pub mod recorrentes;
+pub mod sql;
 pub mod tags;
 pub mod util;
 
@@ -51,6 +52,9 @@ pub fn chamar(con: &mut Connection, m: &str, a: &Value, ctx: &Contexto) -> Resul
         return r;
     }
     if let Some(r) = recorrentes::chamar(con, m, a, ctx) {
+        return r;
+    }
+    if let Some(r) = sql::chamar(con, m, a, ctx) {
         return r;
     }
     match m {
