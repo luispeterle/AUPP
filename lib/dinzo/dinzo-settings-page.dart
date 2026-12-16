@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aupp/services/relay-client.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:flutter/material.dart';
@@ -242,7 +243,16 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
         appBar: AppBar(title: const Text('Integrações com API')),
         body: ListView(
           children: [
-            if (_bridgeOn)
+            // Connected to the server: the keys live there, nothing to type.
+            if (RelayClient.relaying)
+              SettingsItem(
+                icon: const Icon(Icons.cloud_done_outlined, color: Colors.white),
+                iconBackgroundColor: Colors.deepPurple.shade400,
+                title: 'Chaves no servidor',
+                subtitle: 'Dinzo e brapi.dev passam pelo servidor',
+                onPressed: () {},
+              )
+            else if (_bridgeOn)
               SettingsItem(
                 icon: const Icon(Icons.cloud_done_outlined, color: Colors.white),
                 iconBackgroundColor: Colors.deepPurple.shade400,
@@ -258,7 +268,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
                 subtitle: hasKey ? 'Configurada' : 'Não configurada',
                 onPressed: _editKey,
               ),
-            if (!_bridgeOn && HybridSync.server != null)
+            if (!RelayClient.relaying && !_bridgeOn && HybridSync.server != null)
               SettingsItem(
                 icon: const Icon(Icons.cloud_outlined, color: Colors.white),
                 iconBackgroundColor: Colors.deepPurple.shade200,
@@ -266,6 +276,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
                 subtitle: 'Tira a chave da Dinzo deste aparelho',
                 onPressed: () => _setBridge(true),
               ),
+            if (!RelayClient.relaying)
             SettingsItem(
               icon: const Icon(Icons.show_chart, color: Colors.white),
               iconBackgroundColor: Colors.green.shade600,
@@ -277,6 +288,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
             ),
             for (final extension in SyncExtensions.all)
               extension.settingsSection(),
+            if (!RelayClient.relaying)
             const Padding(
               padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Text(

@@ -277,8 +277,8 @@ class DinzoSyncService {
   /// ([PreferencesKeys.dinzoBridge]) and the sync server set up,
   /// [DinzoApi.bridgeKey]; else null (no Dinzo on this device).
   static String? get apiKey {
-    final local = Secrets.cached(Secrets.dinzoKey);
-    if (local != null) return local;
+    // The bridge, once chosen (or given by the login), comes first: the key
+    // then lives only on the server.
     final bridge =
         ServiceConfig.sharedPreferences?.getBool(PreferencesKeys.dinzoBridge) ??
         false;
@@ -287,7 +287,7 @@ class DinzoSyncService {
         Secrets.cached(Secrets.syncToken) != null) {
       return DinzoApi.bridgeKey;
     }
-    return null;
+    return Secrets.cached(Secrets.dinzoKey);
   }
 
   static Future<void> setApiKey(String? key) async {

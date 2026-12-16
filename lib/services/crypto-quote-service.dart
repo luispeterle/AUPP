@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/logger.dart';
@@ -118,15 +119,12 @@ class CryptoQuoteService {
   }
 
   static Future<String> _get(Uri uri) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
+    final client = http.Client();
     try {
-      final request = await client.getUrl(uri);
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      final response = await request.close().timeout(
-        const Duration(seconds: 20),
-      );
-      final body = await response.transform(utf8.decoder).join();
+      final response = await client
+          .get(uri, headers: {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 20));
+      final body = utf8.decode(response.bodyBytes);
       if (response.statusCode != 200) {
         throw HttpException('CoinGecko ${response.statusCode}', uri: uri);
       }

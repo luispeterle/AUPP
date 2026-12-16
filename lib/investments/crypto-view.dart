@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:intl/intl.dart';
@@ -79,16 +79,12 @@ class CryptoViewState extends State<CryptoView> {
 
   /// Current block height (mempool.space, free); null when offline.
   static Future<int?> _fetchBtcTip() async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 10);
+    final client = http.Client();
     try {
-      final request = await client.getUrl(
-        Uri.https('mempool.space', '/api/blocks/tip/height'),
-      );
-      final response = await request.close().timeout(
-        const Duration(seconds: 15),
-      );
-      final body = await response.transform(utf8.decoder).join();
+      final response = await client
+          .get(Uri.https('mempool.space', '/api/blocks/tip/height'))
+          .timeout(const Duration(seconds: 15));
+      final body = utf8.decode(response.bodyBytes);
       return response.statusCode == 200 ? int.tryParse(body.trim()) : null;
     } catch (_) {
       return null;

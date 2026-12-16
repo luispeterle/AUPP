@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:aupp/services/local-blobs.dart';
 import 'package:flutter/foundation.dart';
 
@@ -174,8 +175,7 @@ class CryptoHistory {
   }
 
   static Future<CryptoHistory> _fetch(List<String> codes) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 20);
+    final client = http.Client();
     try {
       final now = DateTime.now();
       final usdBrl = parseBcbSeries(
@@ -211,10 +211,9 @@ class CryptoHistory {
     }
   }
 
-  static Future<String> _get(HttpClient client, Uri uri) async {
-    final request = await client.getUrl(uri);
-    final response = await request.close().timeout(const Duration(seconds: 30));
-    final body = await response.transform(utf8.decoder).join();
+  static Future<String> _get(http.Client client, Uri uri) async {
+    final response = await client.get(uri).timeout(const Duration(seconds: 30));
+    final body = utf8.decode(response.bodyBytes);
     if (response.statusCode != 200) {
       throw HttpException('HTTP ${response.statusCode}', uri: uri);
     }
