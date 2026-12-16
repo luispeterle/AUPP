@@ -149,6 +149,7 @@ pub fn importado(t: &Transacao, aplicado: Option<Retrato>, c: Option<Config>) ->
         tags: a.tags.clone(),
         dinzo_id: Some(t.id.clone()),
         retrato: Some(Vinculo { origem, aplicado: a, mantido: false }.texto()),
+        ..Default::default()
     }
 }
 

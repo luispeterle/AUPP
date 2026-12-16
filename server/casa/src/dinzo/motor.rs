@@ -190,6 +190,9 @@ pub struct Registro {
     pub tags: Vec<String>,
     pub dinzo_id: Option<String>,
     pub retrato: Option<String>,
+    /// As notas (`description`) e o vínculo de reembolso (`refund_link`): a aplicação usa, o motor não.
+    pub descricao: Option<String>,
+    pub reembolso: Option<String>,
 }
 
 /// `DinzoPlanItem`.
