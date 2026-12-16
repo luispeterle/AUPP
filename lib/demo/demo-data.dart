@@ -832,22 +832,6 @@ class DemoData {
           'credit': null,
           'open_finance': {'connected': true, 'connector_name': connector},
         };
-    final monthStart = DateTime(today.year, today.month);
-    double monthSum(bool income) => _round(
-      _records
-          .where(
-            (r) =>
-                r['wallet_id'] == _conta &&
-                r['transfer_wallet_id'] == null &&
-                (r['dinzo_id'] as String?)?.startsWith('livre:') != true &&
-                DateTime.fromMillisecondsSinceEpoch(
-                  r['datetime'] as int,
-                ).isAfter(monthStart) &&
-                ((r['value'] as num) > 0) == income,
-          )
-          .fold<double>(0, (s, r) => s + (r['value'] as num).abs()),
-    );
-    final receitas = monthSum(true), despesas = monthSum(false);
     Map<String, dynamic> subscription(
       String name,
       double amount,
@@ -865,28 +849,20 @@ class DemoData {
       'account_id': account,
     };
     return DashboardData(
-      overview: {
-        'bank_balance': bankBalance,
-        'card_debt': cardDebt,
-        'open_bills_total': cardDebt,
-        'net_worth': _round(bankBalance - cardDebt),
-        'next_bills': [
-          for (final b in bills)
+      bills: {
+        for (final b in bills)
+          b.card: [
             {
               'projected_bill_id':
                   'mocked-bill:${b.card}:${b.due.millisecondsSinceEpoch}',
-              'card_account_id': b.card,
               'description': 'Fatura ${b.title}',
-              'amount': b.amount,
               'due_date': _day(b.due),
+              'amount': b.amount,
+              'amount_due': b.amount,
               'amount_is_estimate': b.estimate,
+              'status': 'aberta',
             },
-        ],
-        'month': {
-          'receitas': receitas,
-          'despesas': despesas,
-          'resultado': _round(receitas - despesas),
-        },
+          ],
       },
       accounts: [
         for (final (id, title, connector, closeDay, dueDay, limit) in _cards)

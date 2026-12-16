@@ -150,6 +150,18 @@ def pix_charge_spec(body):
     return [w.decode() for w in wanted if w not in body]
 
 
+def first_card(token):
+    """A credit card of the Dinzo account, for its bills (lib/dashboard/dashboard-data.dart)."""
+    if not token:
+        return "sem-cartao"
+    status, body = fetch("https://api.dinzo.com.br/v1/accounts", token)
+    try:
+        cards = [a["id"] for a in json.loads(body)["data"] if a["type"] == "CREDIT"]
+    except (ValueError, KeyError, TypeError):
+        cards = []
+    return cards[0] if status == 200 and cards else "sem-cartao"
+
+
 def checks():
     dinzo = key("chave_api_dinzo")
     brapi = key("chave_api_brapi")
@@ -167,6 +179,21 @@ def checks():
     return [
         ("Dinzo: conta", "https://api.dinzo.com.br/v1/accounts", dinzo, "needs", fields(("data", 0, "id"))),
         ("Dinzo: investimentos", "https://api.dinzo.com.br/v1/investments/summary", dinzo, "needs", fields(("total_invested",))),
+        (
+            "Dinzo: conexões (dono de cada conta)",
+            "https://api.dinzo.com.br/v1/open-finance/connections",
+            dinzo,
+            "needs",
+            fields(("data", 0, "id"), ("data", 0, "status"), ("data", 0, "accounts")),
+        ),
+        (
+            "Dinzo: faturas do cartão",
+            f"https://api.dinzo.com.br/v1/cards/{first_card(dinzo)}/bills"
+            f"?from={today.strftime('%Y-%m-%d')}&to={(today + timedelta(days=30)).strftime('%Y-%m-%d')}",
+            dinzo,
+            "needs",
+            fields(("bills",)),
+        ),
         (
             "brapi: cotação",
             "https://brapi.dev/api/v2/stocks/quote?symbols=PETR4",

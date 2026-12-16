@@ -87,5 +87,23 @@ if audit['to_invest'] is not None:
           f"pela Dinzo ({gap:+.2f}; o ajuste do mês acerta na próxima sincronização)")
 if b['unknown']:
     print(f"  sem saldo de: {', '.join(b['unknown'])}")
+
+names = {
+    'open_bills_total': 'Faturas em aberto',
+    'next_bills': 'Faturas dos próximos 30 dias',
+    'card_debt': 'Limite usado dos cartões',
+    'bank_balance': 'Saldo das contas',
+}
+print("\nTotais calculados no app × Dinzo:")
+for key, t in audit['totais'].items():
+    if not t['bate']:
+        problems += 1
+    mark = 'bate' if t['bate'] else 'NÃO BATE'
+    if isinstance(t['dinzo'], (int, float)):
+        print(f"  {names[key]}: Dinzo {t['dinzo']:.2f}, app {t['app']:.2f} ({mark})")
+    else:
+        print(f"  {names[key]}: {mark}")
+        if not t['bate']:
+            print(f"    Dinzo: {t['dinzo']}\n    app:   {t['app']}")
 print(f"\n{'OK: nada diferente' if problems == 0 else f'{problems} item(ns) para olhar'}")
 EOF

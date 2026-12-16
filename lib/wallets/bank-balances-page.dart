@@ -199,7 +199,7 @@ class _BankBalancesPageState extends State<BankBalancesPage> {
                     ),
                   ),
                 for (final bank in BankHoldings.group(_accounts, _positions))
-                  _BankCard(bank, bills: _dashboard?.upcomingBills ?? const []),
+                  _BankCard(bank, bills: _dashboard?.upcomingBills() ?? const []),
                 _MoneyCard(DailyMoney.balances(_accounts, _positions)),
               ],
             ),

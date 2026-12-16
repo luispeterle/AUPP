@@ -262,7 +262,7 @@ class TabRecordsController {
   void _pickCardBills() {
     _cardBills = [
       for (final b
-          in DashboardCache.last?.upcomingBills ?? const <UpcomingBill>[])
+          in DashboardCache.last?.upcomingBills() ?? const <UpcomingBill>[])
         if (!b.dueDate.isBefore(_billsFrom) && !b.dueDate.isAfter(_billsTo)) b,
     ];
   }

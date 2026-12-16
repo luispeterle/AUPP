@@ -5,9 +5,11 @@ import 'package:path/path.dart';
 import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/dinzo/dinzo-api.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
+import 'package:aupp/people/people.dart';
+import 'package:aupp/people/person-sync.dart';
 import 'package:aupp/services/logger.dart';
 
-/// A credit card bill due soon (Dinzo `/v1/overview` `next_bills`).
+/// A credit card bill due soon (computed from `/v1/cards/{id}/bills`).
 class UpcomingBill {
   final String cardAccountId;
   final String cardTitle;
@@ -48,59 +50,92 @@ class ActiveSubscription {
 }
 
 /// Dinzo data for the home screen, as raw API payloads so the cache can be
-/// re-parsed by newer app versions.
+/// re-parsed by newer app versions. The totals are computed here from them
+/// (the Dinzo's overview would mix everyone's), person by person.
 class DashboardData {
-  final Map<String, dynamic> overview;
   final List<Map<String, dynamic>> accounts;
   final List<Map<String, dynamic>> subscriptions;
+
+  /// Each card's bills (`/v1/cards/{id}/bills`) from the day fetched to 30
+  /// days later.
+  final Map<String, List<Map<String, dynamic>>> bills;
 
   /// Dinzo user profile (`/v1/me`), for the greeting.
   final Map<String, dynamic> me;
   final DateTime fetchedAt;
 
+  /// How far ahead the bills go, as in the Dinzo's overview.
+  static const billsDays = 30;
+
   DashboardData({
-    required this.overview,
     required this.accounts,
     required this.subscriptions,
+    this.bills = const {},
     this.me = const {},
     required this.fetchedAt,
   });
 
-  /// First name from the Dinzo profile, if any.
+  /// First name for the greeting: the person this install is locked to, or
+  /// the Dinzo profile's.
   String? get firstName {
+    final locked = People.locked;
     final profile = me['profile'] as Map<String, dynamic>? ?? me;
-    final name = (profile['name'] as String?)?.trim();
+    final name = (locked != null
+            ? People.nameOf(locked)
+            : profile['name'] as String?)
+        ?.trim();
     if (name == null || name.isEmpty) return null;
     return name.split(RegExp(r'\s+')).first;
   }
 
-  double get openBillsTotal =>
-      (overview['open_bills_total'] as num?)?.toDouble() ?? 0;
+  bool _isOf(String? accountId, String? person) =>
+      person == null || People.ownerOfAccount(accountId) == person;
 
-  List<UpcomingBill> get upcomingBills {
+  /// The cards' bills due from today to [billsDays] days on and not paid,
+  /// [person]'s only when given: the overview's `next_bills`.
+  List<UpcomingBill> upcomingBills({String? person, DateTime? now}) {
+    final today = now ?? DateTime.now();
+    final from = DateTime(today.year, today.month, today.day);
+    final to = from.add(const Duration(days: billsDays));
     final byId = {for (final a in accounts) a['id'] as String: a};
-    return ((overview['next_bills'] as List?) ?? const [])
-        .cast<Map<String, dynamic>>()
-        .map((b) {
-          final account = byId[b['card_account_id']];
-          final openFinance = account?['open_finance'] as Map<String, dynamic>?;
-          return UpcomingBill(
-            cardAccountId: b['card_account_id'] as String,
-            cardTitle: ((account?['title'] ?? b['description']) as String)
+    final result = <UpcomingBill>[];
+    for (final MapEntry(key: cardId, value: rows) in bills.entries) {
+      if (!_isOf(cardId, person)) continue;
+      final account = byId[cardId];
+      final openFinance = account?['open_finance'] as Map<String, dynamic>?;
+      for (final b in rows) {
+        final due = DateTime.tryParse('${b['due_date']}');
+        if (due == null || due.isBefore(from) || due.isAfter(to)) continue;
+        final left = (b['amount_due'] as num?)?.toDouble() ??
+            (b['amount'] as num).toDouble();
+        if (left <= 0) continue;
+        result.add(
+          UpcomingBill(
+            cardAccountId: cardId,
+            cardTitle: ((account?['title'] ?? b['description'] ?? '') as String)
                 .trim(),
             connector: openFinance?['connector_name'] as String?,
             amount: (b['amount'] as num).toDouble(),
-            dueDate: DateTime.parse(b['due_date'] as String),
+            dueDate: due,
             isEstimate: b['amount_is_estimate'] as bool? ?? false,
-          );
-        })
-        .toList()
-      ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+          ),
+        );
+      }
+    }
+    return result..sort((a, b) => a.dueDate.compareTo(b.dueDate));
   }
 
-  /// Subscriptions still running (not cancelled or rejected).
-  List<ActiveSubscription> get activeSubscriptions => subscriptions
+  /// [upcomingBills], summed: the overview's `open_bills_total`.
+  double openBillsTotal({String? person, DateTime? now}) => upcomingBills(
+    person: person,
+    now: now,
+  ).fold(0.0, (sum, b) => sum + b.amount);
+
+  /// Subscriptions still running (not cancelled or rejected), [person]'s
+  /// only when given.
+  List<ActiveSubscription> activeSubscriptions({String? person}) => subscriptions
       .where((s) => !const {'CANCELLED', 'REJECTED'}.contains(s['status']))
+      .where((s) => _isOf(s['account_id'] as String?, person))
       .map(
         (s) => ActiveSubscription(
           (s['merchant_name'] as String? ?? '').trim(),
@@ -112,7 +147,7 @@ class DashboardData {
       .toList();
 
   Map<String, dynamic> toJson() => {
-    'overview': overview,
+    'bills': bills,
     'accounts': accounts,
     'subscriptions': subscriptions,
     'me': me,
@@ -120,12 +155,37 @@ class DashboardData {
   };
 
   factory DashboardData.fromJson(Map<String, dynamic> json) => DashboardData(
-    overview: json['overview'] as Map<String, dynamic>,
+    bills: json['bills'] is Map
+        ? {
+            for (final e in (json['bills'] as Map).entries)
+              '${e.key}': (e.value as List).cast<Map<String, dynamic>>(),
+          }
+        : _billsOfOverview(json['overview']),
     accounts: (json['accounts'] as List).cast<Map<String, dynamic>>(),
     subscriptions: (json['subscriptions'] as List).cast<Map<String, dynamic>>(),
     me: (json['me'] as Map<String, dynamic>?) ?? const {},
     fetchedAt: DateTime.parse(json['fetchedAt'] as String),
   );
+
+  /// A cache from before the bills were read card by card: its overview's
+  /// `next_bills`, as bills of each card.
+  static Map<String, List<Map<String, dynamic>>> _billsOfOverview(
+    Object? overview,
+  ) {
+    final result = <String, List<Map<String, dynamic>>>{};
+    if (overview is! Map) return result;
+    for (final b in ((overview['next_bills'] as List?) ?? const [])
+        .cast<Map<String, dynamic>>()) {
+      result.putIfAbsent(b['card_account_id'] as String, () => []).add({
+        'due_date': b['due_date'],
+        'amount': b['amount'],
+        'amount_due': b['amount'],
+        'amount_is_estimate': b['amount_is_estimate'],
+        'description': b['description'],
+      });
+    }
+    return result;
+  }
 }
 
 /// Local copy of the home-screen data; refreshed in the background whenever
@@ -190,12 +250,28 @@ class DashboardCache {
     }
     final api = DinzoApi(key);
     try {
+      final accounts = await api.accountsRaw();
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final bills = <String, List<Map<String, dynamic>>>{};
+      for (final a in accounts) {
+        if (a['type'] != 'CREDIT' || a['archived'] == true) continue;
+        if (!PersonSync.includes(a['id'] as String?)) continue;
+        bills[a['id'] as String] = await api.cardBills(
+          a['id'] as String,
+          today,
+          today.add(const Duration(days: DashboardData.billsDays)),
+        );
+      }
       final data = DashboardData(
-        overview: await api.overview(),
-        accounts: await api.accountsRaw(),
-        subscriptions: await api.subscriptions(),
+        accounts: accounts,
+        bills: bills,
+        subscriptions: [
+          for (final s in await api.subscriptions())
+            if (PersonSync.includes(s['account_id'] as String?)) s,
+        ],
         me: await api.me(),
-        fetchedAt: DateTime.now(),
+        fetchedAt: now,
       );
       await store(data);
       return data;

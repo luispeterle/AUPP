@@ -50,7 +50,6 @@ class DinzoPreparedSync {
 
   /// Investment positions with movements (income tax, Investments tab).
   final List<DinzoInvestment> investments;
-  final List<Map<String, dynamic>> investmentHistory;
   final List<Map<String, dynamic>> investmentIncome;
 
   DinzoPreparedSync({
@@ -67,7 +66,6 @@ class DinzoPreparedSync {
     this.accounts = const [],
     this.positions = const [],
     this.investments = const [],
-    this.investmentHistory = const [],
     this.investmentIncome = const [],
   });
 
@@ -376,11 +374,9 @@ class DinzoSyncService {
       // Investments (Investments tab cache) only on a full sync: the tab
       // refreshes them on its own.
       var investments = <DinzoInvestment>[];
-      var investmentHistory = <Map<String, dynamic>>[];
       var investmentIncome = <Map<String, dynamic>>[];
       if (full) {
         onProgress?.call('Buscando investimentos…');
-        investmentHistory = await api.investmentSnapshots();
         investments = await InvestmentsCache.fetch(api);
         investmentIncome = await api.investmentIncome(
           DateTime(now.year - 1, now.month, now.day),
@@ -452,7 +448,6 @@ class DinzoSyncService {
         accounts: accounts,
         positions: positions,
         investments: investments,
-        investmentHistory: investmentHistory,
         investmentIncome: investmentIncome,
       );
     } finally {
@@ -737,7 +732,7 @@ class DinzoSyncService {
       await InvestmentsCache.save(
         InvestmentsSnapshot(
           investments: prepared.investments,
-          history: prepared.investmentHistory,
+          history: const [],
           income: prepared.investmentIncome,
           bankBalance: balances.bank + balances.atBrokers,
           cardDebt: balances.cardDebt,

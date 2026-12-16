@@ -356,17 +356,23 @@ class DinzoApi {
     return (json['data'] as List).cast<Map<String, dynamic>>();
   }
 
+  /// The bills of a card whose closing or due day falls between [from] and
+  /// [to], as raw API rows.
+  Future<List<Map<String, dynamic>>> cardBills(
+    String cardId,
+    DateTime from,
+    DateTime to,
+  ) async {
+    final json = await _get('/v1/cards/$cardId/bills', {
+      'from': _day(from),
+      'to': _day(to),
+    }) as Map<String, dynamic>;
+    return ((json['bills'] as List?) ?? const []).cast<Map<String, dynamic>>();
+  }
+
   /// Recurring charges Dinzo detected or the user confirmed.
   Future<List<Map<String, dynamic>>> subscriptions() async {
     final json = await _get('/v1/subscriptions') as Map<String, dynamic>;
-    return (json['data'] as List).cast<Map<String, dynamic>>();
-  }
-
-  /// Daily snapshots of the total invested and its split by asset type,
-  /// oldest first, as raw API rows.
-  Future<List<Map<String, dynamic>>> investmentSnapshots() async {
-    final json =
-        await _get('/v1/investments/snapshots') as Map<String, dynamic>;
     return (json['data'] as List).cast<Map<String, dynamic>>();
   }
 

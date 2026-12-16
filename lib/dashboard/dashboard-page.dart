@@ -704,7 +704,7 @@ class DashboardPageState extends State<DashboardPage> {
     // recurrent records.
     final dinzo = DinzoSyncService.apiKey != null;
     if (!dinzo && _duePayments.isEmpty) return const SizedBox.shrink();
-    final bills = (_data?.upcomingBills ?? const <UpcomingBill>[])
+    final bills = (_data?.upcomingBills() ?? const <UpcomingBill>[])
         .where((b) => _inBillsWindow(b.dueDate))
         .toList();
     final theme = Theme.of(context);
@@ -732,7 +732,7 @@ class DashboardPageState extends State<DashboardPage> {
       action: _data == null
           ? null
           : Text(
-              'aberto ${_money(_data!.openBillsTotal)}',
+              'aberto ${_money(_data!.openBillsTotal())}',
               style: theme.textTheme.bodySmall,
             ),
     );
@@ -1194,7 +1194,7 @@ class DashboardPageState extends State<DashboardPage> {
   }
 
   Widget _buildSubscriptions() {
-    final subs = _data?.activeSubscriptions ?? const <ActiveSubscription>[];
+    final subs = _data?.activeSubscriptions() ?? const <ActiveSubscription>[];
     if (subs.isEmpty) return const SizedBox.shrink();
     final today = DateTime.now();
     subs.sort(
