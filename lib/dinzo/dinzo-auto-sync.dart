@@ -1,3 +1,5 @@
+import 'package:aupp/people/owner-move.dart';
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/services/automatic-writes.dart';
 
 import 'dart:async';
@@ -107,8 +109,6 @@ class DinzoAutoSync {
     if (DinzoSyncService.apiKey == null || DinzoSyncService.lastSync == null) {
       return;
     }
-    // After a restore the first sync must be the full one, on the screen.
-    if (!await DailyMoney.started()) return;
     final now = DateTime.now();
     if (!force &&
         _lastAttempt != null &&
@@ -123,63 +123,10 @@ class DinzoAutoSync {
       'Sincronizando com a Dinzo…',
     );
     try {
-      final last = DinzoSyncService.lastSync;
-      final prepared = await DinzoSyncService.prepare(
-        full: false,
-        refreshBanks:
-            force || last == null || now.difference(last) > bankRefreshInterval,
-      );
-      if (_paused > 0) {
-        // The sync screen opened meanwhile: it fetches and applies itself.
-        status.value = null;
-        return;
+      // Each person's transactions into her own database.
+      for (final space in Spaces.here) {
+        await Spaces.runInSpace(space, () => _runSpace(force, now));
       }
-      final reasons = reviewReasons(prepared.plan);
-      if (reasons.isNotEmpty) {
-        // What needs no decision goes in now; only the rest waits, and the
-        // review screen shows only that.
-        prepared.plan = prepared.plan.withoutReview();
-        final result = await DinzoSyncService.apply(prepared, trigger: 'auto');
-        prepared.linkedRecords = await DinzoSyncService.linkedRecords();
-        prepared.replan();
-        final applied = result.created + result.updated + result.removed;
-        final message =
-            'Sync da Dinzo precisa de revisão: ${reasons.join(', ')}'
-            '${applied > 0 ? ' · o resto entrou (${result.summary})' : ''}.';
-        await DinzoSyncLog.add(
-          DinzoSyncLogEntry(
-            at: DateTime.now(),
-            trigger: 'auto',
-            mode: 'rápido',
-            outcome: 'revisar',
-            summary: message,
-            items: [
-              for (final i in prepared.plan.items)
-                if (i.kind == DinzoPlanKind.conflict ||
-                    i.kind == DinzoPlanKind.remove ||
-                    (i.selected && i.needsCategory))
-                  '? ${i.kind.name} ${i.existing?.title ?? i.desired?.title} '
-                      '(dinzo ${i.transaction?.id ?? i.existing?.dinzoId})',
-            ],
-          ),
-        );
-        status.value = DinzoAutoSyncStatus(
-          DinzoAutoSyncState.needsReview,
-          message,
-          prepared: prepared,
-        );
-        return;
-      }
-      final result = await DinzoSyncService.apply(prepared, trigger: 'auto');
-      final changed = result.created + result.updated + result.removed;
-      status.value = changed == 0
-          ? null
-          : DinzoAutoSyncStatus(
-              DinzoAutoSyncState.applied,
-              'Dinzo: ${result.created} novos, ${result.updated} '
-              'atualizados, ${result.removed} removidos.',
-              details: result.items,
-            );
     } on DinzoApiException catch (e, st) {
       _logger.handle(e, st, 'Automatic sync failed');
       await _logError('${e.status ?? ''} ${e.code}: ${e.message}');
@@ -200,6 +147,75 @@ class DinzoAutoSync {
       _running = null;
       running.complete();
     }
+  }
+
+  /// One space's sync, in that space ([Spaces.runInSpace]).
+  static Future<void> _runSpace(bool force, DateTime now) async {
+    // A connection that came to this person: everything, by itself.
+    final pending = OwnerMove.fullSyncPending(Spaces.current);
+    // After a restore the first sync must be the full one, on the screen.
+    if (!pending && !await DailyMoney.started()) return;
+    final last = DinzoSyncService.lastSync;
+    final prepared = await DinzoSyncService.prepare(
+      full: pending,
+      refreshBanks:
+          force || last == null || now.difference(last) > bankRefreshInterval,
+    );
+    if (_paused > 0) {
+      // The sync screen opened meanwhile: it fetches and applies itself.
+      status.value = null;
+      return;
+    }
+    final reasons = reviewReasons(prepared.plan);
+    if (reasons.isNotEmpty) {
+      // What needs no decision goes in now; only the rest waits, and the
+      // review screen shows only that.
+      prepared.plan = prepared.plan.withoutReview();
+      final result = await DinzoSyncService.apply(prepared, trigger: 'auto');
+      prepared.linkedRecords = await DinzoSyncService.linkedRecords();
+      prepared.replan();
+      final applied = result.created + result.updated + result.removed;
+      final message =
+          'Sync da Dinzo precisa de revisão: ${reasons.join(', ')}'
+          '${applied > 0 ? ' · o resto entrou (${result.summary})' : ''}.';
+      await DinzoSyncLog.add(
+        DinzoSyncLogEntry(
+          at: DateTime.now(),
+          trigger: 'auto',
+          mode: 'rápido',
+          outcome: 'revisar',
+          summary: message,
+          items: [
+            for (final i in prepared.plan.items)
+              if (i.kind == DinzoPlanKind.conflict ||
+                  i.kind == DinzoPlanKind.remove ||
+                  (i.selected && i.needsCategory))
+                '? ${i.kind.name} ${i.existing?.title ?? i.desired?.title} '
+                    '(dinzo ${i.transaction?.id ?? i.existing?.dinzoId})',
+          ],
+        ),
+      );
+      // Only the space on screen opens the review: its plan is for its
+      // database.
+      if (Spaces.current != Spaces.active) return;
+      status.value = DinzoAutoSyncStatus(
+        DinzoAutoSyncState.needsReview,
+        message,
+        prepared: prepared,
+      );
+      return;
+    }
+    final result = await DinzoSyncService.apply(prepared, trigger: 'auto');
+    if (pending) await OwnerMove.clearPending(Spaces.current);
+    final changed = result.created + result.updated + result.removed;
+    status.value = changed == 0
+        ? null
+        : DinzoAutoSyncStatus(
+            DinzoAutoSyncState.applied,
+            'Dinzo: ${result.created} novos, ${result.updated} '
+            'atualizados, ${result.removed} removidos.',
+            details: result.items,
+          );
   }
 
   static Future<void> _logError(String error) => DinzoSyncLog.add(

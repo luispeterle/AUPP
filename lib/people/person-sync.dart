@@ -3,6 +3,7 @@ import 'package:aupp/dinzo/dinzo-sync-engine.dart';
 import 'package:aupp/models/record.dart';
 
 import 'people.dart';
+import 'spaces.dart';
 
 /// What the Dinzo sync of this install works with: everyone's transactions,
 /// or only the locked person's ([People.locked]).
@@ -31,14 +32,14 @@ class PersonSync {
   static List<DinzoTransaction> otherCardTransactions(
     List<DinzoTransaction> transactions,
   ) {
-    final locked = People.locked;
-    if (locked == null) return const [];
+    if (!People.several) return const [];
+    final person = People.mainPerson;
     return [
       for (final t in transactions)
         if (!t.projected &&
             !includes(t.accountId) &&
             t.cardNumber != null &&
-            People.userOfCard(t.accountId, t.cardNumber!.trim()) == locked)
+            People.userOfCard(t.accountId, t.cardNumber!.trim()) == person)
           t,
     ];
   }
@@ -46,15 +47,21 @@ class PersonSync {
   /// For [DinzoSyncEngine.identifiersOf]: [person]'s names and documents.
   static List<String> identifiersOf(String person) => People.documentsOf(person);
 
-  /// Whether this install works with [accountId].
-  static bool includes(String? accountId) {
-    final locked = People.locked;
-    return locked == null || People.ownerOfAccount(accountId) == locked;
-  }
+  /// Whether [accountId] is the current space's ([People.mainPerson]): its
+  /// transactions go into this database.
+  static bool includes(String? accountId) =>
+      !People.several || People.ownerOfAccount(accountId) == People.mainPerson;
+
+  /// Whether [accountId] is of a space this install holds (bills,
+  /// connections to refresh).
+  static bool installSees(String? accountId) =>
+      !People.several ||
+      Spaces.here.contains(People.ownerOfAccount(accountId)) ||
+      People.ownerOfAccount(accountId) == People.locked;
 
   static List<DinzoTransaction> visibleTransactions(
     List<DinzoTransaction> transactions,
-  ) => People.locked == null
+  ) => !People.several
       ? transactions
       : [
           for (final t in transactions)
@@ -64,7 +71,7 @@ class PersonSync {
   /// Linked records of the accounts this install works with: the others are
   /// never proposed for removal.
   static List<Record> visibleRecords(List<Record> records) =>
-      People.locked == null
+      !People.several
       ? records
       : [
           for (final r in records)

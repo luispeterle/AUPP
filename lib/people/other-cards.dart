@@ -1,32 +1,28 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/models/record.dart';
 import 'package:aupp/services/logger.dart';
-import 'package:path/path.dart';
 
 import 'people.dart';
 import 'person-view.dart';
+import 'space-prefs.dart';
 
-/// On a locked install: what its person bought on someone else's cards
-/// ([PersonSync.otherCardTransactions]), kept in a file and shown faded in
-/// the Extrato ([Record.otherCardView]). Never in the database: the money
-/// left the card owner's account, not hers.
+/// What the person of the current space bought on someone else's cards
+/// ([PersonSync.otherCardTransactions]), kept in her database
+/// ([SpacePrefs], so it reaches her own install too) and shown faded in the
+/// Extrato ([Record.otherCardView]). Never records: the money left the card
+/// owner's account, not hers.
 class OtherCards {
   OtherCards._();
 
   static final _logger = Logger.withClass(OtherCards);
-  static const _fileName = 'dinzo_other_cards.json';
 
-  static List<Record> _last = const [];
+  /// Where they are kept in the space's database.
+  static const key = 'outrosCartoes';
 
-  /// The records last loaded or stored.
-  static List<Record> get last => _last;
-
-  static Future<File> _file() async =>
-      File(join((await DemoMode.supportDirectory()).path, _fileName));
+  /// The current space's, as faded records.
+  static List<Record> get last => toRecords(_read());
 
   /// [transactions] as faded records, with no id and no wallet.
   static List<Record> toRecords(List<DinzoTransaction> transactions) => [
@@ -57,48 +53,46 @@ class OtherCards {
   ) async {
     String day(DateTime d) => d.toIso8601String().substring(0, 10);
     final kept = [
-      for (final t in await _read())
+      for (final t in _read())
         if (t.date.compareTo(day(from)) < 0 || t.date.compareTo(day(to)) > 0)
           t,
     ];
     await store([...kept, ...fresh]);
   }
 
-  static Future<List<DinzoTransaction>> _read() async {
+  static List<DinzoTransaction> _read() {
+    final raw = SpacePrefs.getString(key);
+    if (raw == null) return const [];
     try {
-      final file = await _file();
-      if (!await file.exists()) return const [];
       return [
-        for (final t in jsonDecode(await file.readAsString()) as List)
+        for (final t in jsonDecode(raw) as List)
           DinzoTransaction.fromJson(t as Map<String, dynamic>),
       ];
     } catch (e, st) {
-      _logger.handle(e, st, 'Failed to read the purchases on other cards');
+      _logger.handle(e, st, 'Unreadable purchases on other cards');
       return const [];
     }
   }
 
-  static Future<void> store(List<DinzoTransaction> transactions) async {
-    _last = toRecords(transactions);
-    try {
-      await (await _file()).writeAsString(
-        jsonEncode([
-          for (final t in transactions)
-            {
-              'id': t.id,
-              'date': t.date,
-              'type': t.type,
-              'amount': t.amount,
-              'description': t.description,
-              'account_id': t.accountId,
-              'card_number': t.cardNumber,
-            },
-        ]),
+  static Future<void> store(List<DinzoTransaction> transactions) =>
+      SpacePrefs.setString(
+        key,
+        transactions.isEmpty
+            ? null
+            : jsonEncode([
+                for (final t in transactions)
+                  {
+                    'id': t.id,
+                    'date': t.date,
+                    'type': t.type,
+                    'amount': t.amount,
+                    'description': t.description,
+                    'account_id': t.accountId,
+                    'card_number': t.cardNumber,
+                  },
+              ]),
       );
-    } catch (e, st) {
-      _logger.handle(e, st, 'Failed to save the purchases on other cards');
-    }
-  }
 
-  static Future<void> load() async => _last = toRecords(await _read());
+  /// Kept for the start of the app; they are read from the database now.
+  static Future<void> load() async {}
 }

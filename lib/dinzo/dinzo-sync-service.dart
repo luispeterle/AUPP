@@ -355,7 +355,7 @@ class DinzoSyncService {
       if (refreshBanks) {
         onProgress?.call('Atualizando bancos…');
         needsAttention = await api.refreshConnections(
-          include: (c) => c.accountIds.any(PersonSync.includes),
+          include: (c) => c.accountIds.any(PersonSync.installSees),
         );
         await api.waitForConnections(
           timeout: Duration(seconds: full ? 90 : 25),
@@ -399,7 +399,7 @@ class DinzoSyncService {
       final transactions = PersonSync.visibleTransactions(fetched);
       // A locked install keeps apart what its person bought on someone
       // else's card.
-      if (People.locked != null) {
+      if (People.several) {
         await OtherCards.update(
           PersonSync.otherCardTransactions(fetched),
           from,

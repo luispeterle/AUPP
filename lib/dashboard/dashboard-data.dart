@@ -259,7 +259,7 @@ class DashboardCache {
       final bills = <String, List<Map<String, dynamic>>>{};
       for (final a in accounts) {
         if (a['type'] != 'CREDIT' || a['archived'] == true) continue;
-        if (!PersonSync.includes(a['id'] as String?)) continue;
+        if (!PersonSync.installSees(a['id'] as String?)) continue;
         bills[a['id'] as String] = await api.cardBills(
           a['id'] as String,
           today,
@@ -271,7 +271,7 @@ class DashboardCache {
         bills: bills,
         subscriptions: [
           for (final s in await api.subscriptions())
-            if (PersonSync.includes(s['account_id'] as String?)) s,
+            if (PersonSync.installSees(s['account_id'] as String?)) s,
         ],
         me: await api.me(),
         fetchedAt: now,
