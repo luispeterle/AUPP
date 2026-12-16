@@ -99,3 +99,7 @@ android/.kotlin/
 /pubspec.lock
 /linux/flutter/generated_plugin_registrant.cc
 /linux/flutter/generated_plugins.cmake
+
+# Permissões locais do Claude Code
+.claude/settings.local.json
+.wrangler/

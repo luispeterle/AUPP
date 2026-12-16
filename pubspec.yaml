@@ -63,6 +63,7 @@ dependencies:
   # Pix / boleto read from a PDF or image (shared or picked).
   printing: ^5.15.1
   zxing2: ^0.2.4
+  flutter_secure_storage: ^11.2.0
 
 dev_dependencies:
   flutter_test:
