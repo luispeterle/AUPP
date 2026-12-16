@@ -11,6 +11,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "aupp-sync" }],
+  "durable_objects": { "bindings": [{ "name": "NOTICES", "class_name": "Notices" }] },
+  "migrations": [{ "tag": "avisos-1", "new_sqlite_classes": ["Notices"] }],
   "ratelimits": [
     { "name": "AUTH_FAILURES", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
   ],
