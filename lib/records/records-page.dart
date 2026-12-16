@@ -1,3 +1,4 @@
+import 'package:aupp/people/person-view.dart';
 import 'package:aupp/budget_plan/budget-plan-tab.dart';
 import 'package:aupp/desktop/desktop-layout.dart';
 import 'package:aupp/dinzo/dinzo-auto-sync.dart';
@@ -304,8 +305,9 @@ class TabRecordsState extends State<TabRecords> {
   }
 
   Future<void> _batchMoveToWallet() async {
-    final wallets = await ServiceConfig.database
-        .getAllWallets();
+    final wallets = (await ServiceConfig.database.getAllWallets())
+        .where(PersonView.includesWallet)
+        .toList();
     if (!mounted) return;
     final chosenWallet = await showDialog<Wallet>(
       context: context,

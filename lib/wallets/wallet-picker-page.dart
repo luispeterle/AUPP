@@ -1,3 +1,4 @@
+import 'package:aupp/people/person-view.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:aupp/components/wallet_icon_square.dart';
@@ -95,9 +96,12 @@ class _WalletPickerPageState extends State<WalletPickerPage> {
   }
 
   Future<void> _loadWallets() async {
-    final wallets = widget.asOfDate != null
-        ? await database.getWalletsBalanceAsOf(widget.asOfDate!)
-        : await database.getAllWallets();
+    // Only the wallets of the person shown.
+    final wallets = (widget.asOfDate != null
+            ? await database.getWalletsBalanceAsOf(widget.asOfDate!)
+            : await database.getAllWallets())
+        .where(PersonView.includesWallet)
+        .toList();
     final balances = widget.balances;
     if (balances != null) {
       for (final w in wallets) {

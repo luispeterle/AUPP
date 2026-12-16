@@ -51,6 +51,13 @@ class PersonView {
     InvestmentsCache.revision.value++;
   }
 
+  /// Whether the main person is shown (alone or with everyone): what was hers
+  /// before anyone else came, with no owner of its own, shows only then.
+  static bool get showsMain {
+    final person = current;
+    return person == null || person == People.mainPerson;
+  }
+
   /// Uses [wallets] to tell whose each record is.
   static void useWallets(Iterable<Wallet> wallets) => _walletPerson = {
     for (final w in wallets)
@@ -141,6 +148,12 @@ class PersonView {
 
   /// The note line of a purchase on someone else's card, for the buyer.
   static const otherCardPrefix = 'No cartão de: ';
+
+  /// [includesWallet] by the wallet's id (a recurrence's, a record's).
+  static bool includesWalletId(int? walletId) =>
+      _all ||
+      (walletId != null &&
+          (_walletPerson[walletId] ?? People.mainPerson) == current);
 
   static bool includesWallet(Wallet wallet) =>
       _all || PersonWallets.personOf(wallet) == current;

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:aupp/people/person-view.dart';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 
 import 'package:aupp/services/crypto-quote-service.dart';
@@ -126,8 +127,14 @@ class AssetLots {
   /// Bumped on every save: what lists the assets held shows them again.
   static final revision = ValueNotifier<int>(0);
 
-  /// Everything held, by asset (a coin's code or a ticker abroad).
-  static Map<String, List<AssetLot>> get all {
+  /// Everything held, by asset (a coin's code or a ticker abroad), as the
+  /// screens show it: typed by hand, it is the main person's, so only when
+  /// the view includes her ([PersonView.showsMain]).
+  static Map<String, List<AssetLot>> get all =>
+      PersonView.showsMain ? _stored : {};
+
+  /// Everything stored, whoever is shown.
+  static Map<String, List<AssetLot>> get _stored {
     final raw = ServiceConfig.sharedPreferences?.getString(
       PreferencesKeys.assetLots,
     );
@@ -145,13 +152,13 @@ class AssetLots {
     }
   }
 
-  static List<AssetLot> of(String asset) => sorted(all[asset] ?? const []);
+  static List<AssetLot> of(String asset) => sorted(_stored[asset] ?? const []);
 
   static List<AssetLot> sorted(Iterable<AssetLot> lots) =>
       lots.toList()..sort((a, b) => a.day.compareTo(b.day));
 
   static Future<void> save(String asset, List<AssetLot> lots) async {
-    final current = all;
+    final current = _stored;
     if (lots.isEmpty) {
       current.remove(asset);
     } else {
@@ -336,7 +343,7 @@ class AssetLots {
   static Future<void> checkLinks() async {
     final db = await SqliteDatabase.instance.database;
     if (db == null || SqliteDatabase.readOnly) return;
-    for (final entry in all.entries) {
+    for (final entry in _stored.entries) {
       await save(entry.key, sorted(await _checkLinks(db, entry.value)));
     }
   }

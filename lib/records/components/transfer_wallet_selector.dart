@@ -1,3 +1,4 @@
+import 'package:aupp/people/person-view.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/components/markup_text.dart';
 import 'package:aupp/components/wallet_icon_square.dart';
@@ -68,7 +69,9 @@ class _TransferWalletSelectorState extends State<TransferWalletSelector> {
   }
 
   Future<void> _loadWallets() async {
-    final wallets = await _database.getAllWallets();
+    final wallets = (await _database.getAllWallets())
+        .where(PersonView.includesWallet)
+        .toList();
     final prefs = await SharedPreferences.getInstance();
     final savedIndex = prefs.getInt(PreferencesKeys.walletListSortOption);
     final sortOption = (savedIndex != null &&

@@ -214,10 +214,12 @@ class DashboardPageState extends State<DashboardPage> {
     final billsEnd = DateTime(now.year, now.month, now.day + _billsDays + 1);
     var upcoming = <Record>[];
     try {
-      upcoming = await RecurrentRecordService()
-          .updateRecurrentRecords(
-            (billsEnd.isAfter(monthEnd) ? billsEnd : monthEnd).toUtc(),
-          );
+      // The person shown's recurrences only.
+      upcoming = PersonView.filter(
+        await RecurrentRecordService().updateRecurrentRecords(
+          (billsEnd.isAfter(monthEnd) ? billsEnd : monthEnd).toUtc(),
+        ),
+      );
     } catch (_) {}
     bool inMonth(Record r) =>
         r.dateTime.year == now.year && r.dateTime.month == now.month;

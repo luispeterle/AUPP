@@ -1,5 +1,5 @@
-import 'package:aupp/people/people.dart';
-import 'package:aupp/people/person-wallets.dart';
+import 'package:aupp/people/person-view.dart';
+import 'package:aupp/people/view-wallets.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 
 import 'dart:math' as math;
@@ -13,7 +13,6 @@ import 'package:aupp/desktop/desktop-layout.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
 import 'package:aupp/services/crypto-quote-service.dart';
 import 'package:aupp/services/service-config.dart';
-import 'package:aupp/services/total-wallets.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'asset-lots-view.dart';
@@ -182,17 +181,12 @@ class _DiagramPageState extends State<DiagramPage> {
 
   Future<void> _load() async {
     await _syncAbroad();
-    final snapshot = await InvestmentsCache.loadFor(People.mainPerson);
+    final snapshot = await InvestmentsCache.loadForView();
     final now = DateTime.now();
     final overview = snapshot == null
         ? null
         : InvestmentsOverview.from(snapshot.investments, now);
-    // The AUVP portfolio is the main person's: only her wallets.
-    final wallets = [
-      for (final w in await ServiceConfig.database.getWalletsBalanceAsOf(now))
-        if (PersonWallets.personOf(w) == People.mainPerson) w,
-    ];
-    final defaultWallet = await ServiceConfig.database.getDefaultWallet();
+    final wallets = await ServiceConfig.database.getWalletsBalanceAsOf(now);
     // A coin without a quote yet (first start, the demo) is worth nothing
     // until CoinGecko answers: then the page loads again, once.
     if (!_coinQuotesAsked &&
@@ -213,24 +207,13 @@ class _DiagramPageState extends State<DiagramPage> {
           coin.value * (CryptoQuoteService.priceInMain(coin.key) ?? 0),
         ),
     ];
-    var available = 0.0;
-    var goals = 0.0;
-    var reserve = 0.0;
-    var opportunity = 0.0;
-    var spending = 0.0;
-    for (final wallet in wallets) {
-      if (wallet.isArchived) continue;
-      final balance = wallet.balance ?? wallet.initialAmount;
-      if (wallet.id == defaultWallet?.id) {
-        spending = balance;
-      } else if (wallet.isInvestmentReserve) {
-        available += balance;
-      } else if (TotalWallets.isGoal(wallet, defaultWallet?.id)) {
-        goals += balance;
-        if (wallet.isEmergencyReserve) reserve += balance;
-        if (wallet.isOpportunityReserve) opportunity += balance;
-      }
-    }
+    // The person shown: her positions above, her wallets here.
+    final money = ViewWallets.portfolio(wallets, PersonView.current);
+    final available = money.available;
+    final goals = money.goals;
+    final reserve = money.reserve;
+    final opportunity = money.opportunity;
+    final spending = money.spending;
     if (!mounted) return;
     final costs = <String, (double, double)>{};
     for (final p in overview?.positions ?? const <Position>[]) {

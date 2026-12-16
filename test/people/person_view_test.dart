@@ -120,4 +120,13 @@ void main() {
     expect(hers.single.accounts.single.id, 'a2');
     expect(hers.single.title, 'Nubank');
   });
+
+  test('a wallet by its id', () async {
+    await PersonView.set(ana.id);
+    expect(PersonView.includesWalletId(3), isTrue);
+    expect(PersonView.includesWalletId(1), isFalse);
+    expect(PersonView.includesWalletId(null), isFalse);
+    await PersonView.set(null);
+    expect(PersonView.includesWalletId(1), isTrue);
+  });
 }
