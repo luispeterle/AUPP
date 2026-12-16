@@ -11,6 +11,9 @@ cd "$(dirname "$0")"
 . ../../private/sync.env
 [ -n "${SYNC_HOST:-}" ] || { echo "SYNC_HOST vazio em private/sync.env"; exit 1; }
 
+# The Worker is Rust (src/lib.rs): built first, into build/.
+./build.sh
+
 if [ -z "${WEB_HOST:-}" ]; then
   npx wrangler deploy --domain "$SYNC_HOST"
   exit 0
