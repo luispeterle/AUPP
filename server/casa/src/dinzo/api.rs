@@ -226,6 +226,11 @@ impl Dinzo {
         Ok(onde)
     }
 
+    /// O perfil (`me`).
+    pub async fn eu(&self) -> Result<Value, ErroDinzo> {
+        self.ler("/v1/me", &[]).await
+    }
+
     pub async fn visao_geral(&self) -> Result<Value, ErroDinzo> {
         self.ler("/v1/overview", &[]).await
     }
