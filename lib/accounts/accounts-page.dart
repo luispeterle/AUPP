@@ -185,6 +185,46 @@ class _AccountsPageState extends State<AccountsPage> {
     _changed();
   }
 
+  /// Someone else's names and documents, as her statements show them: a Pix
+  /// between her own accounts. The main person's are in the Extrato section.
+  Future<void> _editDocuments(Person person) async {
+    final controller = TextEditingController(
+      text: People.documentsOf(person.id).join('\n'),
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Nomes e documentos · ${person.name}'),
+        content: TextField(
+          controller: controller,
+          minLines: 3,
+          maxLines: 6,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Nome completo\nNome abreviado\nComeço do CPF',
+            helperText: 'Um por linha, como aparecem nos extratos',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+    final text = controller.text;
+    controller.dispose();
+    if (ok != true) return;
+    await People.setDocuments(person.id, text.split('\n'));
+    if (mounted) setState(() {});
+  }
+
   /// A menu of the people, [current] checked.
   Widget _peopleMenu({
     required String tooltip,
@@ -254,6 +294,21 @@ class _AccountsPageState extends State<AccountsPage> {
                 ],
               ),
       ),
+      if (person.id != People.mainPerson)
+        ListTile(
+          contentPadding: const EdgeInsets.only(left: 32, right: 16),
+          leading: const Icon(Icons.badge_outlined),
+          title: const Text('Nomes e documentos'),
+          subtitle: Text(
+            People.documentsOf(person.id).isEmpty
+                ? 'Nenhum'
+                : People.documentsOf(person.id).join(' · '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: const Icon(Icons.edit_outlined),
+          onTap: () => _editDocuments(person),
+        ),
       if (connections.isEmpty && loose.isEmpty)
         Padding(
           padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
