@@ -10,6 +10,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:aupp/hybrid_sync/hybrid-sync-core.dart';
+import 'package:aupp/hybrid_sync/sync-pieces.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/models/record.dart';
 import 'package:aupp/people/spaces.dart';
@@ -39,15 +40,27 @@ void main() {
     Record(-10, title, null, DateTime.utc(2026, 9, 1), walletId: 1),
   );
 
-  /// What a space's file on the server holds, opened with [key].
-  ({String preferences, Uint8List database}) open(String space, String key) {
+  /// What a space's file on the server holds, opened with [key]: the
+  /// index, and the database put together from its pieces there.
+  Future<({String preferences, Uint8List database})> open(String space, String key) async {
     final sealed = SealedSnapshot.parse(fake.file(HybridSync.fileName, space: space)!.$1);
     final plain = openSnapshot(sealed.openWith(deriveKeyIterated((
       password: key,
       salt: sealed.salt,
       iterations: sealed.iterations,
     ))));
-    return unpackDatabase(plain);
+    if (sealed.header.payload == payloadDatabase) return unpackDatabase(plain);
+    final manifest = PieceManifest.decode(plain);
+    final keys = pieceKeys(deriveKeyIterated((
+      password: key,
+      salt: manifest.salt,
+      iterations: manifest.iterations,
+    )));
+    final pieces = {
+      for (final MapEntry(key: piece, value: name) in manifest.pieces.entries)
+        piece: openPiece(keys, name, fake.file(name, space: space)!.$1),
+    };
+    return (preferences: manifest.preferences, database: await assembleDatabase(pieces));
   }
 
   Future<List<String>> titlesIn(Uint8List database) async {
@@ -131,14 +144,14 @@ void main() {
     await HybridSync.check();
     expect(fake.file(HybridSync.fileName), isNotNull);
     expect(fake.file(HybridSync.fileName, space: her), isNotNull);
-    expect(await titlesIn(open('eu', myKey).database), ['meu']);
-    expect(await titlesIn(open(her, herKey).database), ['dela']);
-    expect(() => open(her, myKey), throwsA(anything));
+    expect(await titlesIn((await open('eu', myKey)).database), ['meu']);
+    expect(await titlesIn((await open(her, herKey)).database), ['dela']);
+    await expectLater(open(her, myKey), throwsA(anything));
   });
 
   test('her file has nothing of his', () async {
     await HybridSync.check();
-    final hers = open(her, herKey);
+    final hers = await open(her, herKey);
     expect(await titlesIn(hers.database), isNot(contains('meu')));
     for (final key in [
       PreferencesKeys.people,
@@ -157,7 +170,7 @@ void main() {
     // Her own install sent her preferences.
     final sealed = SealedSnapshot.parse(fake.file(HybridSync.fileName, space: her)!.$1);
     final salt = randomBytes(16);
-    final mine = open(her, herKey);
+    final mine = await open(her, herKey);
     fake.put(
       HybridSync.fileName,
       sealSnapshot((
@@ -184,7 +197,7 @@ void main() {
     // Sent back as it came.
     await Spaces.runInSpace(her, () => addRecord('outra dela'));
     await HybridSync.flush();
-    expect(jsonDecode(open(her, herKey).preferences), {
+    expect(jsonDecode((await open(her, herKey)).preferences), {
       'empresas': '{"empresas":[]}',
     });
   });
