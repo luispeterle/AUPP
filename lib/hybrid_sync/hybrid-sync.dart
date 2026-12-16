@@ -202,8 +202,14 @@ class HybridSync {
         accessSecret: Secrets.cached(Secrets.accessSecret),
       );
     }
-    // The folder is the home space's only.
-    return FolderStore(path: folderPath ?? '', uri: folderUri);
+    // The folder is the home space's only. With neither, nowhere: an empty
+    // path would be the current directory.
+    final path = folderPath;
+    final uri = folderUri;
+    if ((path == null || path.isEmpty) && uri == null) {
+      throw StateError('Sem servidor nem pasta configurados');
+    }
+    return FolderStore(path: path ?? '', uri: uri);
   }
 
 
