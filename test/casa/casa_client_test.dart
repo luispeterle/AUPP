@@ -147,6 +147,16 @@ void main() {
     },
   );
 
+  test('a big answer as a ByteBuffer (the browser) is read too', () async {
+    final call = client.call('eu', 'getAllRecords', {});
+    final id = (await requests(channels.single).next)['id'];
+    final json = utf8.encode(jsonEncode({'id': id, 'r': 'y' * 20000}));
+    channels.single.pushRaw(
+      Uint8List.fromList(const GZipEncoder().encode(json)).buffer,
+    );
+    expect((await call as String).length, 20000);
+  });
+
   test('closing with 4401 signs out and does not connect again', () async {
     await client
         .call('eu', 'ping', {})
