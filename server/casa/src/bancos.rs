@@ -21,6 +21,7 @@ pub enum Erro {
     NaoExiste(String),
     Banco(rusqlite::Error),
     Argumento(String),
+    JaExiste(String),
 }
 
 impl Erro {
@@ -30,6 +31,7 @@ impl Erro {
             Erro::NaoExiste(_) => "nao_existe",
             Erro::Banco(_) => "banco",
             Erro::Argumento(_) => "argumento",
+            Erro::JaExiste(_) => "ja_existe",
         }
     }
 }
@@ -41,6 +43,7 @@ impl fmt::Display for Erro {
             Erro::NaoExiste(o) => write!(f, "Não existe: {o}"),
             Erro::Banco(e) => write!(f, "Erro no banco: {e}"),
             Erro::Argumento(m) => write!(f, "{m}"),
+            Erro::JaExiste(o) => write!(f, "Já existe: {o}"),
         }
     }
 }

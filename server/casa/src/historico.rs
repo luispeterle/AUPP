@@ -32,6 +32,7 @@ const MANTER_PELO_MENOS: i64 = 500;
 pub struct Registro {
     anotacoes: Vec<(String, String, String)>,
     sem_automatico: bool,
+    ignoradas: Vec<&'static str>,
 }
 
 impl Registro {
@@ -43,6 +44,11 @@ impl Registro {
     /// O pedido diz por conta própria o que fez ([anotar]); as linhas mudadas não entram.
     pub fn sem_automatico(&mut self) {
         self.sem_automatico = true;
+    }
+
+    /// O que esta tabela mudar não entra (o app de antes não registrava).
+    pub fn ignorar(&mut self, tabela: &'static str) {
+        self.ignoradas.push(tabela);
     }
 }
 
@@ -197,13 +203,16 @@ fn inserir(
 }
 
 /// Transforma o que o gancho pegou em entradas do Histórico.
-fn registrar(tx: &Transaction, aparelho: &str, mut c: Captura) -> rusqlite::Result<()> {
+fn registrar(tx: &Transaction, aparelho: &str, mut c: Captura, ignoradas: &[&str]) -> rusqlite::Result<()> {
     // Lançamentos em que só as etiquetas mudaram.
     for id in c.etiquetas.keys().copied().collect::<Vec<_>>() {
         c.toques.entry(("records".to_string(), id)).or_insert(Toque { op: Op::Editou, antes: None });
     }
     let mut por_tabela: BTreeMap<String, Vec<Entrada>> = BTreeMap::new();
     for ((tabela, rowid), toque) in c.toques {
+        if ignoradas.contains(&tabela.as_str()) {
+            continue;
+        }
         let cols = colunas(tx, &tabela)?;
         let atual = linha_atual(tx, &tabela, rowid)?;
         let (entrou, saiu) = c.etiquetas.get(&rowid).filter(|_| tabela == "records").cloned().unwrap_or_default();
@@ -282,7 +291,7 @@ pub fn registrando<T>(con: &mut Connection, aparelho: &str, f: impl FnOnce(&Tran
         let valor = f(&tx, &mut registro)?;
         let capturado = std::mem::take(&mut *captura.lock());
         if !registro.sem_automatico {
-            registrar(&tx, aparelho, capturado)?;
+            registrar(&tx, aparelho, capturado, &registro.ignoradas)?;
         }
         for (acao, alvo, titulo) in &registro.anotacoes {
             inserir(&tx, aparelho, acao, alvo, titulo, None, None)?;
