@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'package:aupp/hybrid_sync/sync-pairing.dart';
+import 'package:aupp/components/code-scanner-page.dart';
 import 'package:aupp/services/secrets.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/hybrid_sync/change-log-page.dart';
@@ -169,6 +172,26 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
     }
   }
 
+  /// Fills server, token and key from the QR the owner's screen shows.
+  Future<void> _scanPairing() async {
+    final text = await CodeScannerPage.scan(
+      context,
+      title: 'Ler o QR do servidor',
+    );
+    if (!mounted || text == null) return;
+    final pairing = SyncPairing.parse(text);
+    setState(() {
+      if (pairing == null) {
+        _error = 'Esse QR não é de configuração do servidor.';
+        return;
+      }
+      _server.text = pairing.url;
+      _token.text = pairing.token;
+      _password.text = pairing.key;
+      _error = null;
+    });
+  }
+
   void _generateKey() => setState(() {
     _password.text = generateSpaceKey();
     _showPassword = true;
@@ -216,6 +239,15 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
           ),
           const SizedBox(height: 16),
           if (_cloud) ...[
+            if (Platform.isAndroid)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _busy ? null : _scanPairing,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('Ler QR'),
+                ),
+              ),
             TextField(
               controller: _server,
               keyboardType: TextInputType.url,
