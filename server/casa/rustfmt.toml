@@ -1,0 +1,7 @@
+max_width = 160
+use_small_heuristics = "Max"
+fn_params_layout = "Compressed"
+# Struct com mais de alguns campos e lista longa ficam um embaixo do outro; o resto aproveita a linha.
+struct_lit_width = 50
+array_width = 100
+chain_width = 120
