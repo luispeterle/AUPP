@@ -150,6 +150,17 @@ def pix_charge_spec(body):
     return [w.decode() for w in wanted if w not in body]
 
 
+def sync_server():
+    """The sync server's address, from private/sync.env (not in git)."""
+    path = ROOT / "private" / "sync.env"
+    if not path.exists():
+        return None
+    for line in path.read_text().splitlines():
+        if line.startswith("SYNC_HOST="):
+            return "https://" + line.split("=", 1)[1].strip().strip('"')
+    return None
+
+
 def first_card(token):
     """A credit card of the Dinzo account, for its bills (lib/dashboard/dashboard-data.dart)."""
     if not token:
@@ -176,7 +187,11 @@ def checks():
         "https://api.bcb.gov.br/dados/serie/bcdata.sgs.{}/dados"
         f"?formato=json&dataInicial={start}&dataFinal={end}"
     )
-    return [
+    server = sync_server()
+    sync_checks = [
+        ("Servidor de sincronização", f"{server}/v1/health", None, "", fields(("ok",))),
+    ] if server else []
+    return sync_checks + [
         ("Dinzo: conta", "https://api.dinzo.com.br/v1/accounts", dinzo, "needs", fields(("data", 0, "id"))),
         ("Dinzo: investimentos", "https://api.dinzo.com.br/v1/investments/summary", dinzo, "needs", fields(("total_invested",))),
         (

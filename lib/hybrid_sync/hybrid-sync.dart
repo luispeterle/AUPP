@@ -1132,6 +1132,80 @@ class HybridSync {
     return null;
   }
 
+  /// The address the build brings (`--dart-define=AUPP_SERVER=...`), to fill
+  /// the field in; empty when it brings none.
+  static const builtInServer = String.fromEnvironment('AUPP_SERVER');
+
+  /// Sets up the sync server with this device's [token] and the space key
+  /// ([newPassword]). Returns an error for the page to show, and keeps what
+  /// was set up before, when the server refuses the token, cannot be reached,
+  /// or already has a file this key cannot open.
+  static Future<String?> configureServer({
+    required String url,
+    required String token,
+    required String newPassword,
+  }) async {
+    if (!Secrets.available) return 'Sem cofre de senhas no sistema.';
+    if (newPassword.length < 20) {
+      return 'Use a chave gerada (pelo menos 20 caracteres).';
+    }
+    final prefs = ServiceConfig.sharedPreferences!;
+    final previous = (server, Secrets.cached(Secrets.syncToken), password);
+    Future<void> restore() async {
+      if (previous.$1 == null) {
+        await prefs.remove(_serverKey);
+      } else {
+        await prefs.setString(_serverKey, previous.$1!);
+      }
+      try {
+        await Secrets.write(Secrets.syncToken, previous.$2);
+      } on StateError {
+        // Nothing to put back.
+      }
+      await _setPassword(previous.$3);
+      _resetStore();
+    }
+
+    try {
+      await Secrets.write(Secrets.syncToken, token.trim());
+    } on StateError {
+      return 'Sem cofre de senhas no sistema.';
+    }
+    await prefs.setString(_serverKey, url.trim());
+    await _setPassword(newPassword);
+    _resetStore();
+    try {
+      final remote = await _remote();
+      if (remote != null) {
+        final key = await _keyFor(remote.salt, remote.iterations);
+        await compute(openSnapshot, remote.openWith(key));
+      }
+    } on SyncDenied {
+      await restore();
+      return 'Servidor recusou o token.';
+    } on IOException catch (e, st) {
+      _logger.handle(e, st, 'Could not reach the sync server');
+      await restore();
+      return 'Sem conexão com o servidor.';
+    } on TimeoutException {
+      await restore();
+      return 'Sem conexão com o servidor.';
+    } catch (e, st) {
+      _logger.handle(e, st, 'Could not open the snapshot with this key');
+      await restore();
+      return 'Essa chave não abre o arquivo que já está no servidor.';
+    }
+    await check();
+    return null;
+  }
+
+  static void _resetStore() {
+    _cloud?.close();
+    _cloud = null;
+    _denied = false;
+    _remoteEtag = null;
+  }
+
   static Future<void> disable() async {
     _pushTimer?.cancel();
     final prefs = ServiceConfig.sharedPreferences!;
@@ -1158,10 +1232,13 @@ class HybridSync {
     readOnly.value = null;
     lastEvent.value = null;
     await _setPassword(null);
-    _cloud?.close();
-    _cloud = null;
-    _denied = false;
-    _remoteEtag = null;
+    await prefs.remove(_serverKey);
+    try {
+      await Secrets.write(Secrets.syncToken, null);
+    } on StateError {
+      // No vault: nothing there.
+    }
+    _resetStore();
     _key = null;
     _keySalt = null;
     _keyPassword = null;

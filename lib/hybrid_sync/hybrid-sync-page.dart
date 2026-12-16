@@ -1,3 +1,4 @@
+import 'package:aupp/services/secrets.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/hybrid_sync/change-log-page.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-core.dart';
@@ -61,6 +62,11 @@ class HybridSyncPage extends StatefulWidget {
 
 class _HybridSyncPageState extends State<HybridSyncPage> {
   final _password = TextEditingController();
+  final _server = TextEditingController();
+  final _token = TextEditingController();
+
+  /// Through the sync server (else the folder).
+  bool _cloud = false;
   String? _path;
   String? _uri;
   String? _error;
@@ -73,12 +79,19 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
     _path = HybridSync.folderPath;
     _uri = HybridSync.folderUri;
     _password.text = HybridSync.password ?? '';
+    _server.text = HybridSync.server ?? HybridSync.builtInServer;
+    _token.text = Secrets.cached(Secrets.syncToken) ?? '';
+    _cloud =
+        HybridSync.server != null ||
+        (_path == null && HybridSync.builtInServer.isNotEmpty);
     if (HybridSync.enabled) HybridSync.check();
   }
 
   @override
   void dispose() {
     _password.dispose();
+    _server.dispose();
+    _token.dispose();
     super.dispose();
   }
 
@@ -102,6 +115,7 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
   }
 
   Future<void> _save() async {
+    if (_cloud) return _saveServer();
     if (_path == null) {
       setState(() => _error = 'Escolha a pasta.');
       return;
@@ -130,6 +144,36 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
     }
   }
 
+  Future<void> _saveServer() async {
+    if (_server.text.trim().isEmpty || _token.text.trim().isEmpty) {
+      setState(() => _error = 'Preencha o endereço e o token.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final error = await HybridSync.configureServer(
+      url: _server.text,
+      token: _token.text,
+      newPassword: _password.text,
+    );
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
+    final remote = HybridSync.conflict.value;
+    if (error == null && remote != null) {
+      await showHybridConflictDialog(context, remote);
+    }
+  }
+
+  void _generateKey() => setState(() {
+    _password.text = generateSpaceKey();
+    _showPassword = true;
+  });
+
   Future<void> _disable() async {
     await HybridSync.disable();
     if (!mounted) return;
@@ -149,24 +193,58 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(
-            'Mantém este aparelho e o outro com os mesmos dados, por um arquivo '
-            'criptografado numa pasta do Syncthing. Use a mesma pasta e a mesma '
-            'senha nos dois. O que muda em cada aparelho se junta sozinho, sem '
-            'perguntar: só pergunta na primeira vez, quando ainda não sabe o '
-            'que cada um tinha. A chave da Dinzo e outros logins não vão no '
-            'arquivo: configure em cada aparelho.',
-            style: theme.textTheme.bodyMedium,
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(
+                value: true,
+                label: Text('Servidor'),
+                icon: Icon(Icons.cloud_outlined),
+              ),
+              ButtonSegment(
+                value: false,
+                label: Text('Pasta'),
+                icon: Icon(Icons.folder_outlined),
+              ),
+            ],
+            selected: {_cloud},
+            onSelectionChanged: _busy
+                ? null
+                : (v) => setState(() {
+                    _cloud = v.single;
+                    _error = null;
+                  }),
           ),
           const SizedBox(height: 16),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.folder_outlined),
-            title: const Text('Pasta'),
-            subtitle: Text(_path ?? 'Nenhuma escolhida'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _busy ? null : _pickFolder,
-          ),
+          if (_cloud) ...[
+            TextField(
+              controller: _server,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'Endereço do servidor',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _token,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: const InputDecoration(
+                labelText: 'Token deste aparelho',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ] else
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.folder_outlined),
+              title: const Text('Pasta'),
+              subtitle: Text(_path ?? 'Nenhuma escolhida'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: _busy ? null : _pickFolder,
+            ),
           const SizedBox(height: 8),
           TextField(
             controller: _password,
@@ -174,17 +252,28 @@ class _HybridSyncPageState extends State<HybridSyncPage> {
             autocorrect: false,
             enableSuggestions: false,
             decoration: InputDecoration(
-              labelText: 'Senha do arquivo',
+              labelText: _cloud ? 'Chave' : 'Senha do arquivo',
               helperText:
                   'Sem ela ninguém lê o arquivo, nem você: não há como recuperar.',
               helperMaxLines: 2,
               border: const OutlineInputBorder(),
-              suffixIcon: IconButton(
-                icon: Icon(
-                  _showPassword ? Icons.visibility_off : Icons.visibility,
-                ),
-                onPressed: () =>
-                    setState(() => _showPassword = !_showPassword),
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_cloud)
+                    IconButton(
+                      tooltip: 'Gerar chave',
+                      icon: const Icon(Icons.key_outlined),
+                      onPressed: _busy ? null : _generateKey,
+                    ),
+                  IconButton(
+                    icon: Icon(
+                      _showPassword ? Icons.visibility_off : Icons.visibility,
+                    ),
+                    onPressed: () =>
+                        setState(() => _showPassword = !_showPassword),
+                  ),
+                ],
               ),
             ),
           ),
