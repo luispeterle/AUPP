@@ -165,6 +165,30 @@ void main() {
     expect(await titles(), containsAll(['segredo local', 'meu', 'do celular']));
   });
 
+  test('the monthly check: same data says nothing, a difference is found, '
+      'an unused piece goes only at the next check', () async {
+    await HybridSync.check();
+    await addRecord('meu');
+    await HybridSync.flush();
+    expect(await HybridSync.monthlyCheck(force: true), isEmpty);
+
+    // Something here the server does not have, not marked to send.
+    await AutomaticWrites.run(() => addRecord('só aqui'));
+    await ServiceConfig.sharedPreferences!.setBool('hybridSyncDirty', false);
+    final found = await HybridSync.monthlyCheck(force: true);
+    expect(found.where((l) => l.contains('records') && l.contains('só aqui')), isNotEmpty);
+
+    // A piece no index uses: kept at the first check, gone at the next.
+    fake.put('c-00000000000000000000000000000000.enc', 'velho');
+    await HybridSync.monthlyCheck(force: true);
+    expect(fake.file('c-00000000000000000000000000000000.enc'), isNotNull);
+    await HybridSync.monthlyCheck(force: true);
+    expect(fake.file('c-00000000000000000000000000000000.enc'), isNull);
+    // The pieces in use stay.
+    final index = fake.files.keys.where((k) => k.startsWith('eu/c-'));
+    expect(index, isNotEmpty);
+  });
+
   test('both send at once and nothing is lost', () async {
     await HybridSync.check();
     await addRecord('meu');

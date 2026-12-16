@@ -2342,6 +2342,89 @@ class HybridSync {
   static Future<bool> hasRemoteOld() async =>
       enabled && (await _listNames()).contains(remoteOldName);
 
+  // ---------------------------------------------------------------------------
+  // The monthly check
+
+  static String get _checkKey => _scoped('hybridSyncConferencia');
+  static String get _leftoverKey => _scoped('hybridSyncSobras');
+
+  static String _monthKey(DateTime at) =>
+      '${at.year}-${at.month.toString().padLeft(2, '0')}';
+
+  /// When each space was last checked whole, for the settings ("2026-12").
+  static String? lastCheck() => ServiceConfig.sharedPreferences?.getString(_checkKey);
+
+  /// Once a month on each device, or when asked ([force]): the data is
+  /// fetched again whole from the server, every piece, put together and
+  /// compared row by row with this device's. Any difference goes to the
+  /// history: it is how a gap in sending only what changed shows up. Pieces
+  /// no index uses any more leave the server, only those already unused at
+  /// the check before (a device may be sending new ones right now).
+  /// Returns the differences found.
+  static Future<List<String>> monthlyCheck({bool force = false}) async {
+    final found = <String>[];
+    await _eachSpace(() async {
+      if (!enabled || _s.denied || readOnly.value != null) return;
+      final prefs = ServiceConfig.sharedPreferences!;
+      final month = _monthKey(clock());
+      if (!force && prefs.getString(_checkKey) == month) return;
+      // In step first: what is here goes, what is there comes.
+      await _serialized(allowRestart: false);
+      await _serializedAction(() async {
+        if (_dirty) return; // Not sent yet (no network): next time.
+        final remote = await _remote();
+        if (remote == null || _chain.isEmpty || _chain.last != remote.header.rev) {
+          return;
+        }
+        final there = await _moving(
+          SyncTransfer.down,
+          () => _contentOf(remote, fresh: true),
+        );
+        final here = await SqliteDatabase.databaseBytes();
+        if (here == null) return;
+        final differences = await compareDatabases(here, there.database);
+        final who = _isHome ? '' : ' (${Spaces.current})';
+        if (differences.isEmpty) {
+          _logger.info('Conferência mensal$who: igual ao servidor');
+        } else {
+          for (final line in differences) {
+            _logger.warning('Conferência mensal$who: $line');
+          }
+          found.addAll(differences);
+          await _logDecision(
+            'Conferência mensal$who: ${differences.length} '
+            '${differences.length == 1 ? 'diferença' : 'diferenças'} com o '
+            'servidor: ${differences.take(20).join('; ')}'
+            '${differences.length > 20 ? '; e mais ${differences.length - 20}' : ''}',
+          );
+        }
+        if (remote.header.payload == payloadManifest) {
+          final used = (await _manifestOf(remote)).pieces.values.toSet();
+          final unused = [
+            for (final name in await _listNames())
+              if (name.startsWith('c-') && !used.contains(name)) name,
+          ];
+          final before = (prefs.getStringList(_leftoverKey) ?? const []).toSet();
+          for (final name in unused.where(before.contains)) {
+            await _delete(name);
+          }
+          await prefs.setStringList(_leftoverKey, [
+            for (final name in unused)
+              if (!before.contains(name)) name,
+          ]);
+          final kept = '$_baseFolder/pedacos/';
+          for (final blob in await LocalBlobs.list(kept)) {
+            if (!used.contains(blob.substring(kept.length))) {
+              await LocalBlobs.delete(blob);
+            }
+          }
+        }
+        await prefs.setString(_checkKey, month);
+      });
+    });
+    return found;
+  }
+
   static Future<void> _serializedAction(Future<void> Function() body) async {
     await _s.running;
     final running = body();

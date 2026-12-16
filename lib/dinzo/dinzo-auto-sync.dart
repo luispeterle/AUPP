@@ -1,3 +1,5 @@
+import 'package:aupp/services/service-config.dart';
+import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/people/owner-move.dart';
 import 'package:aupp/people/spaces.dart';
@@ -126,9 +128,30 @@ class DinzoAutoSync {
       'Sincronizando com a Dinzo…',
     );
     try {
+      // Once a month one device brings the whole history, not only what is
+      // new; the mark goes to the others with the preferences.
+      final month = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+      final wholeMonth =
+          ServiceConfig.sharedPreferences?.getString(PreferencesKeys.dinzoFullMonth) !=
+          month;
+      if (wholeMonth) {
+        _status = const DinzoAutoSyncStatus(
+          DinzoAutoSyncState.running,
+          'Sync completo do mês com a Dinzo…',
+        );
+      }
       // Each person's transactions into her own database.
       for (final space in Spaces.here) {
-        await Spaces.runInSpace(space, () => _runSpace(force, now));
+        await Spaces.runInSpace(space, () => _runSpace(force, now, whole: wholeMonth));
+      }
+      if (wholeMonth) {
+        await ServiceConfig.sharedPreferences?.setString(
+          PreferencesKeys.dinzoFullMonth,
+          month,
+        );
+        // The preferences travel in the home space's file: it goes now, so
+        // the other devices know it is done.
+        await Spaces.runInSpace(Spaces.home, () async => HybridSync.noteDatabaseWrite());
       }
     } on DinzoApiException catch (e, st) {
       _logger.handle(e, st, 'Automatic sync failed');
@@ -153,9 +176,14 @@ class DinzoAutoSync {
   }
 
   /// One space's sync, in that space ([Spaces.runInSpace]).
-  static Future<void> _runSpace(bool force, DateTime now) async {
-    // A connection that came to this person: everything, by itself.
-    final pending = OwnerMove.fullSyncPending(Spaces.current);
+  static Future<void> _runSpace(
+    bool force,
+    DateTime now, {
+    bool whole = false,
+  }) async {
+    // A connection that came to this person, or the month's whole sync:
+    // everything, by itself.
+    final pending = OwnerMove.fullSyncPending(Spaces.current) || whole;
     // After a restore the first sync must be the full one, on the screen.
     if (!pending && !await DailyMoney.started()) return;
     final last = DinzoSyncService.lastSync;

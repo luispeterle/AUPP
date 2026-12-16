@@ -34,6 +34,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:aupp/services/home-widget-service.dart';
 import 'package:aupp/services/locale-service.dart';
+import 'package:aupp/services/log-file.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/service-config.dart';
@@ -107,6 +108,8 @@ Future<void> _main() async {
     databaseFactory = webDatabaseFactory();
   }
   WidgetsFlutterBinding.ensureInitialized();
+  // On the computer what the app logs also goes to a file.
+  await startLogFile();
   registerPrivateExtensions();
 
   logger.info('App initialization started');
