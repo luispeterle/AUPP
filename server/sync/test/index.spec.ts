@@ -66,6 +66,22 @@ describe("sync server", () => {
     expect(missing.status).toBe(404);
   });
 
+  it("a read of the version the app has is 304, with nothing in it", async () => {
+    const written = await put("/v1/s/eu/files/versao.enc", "um", { "If-None-Match": "*" });
+    const etag = written.headers.get("ETag")!;
+    const same = await SELF.fetch(url("/v1/s/eu/files/versao.enc"), {
+      headers: { ...auth("tok-a"), "If-None-Match": etag },
+    });
+    expect(same.status).toBe(304);
+    expect(await same.text()).toBe("");
+    await put("/v1/s/eu/files/versao.enc", "dois", { "If-Match": etag });
+    const changed = await SELF.fetch(url("/v1/s/eu/files/versao.enc"), {
+      headers: { ...auth("tok-a"), "If-None-Match": etag },
+    });
+    expect(changed.status).toBe(200);
+    expect(await changed.text()).toBe("dois");
+  });
+
   it("lists only the space, and deletes", async () => {
     await put("/v1/s/eu/files/d.enc", "1", { "If-None-Match": "*" });
     await put("/v1/s/outra/files/e.enc", "2", { "If-None-Match": "*" }, "tok-b");

@@ -429,10 +429,25 @@ async fn files(mut req: Request, env: &Env, space: &str, rest: &[&str]) -> Resul
 
     match req.method() {
         Method::Get => {
-            let Some(object) = bucket.get(&key).execute().await? else {
+            // The version the app already has: 304 and nothing comes again.
+            let known = req.headers().get("If-None-Match")?;
+            let mut get = bucket.get(&key);
+            if let Some(etag) = &known {
+                get = get.only_if(Conditional {
+                    etag_does_not_match: Some(strip_quotes(etag)),
+                    ..Default::default()
+                });
+            }
+            let Some(object) = get.execute().await? else {
                 return error(404, "missing");
             };
             let Some(body) = object.body() else {
+                if known.is_some() {
+                    let headers = Headers::new();
+                    headers.set("ETag", &object.http_etag())?;
+                    headers.set("Cache-Control", "no-store")?;
+                    return Ok(Response::empty()?.with_status(304).with_headers(headers));
+                }
                 return error(404, "missing");
             };
             let headers = Headers::new();

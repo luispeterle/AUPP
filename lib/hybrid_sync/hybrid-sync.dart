@@ -112,7 +112,10 @@ class HybridSync {
   static const dataCompat = 23;
   static const _maxChain = 200;
   static const _keepSafetyCopies = 5;
-  static const _pushDelay = Duration(seconds: 8);
+  /// Only long enough for one save (record, tags, history) to finish
+  /// writing: then it goes. Longer in tests that need the send to wait.
+  @visibleForTesting
+  static Duration pushDelay = const Duration(milliseconds: 500);
 
   // Device-only: none of these is a portable preference, so they stay out of
   // the backup and of the snapshot.
@@ -180,6 +183,7 @@ class HybridSync {
   /// Swapped in the tests, to move to another day.
   @visibleForTesting
   static DateTime Function() clock = DateTime.now;
+
 
 
   static String? _string(String key) {
@@ -538,7 +542,12 @@ class HybridSync {
       );
     }
     _s.pushTimer?.cancel();
-    _s.pushTimer = Timer(_pushDelay, () => _serialized(allowRestart: false));
+    _s.pushTimer = Timer(pushDelay, () {
+      // A login decides by itself what goes (data never sent waits to be
+      // asked for): nothing leaves behind its back. Still marked to send.
+      if (loginStep.value != null) return;
+      _serialized(allowRestart: false);
+    });
   }
 
   /// Leaving the app: sends what is waiting without the delay.
