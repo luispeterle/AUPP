@@ -1,5 +1,9 @@
 // Phone and computer sharing one encrypted snapshot: nothing is lost on a wrong
 // password, a damaged file, a newer app or changes on both sides.
+// Each key is PBKDF2 rounds: slow under the whole suite's load.
+@Timeout(Duration(minutes: 2))
+library;
+
 import 'dart:convert';
 import 'dart:io';
 

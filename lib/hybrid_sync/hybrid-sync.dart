@@ -1,3 +1,6 @@
+import 'package:aupp/settings/constants/preferences-keys.dart';
+import 'package:http/http.dart' as http;
+import 'package:aupp/hybrid_sync/login-crypto.dart';
 import 'package:aupp/services/local-blobs.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/services/app-platform.dart';
@@ -1424,6 +1427,136 @@ class HybridSync {
     return null;
   }
 
+  static const _userKey = 'servidorUsuario';
+  static const _scopesKey = 'servidorEscopos';
+
+  /// Who logged in on this device ([login]); null with a token typed by hand
+  /// or no server.
+  static String? get user => _string(_userKey);
+
+  /// What the login lets this device use (spaces, and "dinzo" for the
+  /// bridge).
+  static List<String> get scopes =>
+      ServiceConfig.sharedPreferences?.getStringList(_scopesKey) ?? const [];
+
+  /// Logged in (or set up with a token): the server's address and a token.
+  static bool get signedIn =>
+      server != null && Secrets.cached(Secrets.syncToken) != null;
+
+  /// Logs in on the server at [url] as [user]: the password becomes, here,
+  /// the login key (sent) and the key that opens each space's key (never
+  /// sent); the server gives a session and the wrapped keys. The first time,
+  /// this install keeps those spaces ([joinSpaces]); after, the keys are
+  /// renewed. Returns an error for the screen, with nothing changed.
+  static Future<String?> login({
+    required String url,
+    required String user,
+    required String password,
+  }) async {
+    final address = url.trim().replaceAll(RegExp(r'/+$'), '');
+    final name = user.trim().toLowerCase();
+    if (address.isEmpty || name.isEmpty || password.isEmpty) {
+      return 'Preencha endereço, usuário e senha.';
+    }
+    final derived = await compute(_deriveLogin, (user: name, password: password));
+    final http.Response res;
+    try {
+      res = await http
+          .post(
+            Uri.parse('$address/v1/login'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'user': name,
+              'auth': derived.auth,
+              'device': AppPlatform.isWeb ? 'web' : 'app',
+            }),
+          )
+          .timeout(const Duration(seconds: 30));
+    } on Exception catch (e, st) {
+      _logger.handle(e, st, 'Login failed');
+      return 'Sem conexão com o servidor.';
+    }
+    if (res.statusCode == 401) return 'Usuário ou senha errados.';
+    if (res.statusCode == 429) return 'Muitas tentativas: espere um minuto.';
+    if (res.statusCode != 200) return 'O servidor respondeu ${res.statusCode}.';
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    final token = body['token'] as String;
+    final scopes = (body['scopes'] as List).cast<String>();
+    final keys = <String, String>{};
+    try {
+      for (final MapEntry(:key, :value) in (body['keys'] as Map).entries) {
+        keys[key as String] = LoginKeys.unwrapSpaceKey(derived.wrap, value as String);
+      }
+    } catch (e, st) {
+      _logger.handle(e, st, 'A space key did not open');
+      return 'Não consegui abrir as chaves deste usuário.';
+    }
+    if (keys.isEmpty) return 'Este usuário não tem nenhum banco.';
+    final error = spacesChosen
+        ? await _renewLogin(address, token, keys)
+        : await joinSpaces(url: address, token: token, keys: keys);
+    if (error != null) return error;
+    final prefs = ServiceConfig.sharedPreferences!;
+    await prefs.setString(_userKey, name);
+    await prefs.setStringList(_scopesKey, scopes);
+    // The Dinzo goes through the server when the login allows it.
+    await prefs.setBool(PreferencesKeys.dinzoBridge, scopes.contains('dinzo'));
+    return null;
+  }
+
+  /// A new login on an install that chose its spaces already: a new token
+  /// and the keys of the spaces it has.
+  static Future<String?> _renewLogin(
+    String url,
+    String token,
+    Map<String, String> keys,
+  ) async {
+    for (final space in Spaces.here) {
+      final key = keys[space];
+      if (key == null) continue;
+      final error = await Spaces.runInSpace(
+        space,
+        () => configureServer(url: url, token: token, newPassword: key, sync: false),
+      );
+      if (error != null) return error;
+    }
+    await check();
+    return null;
+  }
+
+  /// Leaves the server: the session ends there, and token and keys go from
+  /// this device. In the browser the local data goes too (a browser may be
+  /// someone else's); a device keeps it.
+  static Future<void> logout() async {
+    final url = server;
+    final token = Secrets.cached(Secrets.syncToken);
+    if (url != null && token != null) {
+      try {
+        await http
+            .post(Uri.parse('$url/v1/logout'), headers: {'Authorization': 'Bearer $token'})
+            .timeout(const Duration(seconds: 15));
+      } on Exception catch (e, st) {
+        _logger.handle(e, st, 'Logout did not reach the server');
+      }
+    }
+    await disable();
+    final prefs = ServiceConfig.sharedPreferences!;
+    await prefs.remove(_userKey);
+    await prefs.remove(_scopesKey);
+    if (AppPlatform.isWeb) {
+      await SqliteDatabase.closeAll();
+      await LocalBlobs.closeForTesting();
+      for (final space in Spaces.here) {
+        await databaseFactory.deleteDatabase(
+          join(await SqliteDatabase.getDatabaseDirectory(), Spaces.fileOf(space)),
+        );
+      }
+      await databaseFactory.deleteDatabase('/aupp/files.db');
+      await prefs.clear();
+      await DemoMode.leaveAndRestart();
+    }
+  }
+
   /// The spaces this device's token may use, for the first sync's choice.
   static Future<List<String>> serverSpaces(String url, String token) =>
       CloudStore.spaces(url.trim(), token.trim());
@@ -1447,8 +1580,11 @@ class HybridSync {
     required String url,
     required String token,
     required Map<String, String> keys,
+    bool? onlyExisting,
   }) async {
     if (spacesChosen) return 'Esta instalação já escolheu de quem é.';
+    // The browser only joins data that exists.
+    final existing = onlyExisting ?? AppPlatform.isWeb;
     if (keys.isEmpty) return 'Escolha pelo menos uma pessoa.';
     final before = Spaces.here;
     // The owner's space is home wherever it is: only home carries this
@@ -1486,6 +1622,14 @@ class HybridSync {
       if (error != null) {
         await undo();
         return error;
+      }
+      // The browser only joins data that exists: an empty browser must never
+      // be the first file of someone's space.
+      if (existing &&
+          await Spaces.runInSpace(space, () async => await _remote() == null)) {
+        await undo();
+        return 'Ainda não há dados deste usuário no servidor: '
+            'sincronize primeiro pelo computador.';
       }
     }
     await ServiceConfig.sharedPreferences!.setBool(_spacesChosenKey, true);
@@ -1687,3 +1831,6 @@ class HybridSync {
     }
   }
 }
+
+({String auth, Uint8List wrap}) _deriveLogin(({String user, String password}) r) =>
+    LoginKeys.derive(r.user, r.password);
