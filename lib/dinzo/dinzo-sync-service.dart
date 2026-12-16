@@ -1,3 +1,6 @@
+import 'package:aupp/people/person-wallets.dart';
+import 'package:aupp/people/person-sync.dart';
+import 'package:aupp/people/people.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/components/known-tags.dart';
@@ -41,6 +44,10 @@ class DinzoPreparedSync {
   /// Everything since the start date and the investments were read.
   final bool full;
 
+  /// The accounts and positions read, for each person's money.
+  final List<DinzoAccount> accounts;
+  final List<DinzoInvestment> positions;
+
   /// Investment positions with movements (income tax, Investments tab).
   final List<DinzoInvestment> investments;
   final List<Map<String, dynamic>> investmentHistory;
@@ -57,6 +64,8 @@ class DinzoPreparedSync {
     required this.categories,
     required this.connectionsNeedingAttention,
     this.full = true,
+    this.accounts = const [],
+    this.positions = const [],
     this.investments = const [],
     this.investmentHistory = const [],
     this.investmentIncome = const [],
@@ -316,9 +325,13 @@ class DinzoSyncService {
     final api = DinzoApi(key);
     try {
       var needsAttention = <String>[];
+      // Whose each account is comes from its connection.
+      await ConnectionsCache.store(await api.connections());
       if (refreshBanks) {
         onProgress?.call('Atualizando bancos…');
-        needsAttention = await api.refreshConnections();
+        needsAttention = await api.refreshConnections(
+          include: (c) => c.accountIds.any(PersonSync.includes),
+        );
         await api.waitForConnections(
           timeout: Duration(seconds: full ? 90 : 25),
         );
@@ -357,7 +370,9 @@ class DinzoSyncService {
             ? 'Buscando todos os lançamentos…'
             : 'Buscando lançamentos dos últimos $quickWindowDays dias…',
       );
-      final transactions = await api.transactions(from, to);
+      final transactions = PersonSync.visibleTransactions(
+        await api.transactions(from, to),
+      );
       // Investments (Investments tab cache) only on a full sync: the tab
       // refreshes them on its own.
       var investments = <DinzoInvestment>[];
@@ -374,6 +389,21 @@ class DinzoSyncService {
       }
 
       final defaultWallet = await ServiceConfig.database.getDefaultWallet();
+      // Everyone else whose accounts this install works with gets her own
+      // wallets.
+      final others = PersonSync.peopleOf(accounts)..remove(People.mainPerson);
+      final defaultWalletOf = <String, int>{};
+      final toInvestWalletOf = <String, int?>{};
+      final aportesFromOf = <String, DateTime?>{};
+      for (final person in others) {
+        if (!SqliteDatabase.readOnly) await PersonWallets.ensure(person);
+        final wallet = await ServiceConfig.database.getDefaultWallet(
+          person: person,
+        );
+        if (wallet?.id != null) defaultWalletOf[person] = wallet!.id!;
+        toInvestWalletOf[person] = (await PersonWallets.toInvestOf(person))?.id;
+        aportesFromOf[person] = await DailyMoney.adjustedSince(person: person);
+      }
       final engine = DinzoSyncEngine(
         config: config,
         accounts: accounts,
@@ -381,6 +411,10 @@ class DinzoSyncService {
         defaultWalletId: defaultWallet?.id,
         toInvestWalletId: await DailyMoney.toInvestWalletId(),
         aportesFrom: await DailyMoney.adjustedSince(),
+        personOf: PersonSync.personOf,
+        defaultWalletOf: defaultWalletOf,
+        toInvestWalletOf: toInvestWalletOf,
+        aportesFromOf: aportesFromOf,
       );
       final linked = await linkedRecords();
       final plan = engine.plan(
@@ -392,7 +426,11 @@ class DinzoSyncService {
       // Derived and kept on this device only: what is settling now, shown
       // beside the totals until the Dinzo shows its position.
       await DailyMoney.rememberSent(engine.onTheWayIn(transactions), now);
-      final balances = DailyMoney.balances(accounts, positions);
+      final balances = DailyMoney.balances(
+        accounts,
+        positions,
+        person: People.locked,
+      );
       _logger.info(
         'Dinzo plan: ${transactions.length} transactions, '
         '${plan.ofKind(DinzoPlanKind.create).length} new, '
@@ -411,6 +449,8 @@ class DinzoSyncService {
         categories: categories,
         connectionsNeedingAttention: needsAttention,
         full: full,
+        accounts: accounts,
+        positions: positions,
         investments: investments,
         investmentHistory: investmentHistory,
         investmentIncome: investmentIncome,
@@ -433,11 +473,13 @@ class DinzoSyncService {
       WHERE m.dinzo_id IS NOT NULL AND m.dinzo_id NOT LIKE '$syntheticPrefix%'
       GROUP BY m.id
     """);
-    return maps.map((m) {
-      final row = Map<String, dynamic>.from(m);
-      row['category'] = Category.fromNullableMap(row);
-      return Record.fromMap(row);
-    }).toList();
+    return PersonSync.visibleRecords(
+      maps.map((m) {
+        final row = Map<String, dynamic>.from(m);
+        row['category'] = Category.fromNullableMap(row);
+        return Record.fromMap(row);
+      }).toList(),
+    );
   }
 
   /// The record's link marked as kept, when applying leaves a removal of a
@@ -458,6 +500,12 @@ class DinzoSyncService {
     String trigger = 'manual',
   }) async {
     final firstSync = !await DailyMoney.started();
+    // Someone else's first sync: her wallets start at her accounts.
+    final startedOthers = {
+      for (final person in PersonSync.peopleOf(prepared.accounts))
+        if (person != People.mainPerson)
+          person: await DailyMoney.startedFor(person),
+    };
     final db = ServiceConfig.database;
     final result = DinzoApplyResult();
     await saveConfig(prepared.engine.config);
@@ -637,11 +685,30 @@ class DinzoSyncService {
     final balances = prepared.balances;
     // Without every balance the money is wrong: the wallet to invest keeps
     // what it had until a sync sees them all.
-    if (balances.complete) {
-      await DailyMoney.reconcile(
-        balances.money,
-        spendable: firstSync ? balances.spendable : null,
-      );
+    if (prepared.accounts.isEmpty) {
+      if (balances.complete) {
+        await DailyMoney.reconcile(
+          balances.money,
+          spendable: firstSync ? balances.spendable : null,
+        );
+      }
+    } else {
+      for (final person in PersonSync.peopleOf(prepared.accounts)) {
+        final own = DailyMoney.balances(
+          prepared.accounts,
+          prepared.positions,
+          person: person,
+        );
+        if (!own.complete) continue;
+        final first = person == People.mainPerson
+            ? firstSync
+            : !(startedOthers[person] ?? true);
+        await DailyMoney.reconcile(
+          own.money,
+          person: person,
+          spendable: first ? own.spendable : null,
+        );
+      }
     }
     await DinzoSyncLog.add(
       DinzoSyncLogEntry(
@@ -674,6 +741,7 @@ class DinzoSyncService {
           income: prepared.investmentIncome,
           bankBalance: balances.bank + balances.atBrokers,
           cardDebt: balances.cardDebt,
+          accounts: prepared.accounts,
           balancesComplete: balances.complete,
           fetchedAt: DateTime.now(),
         ),
@@ -764,9 +832,6 @@ class DinzoSyncService {
   static Future<List<String>> _syncBrokerOrders(
     DinzoPreparedSync prepared,
   ) async {
-    final walletId = await DailyMoney.toInvestWalletId();
-    final since = await DailyMoney.adjustedSince();
-    if (walletId == null || since == null) return const [];
     final investments = prepared.full
         ? prepared.investments
         : (await InvestmentsCache.load())?.investments;
@@ -780,13 +845,35 @@ class DinzoSyncService {
           DinzoLink.fromJsonString(r.dinzoSnapshot)?.source.accountId,
         ),
     };
+    // Each person's orders go to her wallet to invest, from her first
+    // adjustment on.
+    final orders = <BrokerOrder>[];
+    final walletOf = <String, int>{};
+    final people = prepared.accounts.isEmpty
+        ? {People.mainPerson}
+        : PersonSync.peopleOf(prepared.accounts);
+    for (final person in people) {
+      final wallet = (await PersonWallets.toInvestOf(person))?.id;
+      final since = await DailyMoney.adjustedSince(person: person);
+      if (wallet == null || since == null) continue;
+      walletOf[person] = wallet;
+      orders.addAll(
+        BrokerOrders.of(
+          prepared.accounts.isEmpty
+              ? investments
+              : DailyMoney.positionsOf(investments, person),
+          banksWithEntries: banksWithEntries,
+          since: since,
+        ),
+      );
+    }
+    if (walletOf.isEmpty) return const [];
     return BrokerOrders.sync(
-      BrokerOrders.of(
-        investments,
-        banksWithEntries: banksWithEntries,
-        since: since,
-      ),
-      walletId,
+      orders,
+      (order) =>
+          walletOf[prepared.accounts.isEmpty
+              ? People.mainPerson
+              : People.ownerOfPosition(order.position)],
     );
   }
 

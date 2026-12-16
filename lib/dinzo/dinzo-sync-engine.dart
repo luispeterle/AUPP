@@ -308,6 +308,16 @@ class DinzoSyncEngine {
   /// again would count them twice. Null: from the start (the first sync).
   final DateTime? aportesFrom;
 
+  /// Whose an account is ([People]): null for the main person, whose
+  /// wallets are [defaultWalletId] and [toInvestWalletId].
+  final String? Function(String? accountId) personOf;
+
+  /// The default wallet, the wallet to invest and [aportesFrom] of everyone
+  /// else.
+  final Map<String, int> defaultWalletOf;
+  final Map<String, int?> toInvestWalletOf;
+  final Map<String, DateTime?> aportesFromOf;
+
   DinzoSyncEngine({
     required this.config,
     required List<DinzoAccount> accounts,
@@ -318,8 +328,20 @@ class DinzoSyncEngine {
     this.isDailyBank = DailyBanks.isDaily,
     this.isDailyProduct = DailyBanks.holdsProduct,
     this.aportesFrom,
+    this.personOf = _mainPerson,
+    this.defaultWalletOf = const {},
+    this.toInvestWalletOf = const {},
+    this.aportesFromOf = const {},
   }) : accounts = {for (final a in accounts) a.id: a},
        categories = {for (final c in categories) c.id: c};
+
+  static String? _mainPerson(String? accountId) => null;
+
+  /// The wallet to invest of whoever owns [tx]'s account.
+  int? toInvestWalletFor(DinzoTransaction tx) {
+    final person = personOf(tx.accountId);
+    return person == null ? toInvestWalletId : toInvestWalletOf[person];
+  }
 
   static final RegExp _billPayment = RegExp(
     r'^pagamento efetuado\||pagamento de fatura|pagto\.? fatura|pagamento recebido|inclus[aã]o de pagamento',
@@ -429,6 +451,7 @@ class DinzoSyncEngine {
           _productOf(tx)!,
           DateTime.parse(tx.date),
           tx.amount,
+          person: personOf(tx.accountId),
         ),
   ];
 
@@ -687,7 +710,6 @@ class DinzoSyncEngine {
   void _findAportes(List<DinzoTransaction> transactions, Set<String> recorded) {
     _aportes.clear();
     _orders.clear();
-    if (toInvestWalletId == null) return;
     final real = transactions.where((t) => !t.projected).toList();
     bool daily(DinzoTransaction t) =>
         _isBankAccount(accounts[t.accountId]) &&
@@ -704,12 +726,23 @@ class DinzoSyncEngine {
       ..._refunded.keys,
       for (final debit in _refunded.values) debit.id,
     };
-    final from = aportesFrom == null ? null : day(aportesFrom!);
-    bool counts(DinzoTransaction tx) =>
-        from == null ||
-        tx.date.compareTo(from) >= 0 ||
-        recorded.contains(tx.id);
+    String? fromOf(DinzoTransaction tx) {
+      final person = personOf(tx.accountId);
+      final since = person == null ? aportesFrom : aportesFromOf[person];
+      return since == null ? null : day(since);
+    }
+
+    bool counts(DinzoTransaction tx) {
+      final from = fromOf(tx);
+      return from == null ||
+          tx.date.compareTo(from) >= 0 ||
+          recorded.contains(tx.id);
+    }
+
     for (final tx in real) {
+      // Without a wallet to invest, investment moves are skipped like any
+      // other.
+      if (toInvestWalletFor(tx) == null) continue;
       if (!_isBankAccount(accounts[tx.accountId]) ||
           isBillPayment(tx) ||
           cameBack.contains(tx.id)) {
@@ -989,10 +1022,14 @@ class DinzoSyncEngine {
         c.title: categories[c.parentId]!.title,
   };
 
-  int? resolveWallet(DinzoTransaction tx) => isAporte(tx)
-      ? toInvestWalletId
-      : config.merchantRules[merchantKey(tx.description)]?.walletId ??
-            defaultWalletId;
+  int? resolveWallet(DinzoTransaction tx) {
+    if (isAporte(tx)) return toInvestWalletFor(tx);
+    final person = personOf(tx.accountId);
+    // The merchant rules send to the main person's wallets.
+    if (person != null) return defaultWalletOf[person];
+    return config.merchantRules[merchantKey(tx.description)]?.walletId ??
+        defaultWalletId;
+  }
 
   /// "Aporte do Nubank para o BTG", "Resgate do BTG para o Nubank": the
   /// banks say more than "Pix to myself". A bank that sends only how the

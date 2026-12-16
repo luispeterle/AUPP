@@ -92,6 +92,13 @@ class DinzoAccount {
   /// Credit cards: the card's limit.
   final double? creditLimit;
 
+  /// Credit cards: the last digits of each card on the account (the holder's
+  /// and the additional ones).
+  final List<String> cardFinals;
+
+  /// The API object it was read from, to be kept in a cache.
+  final Map<String, dynamic> raw;
+
   DinzoAccount({
     required this.id,
     required this.type,
@@ -102,6 +109,8 @@ class DinzoAccount {
     this.excludeFromTotals = false,
     this.connectorName,
     this.creditLimit,
+    this.cardFinals = const [],
+    this.raw = const {},
   });
 
   bool get isCreditCard => type == 'CREDIT';
@@ -133,6 +142,11 @@ class DinzoAccount {
       connectorName: openFinance?['connector_name'] as String?,
       creditLimit: ((json['credit'] as Map<String, dynamic>?)?['limit'] as num?)
           ?.toDouble(),
+      cardFinals: [
+        for (final f in (json['card_finals'] as List?) ?? const [])
+          if (f != null && '$f'.trim().isNotEmpty) '$f'.trim(),
+      ],
+      raw: json,
     );
   }
 }
@@ -158,4 +172,40 @@ class DinzoCategory {
     parentId: json['parent_id'] as String?,
     colorHex: json['color_hex'] as String?,
   );
+}
+
+/// An Open Finance connection: one login at one bank, and the accounts and
+/// cards it brings. The connection says nothing about whose it is.
+class DinzoConnection {
+  final String id;
+  final String? connectorName;
+  final String status;
+  final List<String> accountIds;
+
+  const DinzoConnection({
+    required this.id,
+    this.connectorName,
+    this.status = '',
+    this.accountIds = const [],
+  });
+
+  factory DinzoConnection.fromJson(Map<String, dynamic> json) =>
+      DinzoConnection(
+        id: json['id'] as String,
+        connectorName: json['connector_name'] as String?,
+        status: json['status'] as String? ?? '',
+        accountIds: [
+          for (final a in (json['accounts'] as List?) ?? const [])
+            if (a is Map && a['id'] is String) a['id'] as String,
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'connector_name': connectorName,
+    'status': status,
+    'accounts': [
+      for (final a in accountIds) {'id': a},
+    ],
+  };
 }

@@ -71,9 +71,11 @@ class BrokerOrders {
   }
 
   /// Makes the records match [orders]. Returns lines for the sync history.
+  /// [walletOf] says where each order goes (the wallet to invest of the
+  /// position's owner); an order with none is left as it is.
   static Future<List<String>> sync(
     List<BrokerOrder> orders,
-    int walletId,
+    int? Function(BrokerOrder order) walletOf,
   ) async {
     final db = ServiceConfig.database;
     final sqlite = (await SqliteDatabase.instance.database)!;
@@ -89,8 +91,10 @@ class BrokerOrders {
     final lines = <String>[];
     final wanted = <String>{};
     for (final order in orders) {
-      final record = order.record(walletId);
+      final walletId = walletOf(order);
+      final record = order.record(walletId ?? 0);
       wanted.add(record.dinzoId!);
+      if (walletId == null) continue;
       if (existing.containsKey(record.dinzoId)) continue;
       await SqliteDatabase.ensureCategory(sqlite, record.category!);
       await db.addRecord(record);
