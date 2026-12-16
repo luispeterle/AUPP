@@ -1,3 +1,4 @@
+import 'package:aupp/casa/casa-sql.dart';
 import 'package:aupp/investments/investments-analytics.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/models/record.dart';
@@ -78,7 +79,7 @@ class BrokerOrders {
     int? Function(BrokerOrder order) walletOf,
   ) async {
     final db = ServiceConfig.database;
-    final sqlite = (await SqliteDatabase.instance.database)!;
+    final sqlite = await spaceSqlDatabase();
     final rows = await sqlite.query(
       'records',
       columns: ['id', 'dinzo_id'],

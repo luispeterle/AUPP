@@ -1,3 +1,6 @@
+import 'package:aupp/casa/casa-client.dart';
+import 'package:aupp/casa/casa-sql.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -60,7 +63,11 @@ Future<void> _rememberSplit(String person, List<int> ids) async {
 /// spaces made.
 Future<List<String>> splitIntoSpaces() =>
     Spaces.runInSpace(Spaces.home, () async {
-      final home = (await SqliteDatabase.instance.database)!;
+      // The home server's spaces are apart already: nothing to split here.
+      if (CasaClient.instance != null) {
+        throw UnsupportedError('Não disponível com o servidor de casa');
+      }
+      final home = await spaceSqlDatabase();
       final remembered = _splitWallets();
       final marked = <String, List<int>>{};
       for (final row in await home.rawQuery(
@@ -240,15 +247,21 @@ Future<void> _moveBack(
   final patterns = await home.rawQuery(
     'SELECT * FROM recurrent_record_patterns WHERE wallet_id IN ($mine)',
   );
-  final wallets = await home.rawQuery('SELECT id FROM wallets WHERE id IN ($mine)');
+  final wallets = await home.rawQuery(
+    'SELECT id FROM wallets WHERE id IN ($mine)',
+  );
   if (records.isEmpty && patterns.isEmpty && wallets.isEmpty) return;
   await Spaces.runInSpace(person, () async {
-    final hers = (await SqliteDatabase.instance.database)!;
+    final hers = await spaceSqlDatabase();
     await hers.transaction((tx) async {
       for (final row in records) {
         final dinzo = row['dinzo_id'];
         final same = dinzo != null
-            ? await tx.query('records', where: 'dinzo_id = ?', whereArgs: [dinzo])
+            ? await tx.query(
+                'records',
+                where: 'dinzo_id = ?',
+                whereArgs: [dinzo],
+              )
             : await tx.query(
                 'records',
                 where: 'id = ? AND datetime = ? AND value = ?',

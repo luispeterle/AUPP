@@ -1,7 +1,7 @@
+import 'package:aupp/casa/casa-sql.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/services/database/change-log.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
 
 /// What was changed by hand, on any device, newest first.
 class ChangeLogPage extends StatefulWidget {
@@ -49,8 +49,8 @@ class _ChangeLogPageState extends State<ChangeLogPage>
   }
 
   Future<void> _load() async {
-    final db = await SqliteDatabase.instance.database;
-    final entries = db == null ? <ChangeLogEntry>[] : await ChangeLog.read(db);
+    final db = await spaceSqlDatabase();
+    final entries = await ChangeLog.read(db);
     if (mounted) setState(() => _entries = entries);
   }
 

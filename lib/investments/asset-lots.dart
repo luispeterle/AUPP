@@ -1,3 +1,5 @@
+import 'package:aupp/casa/casa-sql.dart';
+
 import 'dart:convert';
 
 import 'package:aupp/people/space-prefs.dart';
@@ -339,8 +341,8 @@ class AssetLots {
   /// A lot's entry may have got another id (a restored backup renumbers them),
   /// or be gone. Run when the purchases are about to be shown.
   static Future<void> checkLinks() async {
-    final db = await SqliteDatabase.instance.database;
-    if (db == null || SqliteDatabase.readOnly) return;
+    final db = await spaceSqlDatabase();
+    if (SqliteDatabase.readOnly) return;
     for (final entry in _stored.entries) {
       await save(entry.key, sorted(await _checkLinks(db, entry.value)));
     }

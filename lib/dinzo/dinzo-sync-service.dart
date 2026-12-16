@@ -1,3 +1,5 @@
+import 'package:aupp/casa/casa-database.dart';
+import 'package:aupp/casa/casa-sql.dart';
 import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/people/person-wallets.dart';
@@ -282,7 +284,9 @@ class DinzoSyncService {
     // Logged in where the login allows the Dinzo: through the server,
     // whatever the option says.
     final bridge =
-        (ServiceConfig.sharedPreferences?.getBool(PreferencesKeys.dinzoBridge) ??
+        (ServiceConfig.sharedPreferences?.getBool(
+              PreferencesKeys.dinzoBridge,
+            ) ??
             false) ||
         HybridSync.scopes.contains('dinzo');
     if (bridge &&
@@ -304,8 +308,8 @@ class DinzoSyncService {
       'usuário=${HybridSync.user != null}',
     );
     return HybridSync.user != null && Secrets.cached(Secrets.syncToken) == null
-      ? 'Entre de novo em Ajustes → Servidor e integrações'
-      : 'Chave da API não configurada';
+        ? 'Entre de novo em Ajustes → Servidor e integrações'
+        : 'Chave da API não configurada';
   }
 
   static Future<void> setApiKey(String? key) async {
@@ -359,11 +363,7 @@ class DinzoSyncService {
   }) async {
     final key = apiKey;
     if (key == null) {
-      throw DinzoApiException(
-        null,
-        'missing_key',
-        missingKeyMessage,
-      );
+      throw DinzoApiException(null, 'missing_key', missingKeyMessage);
     }
     final config = loadConfig();
     // The first sync brings the whole history.
@@ -515,7 +515,7 @@ class DinzoSyncService {
 
   /// Every record imported from Dinzo, with its category and tags.
   static Future<List<Record>> linkedRecords() async {
-    final db = (await SqliteDatabase.instance.database)!;
+    final db = await spaceSqlDatabase();
     final maps = await db.rawQuery("""
       SELECT m.*, c.name, c.color, c.category_type, c.icon, c.icon_emoji,
              c.is_archived, GROUP_CONCAT(rt.tag_name) AS tags
@@ -563,7 +563,7 @@ class DinzoSyncService {
     final result = DinzoApplyResult();
     await saveConfig(prepared.engine.config);
     // Aportes and withdrawals use the app's own categories, not Dinzo's.
-    final sqlite = (await SqliteDatabase.instance.database)!;
+    final sqlite = await spaceSqlDatabase();
     for (final item in prepared.plan.items) {
       if (item.categoryType != CategoryType.investment) continue;
       await SqliteDatabase.ensureCategory(
@@ -608,7 +608,7 @@ class DinzoSyncService {
     }
 
     // Every connected bank has its tag, used or not.
-    await SqliteDatabase.instance.addStandaloneTags({
+    await addStandaloneTagsHere({
       for (final a in prepared.engine.accounts.values)
         if (!a.archived && a.connectorName != null)
           KnownTag.bankIn(a.connectorName!)?.name ?? a.connectorName!,
@@ -868,7 +868,7 @@ class DinzoSyncService {
     }
     if (notes.isEmpty) return;
     await AutomaticWrites.run(() async {
-      final sqlite = (await SqliteDatabase.instance.database)!;
+      final sqlite = await spaceSqlDatabase();
       final batch = sqlite.batch();
       notes.forEach(
         (id, description) => batch.update(
@@ -969,11 +969,7 @@ class DinzoSyncService {
   static Future<void> pushTitle(Record record) async {
     final key = apiKey;
     if (key == null) {
-      throw DinzoApiException(
-        null,
-        'missing_key',
-        missingKeyMessage,
-      );
+      throw DinzoApiException(null, 'missing_key', missingKeyMessage);
     }
     // Demo: the rename stays local (Dinzo is never called).
     if (!DemoMode.active) {
@@ -1002,11 +998,7 @@ class DinzoSyncService {
   static Future<void> pushCategory(Record record) async {
     final key = apiKey;
     if (key == null) {
-      throw DinzoApiException(
-        null,
-        'missing_key',
-        missingKeyMessage,
-      );
+      throw DinzoApiException(null, 'missing_key', missingKeyMessage);
     }
     final name = record.category?.name;
     // Demo: the change stays local (Dinzo is never called).
