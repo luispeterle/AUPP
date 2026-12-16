@@ -1557,6 +1557,13 @@ class HybridSync {
     String token,
     Map<String, String> keys,
   ) async {
+    // The user's spaces this device lacks come too (a device of the owner
+    // that never had her database): pulled from the server.
+    final missing = [
+      for (final space in keys.keys)
+        if (!Spaces.here.contains(space)) space,
+    ];
+    if (missing.isNotEmpty) await Spaces.setHere([...Spaces.here, ...missing]);
     var configured = 0;
     for (final space in Spaces.here) {
       final key = keys[space];

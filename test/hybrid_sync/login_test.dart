@@ -274,4 +274,22 @@ void main() {
     expect(fake.file(HybridSync.fileName), isNotNull);
     expect(HybridSync.awaitingUpload, isEmpty);
   });
+
+  test('a renewed login brings the user\'s spaces this device lacks', () async {
+    await HybridSync.check();
+    await freshInstall();
+    // A device of the owner that never had her database.
+    await ServiceConfig.sharedPreferences!.setBool('espacosEscolhidos', true);
+    await Spaces.setHere(['eu']);
+    addUser('eu', 'senha muito boa do dono', {'eu': myKey, her: herKey});
+    expect(
+      await HybridSync.login(url: fake.url, user: 'eu', password: 'senha muito boa do dono'),
+      isNull,
+    );
+    expect(Spaces.here, ['eu', her]);
+    expect(
+      ServiceConfig.sharedPreferences!.getBool('hybridSyncApplyPending@$her'),
+      isTrue,
+    );
+  });
 }
