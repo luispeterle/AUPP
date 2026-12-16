@@ -65,4 +65,12 @@ void main() {
     await c.get(Uri.parse('https://brapi.dev/api/quote/PETR4'));
     expect(sent.map((r) => r.url.host), ['api.coingecko.com', 'srv.exemplo']);
   });
+
+  test('the browser calls straight the APIs that allow it', () async {
+    final c = client(server: 'https://srv.exemplo', token: 'tok');
+    await c.get(Uri.parse('https://api.bcb.gov.br/dados/serie/bcdata.sgs.11/dados'));
+    await c.get(Uri.parse('https://api.coingecko.com/api/v3/simple/price'));
+    await c.get(Uri.parse('https://query1.finance.yahoo.com/v8/finance/chart/X'));
+    expect(sent.map((r) => r.url.host), ['api.bcb.gov.br', 'api.coingecko.com', 'srv.exemplo']);
+  });
 }

@@ -292,7 +292,8 @@ class RecurrentRecordPattern {
     final int? customIntervalUnitIndex = map['custom_interval_unit'] as int?;
 
     return RecurrentRecordPattern(
-      map['value'],
+      // On the web an integral REAL comes back as an int.
+      (map['value'] as num?)?.toDouble(),
       map['title'],
       map['category'],
       utcDateTime,

@@ -166,7 +166,8 @@ class Record extends Model {
     }
 
     return Record(
-      map['value'],
+      // On the web an integral REAL comes back as an int.
+      (map['value'] as num?)?.toDouble(),
       map['title'],
       map['category'],
       utcDateTime,
