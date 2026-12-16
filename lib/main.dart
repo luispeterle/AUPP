@@ -1,3 +1,5 @@
+import 'package:sqflite/sqflite.dart' show databaseFactory;
+import 'package:aupp/services/web/web-database-factory.dart';
 import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/people/space-split.dart';
 import 'package:aupp/people/space-prefs.dart';
@@ -85,6 +87,8 @@ void _handlePendingQuickAction() {
 main() async {
   // Background isolates' plugins: there are none in the browser.
   if (!AppPlatform.isWeb) DartPluginRegistrant.ensureInitialized();
+  // The browser's sqlite, before anything (the caches too) opens a database.
+  if (AppPlatform.isWeb) databaseFactory = webDatabaseFactory();
   WidgetsFlutterBinding.ensureInitialized();
   registerPrivateExtensions();
 

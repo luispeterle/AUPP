@@ -4,14 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 
-/// How the app works and how it is meant to be used, on the first opening,
-/// when it stays up for [readingSeconds]. Reopened freely from the settings.
+/// How the app works and how it is meant to be used, on the first opening.
+/// "Começar" works at once. Reopened freely from the settings.
 class WelcomePage extends StatefulWidget {
   const WelcomePage({super.key, this.mustRead = false});
 
   final bool mustRead;
 
-  static const readingSeconds = 20;
+  /// No waiting: "Começar" works right away.
+  static const readingSeconds = 0;
 
   /// On this device, once: closing the app before the time shows it again.
   static Future<void> showOnFirstOpening(BuildContext context) async {

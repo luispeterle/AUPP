@@ -1,8 +1,9 @@
 import 'dart:convert';
-import 'dart:io' show gzip;
 import 'dart:math';
 import 'dart:typed_data';
 
+// Standard gzip that also runs in the browser (dart:io has none there).
+import 'package:archive/archive.dart' show GZipDecoder, GZipEncoder;
 import 'package:pointycastle/export.dart';
 
 /// What each snapshot says about itself. Readable without the password, so a
@@ -276,7 +277,7 @@ String sealSnapshotIterated(SealRequest request, int iterations) {
     request.key,
     nonce,
     Uint8List.fromList(utf8.encode(header)),
-  ).process(Uint8List.fromList(gzip.encode(request.plain)));
+  ).process(Uint8List.fromList(const GZipEncoder().encode(request.plain)));
   return jsonEncode({
     'format': _format,
     'header': header,
@@ -373,5 +374,5 @@ Uint8List openSnapshot(OpenRequest request) {
     request.nonce,
     request.header,
   ).process(request.data);
-  return Uint8List.fromList(gzip.decode(opened));
+  return Uint8List.fromList(const GZipDecoder().decodeBytes(opened));
 }
