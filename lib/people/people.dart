@@ -1,16 +1,14 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
+import 'package:aupp/services/local-blobs.dart';
 import 'package:aupp/people/spaces.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/dinzo/dinzo-taxes.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:flutter/foundation.dart';
-import 'package:path/path.dart';
 
 /// Someone who shares the Dinzo subscription.
 class Person {
@@ -254,8 +252,7 @@ class ConnectionsCache {
   /// Uses [connections] from now on, without saving them.
   static void use(List<DinzoConnection> connections) => _last = connections;
 
-  static Future<File> _file() async =>
-      File(join((await DemoMode.supportDirectory()).path, _fileName));
+  static Future<BlobFile> _file() async => const BlobFile(_fileName);
 
   static Future<List<DinzoConnection>> load() async {
     try {

@@ -1,9 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:aupp/services/local-blobs.dart';
 import 'package:flutter/foundation.dart';
-import 'package:path/path.dart';
-import 'package:aupp/demo/demo-mode.dart';
 
 /// Period shown in the crypto charts.
 enum CryptoRange {
@@ -118,9 +117,8 @@ class CryptoHistory {
   static bool supports(String code) =>
       krakenPairs.containsKey(code.toUpperCase());
 
-  static Future<File> _file() async => File(
-    join((await DemoMode.supportDirectory()).path, 'crypto_history.json'),
-  );
+  static Future<BlobFile> _file() async =>
+      const BlobFile('crypto_history.json');
 
   /// Cached history for [codes], fetched again when older than [maxAge] or
   /// when [force]. Falls back to the cache when offline.

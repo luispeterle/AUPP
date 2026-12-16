@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:aupp/services/backup-directory-service.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' show basename, join;
 import 'package:path_provider/path_provider.dart';
 
@@ -9,6 +10,15 @@ import 'package:path_provider/path_provider.dart';
 class SyncConflict implements Exception {
   @override
   String toString() => 'SyncConflict';
+}
+
+/// The server answered with an error, or did not answer as expected. An
+/// [IOException], like no network, so callers treat both the same.
+class SyncHttpException implements IOException {
+  final String message;
+  SyncHttpException(this.message);
+  @override
+  String toString() => message;
 }
 
 /// The server refused this device's token (401/403).
@@ -131,14 +141,18 @@ class FolderStore implements SyncStore {
 
 /// The sync server (server/sync): files of one [space], read and written
 /// with this device's [token]. Every write is conditional, so a device that
-/// read an old version never overwrites a newer one.
+/// read an old version never overwrites a newer one. Over `package:http`,
+/// which works on a device and in the browser.
 class CloudStore implements SyncStore {
   final String baseUrl;
   final String token;
   final String space;
   final String? accessId;
   final String? accessSecret;
-  final HttpClient _client;
+  final http.Client _client;
+
+  static const _connectTimeout = Duration(seconds: 20);
+  static const _timeout = Duration(seconds: 60);
 
   /// The version of each file last read or written here: the same device
   /// rewrites the same backup all day without reading it first.
@@ -150,37 +164,40 @@ class CloudStore implements SyncStore {
     this.space, {
     this.accessId,
     this.accessSecret,
-    HttpClient? client,
+    http.Client? client,
   }) : baseUrl = baseUrl.replaceAll(RegExp(r'/+$'), ''),
-       _client = client ?? HttpClient()
-         ..connectionTimeout = const Duration(seconds: 20);
+       _client = client ?? http.Client();
 
   Uri _uri([String? name]) => Uri.parse(
     '$baseUrl/v1/s/$space/files${name == null ? '' : '/${Uri.encodeComponent(name)}'}',
   );
 
-  Future<HttpClientResponse> _send(
+  Future<http.Response> _send(
     String method,
     Uri uri, {
     Map<String, String> headers = const {},
     String? body,
   }) async {
-    final request = await _client.openUrl(method, uri);
-    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    final request = http.Request(method, uri)
+      ..headers['Authorization'] = 'Bearer $token'
+      ..headers.addAll(headers);
     if (accessId != null && accessSecret != null) {
-      request.headers.set('CF-Access-Client-Id', accessId!);
-      request.headers.set('CF-Access-Client-Secret', accessSecret!);
+      request.headers['CF-Access-Client-Id'] = accessId!;
+      request.headers['CF-Access-Client-Secret'] = accessSecret!;
     }
-    headers.forEach(request.headers.set);
     if (body != null) {
-      final bytes = utf8.encode(body);
-      request.headers.contentType = ContentType.binary;
-      request.contentLength = bytes.length;
-      request.add(bytes);
+      request.headers['Content-Type'] = 'application/octet-stream';
+      request.bodyBytes = utf8.encode(body);
     }
-    final response = await request.close().timeout(const Duration(seconds: 60));
+    final http.Response response;
+    try {
+      final streamed = await _client.send(request).timeout(_connectTimeout);
+      response = await http.Response.fromStream(streamed).timeout(_timeout);
+    } on http.ClientException catch (e) {
+      // No network, a dropped connection: an IOException, as before.
+      throw SyncHttpException('Sem conexão: ${e.message}');
+    }
     if (response.statusCode == 401 || response.statusCode == 403) {
-      await response.drain<void>();
       throw SyncDenied();
     }
     return response;
@@ -189,17 +206,13 @@ class CloudStore implements SyncStore {
   @override
   Future<({String text, String? etag})?> read(String name) async {
     final res = await _send('GET', _uri(name));
-    if (res.statusCode == 404) {
-      await res.drain<void>();
-      return null;
-    }
+    if (res.statusCode == 404) return null;
     if (res.statusCode != 200) {
-      await res.drain<void>();
-      throw HttpException('Servidor respondeu ${res.statusCode}');
+      throw SyncHttpException('Servidor respondeu ${res.statusCode}');
     }
-    final etag = res.headers.value('etag');
+    final etag = res.headers['etag'];
     if (etag != null) _etags[name] = etag;
-    return (text: await utf8.decoder.bind(res).join(), etag: etag);
+    return (text: utf8.decode(res.bodyBytes), etag: etag);
   }
 
   @override
@@ -226,12 +239,11 @@ class CloudStore implements SyncStore {
       headers: {if (ifMatch != null) 'If-Match': ifMatch else 'If-None-Match': '*'},
       body: text,
     );
-    await res.drain<void>();
     if (res.statusCode == 412) throw SyncConflict();
     if (res.statusCode != 200) {
-      throw HttpException('Servidor respondeu ${res.statusCode}');
+      throw SyncHttpException('Servidor respondeu ${res.statusCode}');
     }
-    final etag = res.headers.value('etag');
+    final etag = res.headers['etag'];
     if (etag != null) _etags[name] = etag;
     return etag;
   }
@@ -240,10 +252,9 @@ class CloudStore implements SyncStore {
   Future<List<String>> list() async {
     final res = await _send('GET', _uri());
     if (res.statusCode != 200) {
-      await res.drain<void>();
-      throw HttpException('Servidor respondeu ${res.statusCode}');
+      throw SyncHttpException('Servidor respondeu ${res.statusCode}');
     }
-    final json = jsonDecode(await utf8.decoder.bind(res).join()) as Map;
+    final json = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
     return [
       for (final f in (json['files'] as List? ?? const []))
         if (f is Map && f['name'] is String) f['name'] as String,
@@ -253,8 +264,7 @@ class CloudStore implements SyncStore {
   /// A backup the server keeps (409, younger than 90 days) stays there.
   @override
   Future<void> delete(String name) async {
-    final res = await _send('DELETE', _uri(name));
-    await res.drain<void>();
+    await _send('DELETE', _uri(name));
     _etags.remove(name);
   }
 
@@ -262,15 +272,22 @@ class CloudStore implements SyncStore {
   static Future<List<String>> spaces(
     String baseUrl,
     String token, {
-    HttpClient? client,
+    http.Client? client,
   }) async {
     final store = CloudStore(baseUrl, token, '_', client: client);
-    final res = await store._send('GET', Uri.parse('${store.baseUrl}/v1/spaces'));
-    final json = jsonDecode(await utf8.decoder.bind(res).join()) as Map;
-    return [
-      for (final s in (json['spaces'] as List? ?? const []))
-        if (s is String) s,
-    ];
+    try {
+      final res = await store._send(
+        'GET',
+        Uri.parse('${store.baseUrl}/v1/spaces'),
+      );
+      final json = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
+      return [
+        for (final s in (json['spaces'] as List? ?? const []))
+          if (s is String) s,
+      ];
+    } finally {
+      store.close();
+    }
   }
 
   void close() => _client.close();

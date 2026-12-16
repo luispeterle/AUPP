@@ -1,8 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart';
-import 'package:aupp/demo/demo-mode.dart';
+import 'package:aupp/services/local-blobs.dart';
 import 'package:aupp/services/logger.dart';
 
 /// Daily Selic and CDI rates from the Brazilian Central Bank's public SGS
@@ -80,10 +79,7 @@ class BenchmarkRates {
     return d.isAfter(last) ? rates[last]! : 0;
   }
 
-  static Future<File> _file() async {
-    final dir = await DemoMode.supportDirectory();
-    return File(join(dir.path, _fileName));
-  }
+  static Future<BlobFile> _file() async => const BlobFile(_fileName);
 
   static Map<DateTime, double> _decode(Map<String, dynamic> json) => {
     for (final e in json.entries)
