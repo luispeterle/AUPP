@@ -166,7 +166,7 @@ pub enum Tipo {
 }
 
 /// `DinzoSkipReason`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Motivo {
     Escondida,
     EntreContas,
