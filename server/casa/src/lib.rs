@@ -6,6 +6,7 @@ pub mod config;
 pub mod dinzo;
 pub mod historico;
 pub mod metodos;
+pub mod recorrentes_gerar;
 pub mod segredos;
 pub mod ws;
 
