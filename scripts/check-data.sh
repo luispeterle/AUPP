@@ -9,7 +9,7 @@
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
-database="$HOME/Documents/aupp/movements.db"
+database="$HOME/.local/share/aupp-api/bancos/eu.db"
 support="$HOME/.local/share/app.aupp"
 
 # The logs of a failed run are worth keeping; a passing one only says so.

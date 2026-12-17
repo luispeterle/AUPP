@@ -7,7 +7,7 @@ but can be legitimate.
 
   check-db.py [--db PATH] [--support DIR] [--no-baseline]
 
---db       the database (default: ~/Documents/aupp/movements.db)
+--db       the database (default: ~/.local/share/aupp-api/bancos/eu.db)
 --support  the app's folder with shared_preferences.json and the Dinzo cache
            (default: ~/.local/share/app.aupp)
 
@@ -255,7 +255,7 @@ def compare_baseline(db, tables, records, wallets, current, support, report):
 def main():
     home = Path.home()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--db', type=Path, default=home / 'Documents/aupp/movements.db')
+    parser.add_argument('--db', type=Path, default=home / '.local/share/aupp-api/bancos/eu.db')
     parser.add_argument('--support', type=Path, default=home / '.local/share/app.aupp')
     parser.add_argument('--no-baseline', action='store_true')
     args = parser.parse_args()
