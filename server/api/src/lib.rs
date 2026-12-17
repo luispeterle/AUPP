@@ -6,6 +6,7 @@ pub mod bancos;
 pub mod config;
 pub mod dinzo;
 pub mod familia;
+pub mod global;
 pub mod historico;
 pub mod metodos;
 pub mod pendencias;
@@ -36,11 +37,14 @@ pub struct Estado {
 
 impl Estado {
     pub fn abrir(dados: &std::path::Path) -> anyhow::Result<Estado> {
+        let acesso = acesso::Acesso::abrir(dados)?;
+        global::preparar(dados, &acesso.usuarios())?;
         let bancos = bancos::Bancos::abrir(dados)?;
+        global::mover(&bancos).map_err(|e| anyhow::anyhow!("{e}"))?;
         let avisos = ws::Avisos::para(&bancos.espacos());
         Ok(Estado {
             bancos,
-            acesso: acesso::Acesso::abrir(dados)?,
+            acesso,
             avisos,
             trabalhos: trabalhos::Trabalhos::abrir(dados)?,
             cliente: reqwest::Client::new(),

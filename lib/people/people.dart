@@ -46,7 +46,7 @@ class People {
   static final changes = ValueNotifier<int>(0);
 
   static Map<String, dynamic> _read() {
-    final raw = PortablePrefs.getString(PreferencesKeys.people);
+    final raw = PortablePrefs.getShared(PreferencesKeys.people);
     if (raw == null) return {};
     try {
       final json = jsonDecode(raw);
@@ -58,7 +58,7 @@ class People {
   }
 
   static Future<void> _write(Map<String, dynamic> json) async {
-    await PortablePrefs.setString(PreferencesKeys.people, jsonEncode(json));
+    await PortablePrefs.setShared(PreferencesKeys.people, jsonEncode(json));
     changes.value++;
   }
 

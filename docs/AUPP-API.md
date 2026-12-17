@@ -44,7 +44,7 @@ As compilações (`scripts/deploy-linux.sh`, `scripts/build-apk.sh`, `server/syn
 
 ## Dinzo
 
-O servidor sincroniza cada espaço com as escolhas dele (`dinzoConfig`, `dailyBanks`, `dailyProducts`); quem é quem (`pessoas`) vem do espaço principal. Tudo o que o app pede da Dinzo passa pelo servidor, com a chave dele: quem entra sem a ponte edita igual.
+O servidor sincroniza cada espaço com as escolhas dele (`dinzoConfig`, `dailyBanks`, `dailyProducts`); quem é quem (`pessoas`) vem do `global` (sem ele, do espaço principal). Tudo o que o app pede da Dinzo passa pelo servidor, com a chave dele: quem entra sem a ponte edita igual.
 
 | Método | Faz |
 |---|---|
@@ -54,7 +54,7 @@ O servidor sincroniza cada espaço com as escolhas dele (`dinzoConfig`, `dailyBa
 
 ## Família
 
-Quem divide um espaço (fora `dinzo`) em `usuarios.json` é família; o espaço da família é o primeiro que a pessoa divide com alguém (sozinha, o primeiro dela). O nome que aparece no app é o `nome` do usuário no arquivo (sem ele, o usuário com maiúscula). Os métodos não usam o espaço do pedido: tudo fica nas `space_prefs` do espaço da família (`familia:lembretes`, `familia:compras`, `familia:humor`), e cada mudança avisa os aparelhos com a tabela `familia`. Código em `server/api/src/familia/`.
+Quem tem o escopo `global` em `usuarios.json` é família, e tudo o que é de todos mora no espaço `global` (um banco só dele, que o servidor cria quando alguém tem o escopo; o agendador só faz o backup dele): a família e quem é quem na Dinzo (`pessoas`). Ao criar, o servidor leva para lá essas chaves de onde estavam. Sem `global`, a família é quem divide um espaço (fora `dinzo`), no primeiro que a pessoa divide com alguém. Os escopos valem como estão no arquivo: dar ou tirar um espaço não pede para entrar de novo. O nome que aparece no app é o `nome` do usuário no arquivo (sem ele, o usuário com maiúscula). Os métodos não usam o espaço do pedido: tudo fica nas `space_prefs` do espaço da família (`familia:lembretes`, `familia:compras`, `familia:humor`), e cada mudança avisa os aparelhos com a tabela `familia`. Código em `server/api/src/familia/`.
 
 | Método | O quê |
 |---|---|

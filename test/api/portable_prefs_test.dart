@@ -75,4 +75,37 @@ void main() {
       );
     });
   });
+
+  group('with the global space', () {
+    late StartedApi servidor;
+    late Directory dir;
+
+    setUpAll(() async {
+      dir = await Directory.systemTemp.createTemp('api-global');
+      await createAppDatabase('${dir.path}/eu.db');
+      servidor = await startApiServer(
+        {'eu': '${dir.path}/eu.db'},
+        moreScopes: ['global'],
+      );
+    });
+
+    tearDownAll(() async {
+      await servidor.stop();
+      await dir.delete(recursive: true);
+    });
+
+    test('who is who in the Dinzo is the same to everyone', () async {
+      SharedPreferences.setMockInitialValues({
+        PreferencesKeys.spacesHere: ['eu'],
+      });
+      ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+      await SpacePrefs.load();
+      expect(SpacePrefs.hasGlobal, isTrue);
+      await PortablePrefs.setShared(PreferencesKeys.people, '{"c":3}');
+      final global = await ApiSql.forSpace('global').query('space_prefs');
+      expect(global.single['value'], '{"c":3}');
+      expect(await ApiSql.forSpace('eu').query('space_prefs'), isEmpty);
+      expect(PortablePrefs.getShared(PreferencesKeys.people), '{"c":3}');
+    });
+  });
 }

@@ -14,6 +14,10 @@ class Spaces {
 
   static const _zoneKey = #auppSpace;
 
+  /// The home server's space of the whole family (who is who in the Dinzo,
+  /// the family's lists): never one to show.
+  static const global = 'global';
+
   /// The spaces of this install, the first one being its home. Without a
   /// list, the first person alone (an install from before the spaces).
   static List<String> get here {

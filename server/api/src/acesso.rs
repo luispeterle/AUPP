@@ -159,16 +159,16 @@ impl Acesso {
     /// A sessão do token, com o usuário como ele está agora: saiu, trocou a senha ou venceu, acabou; e só os
     /// espaços que ele ainda tem.
     pub fn sessao(&self, token: &str) -> Option<Sessao> {
-        let linha: Option<(String, String, i64, String)> = self
+        let linha: Option<(String, i64, String)> = self
             .servidor
             .lock()
-            .query_row("SELECT usuario, escopos, validade, marca FROM sessoes WHERE hash = ?1", [sha256_hex(token)], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            .query_row("SELECT usuario, validade, marca FROM sessoes WHERE hash = ?1", [sha256_hex(token)], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
             })
             .optional()
             .ok()
             .flatten();
-        let (usuario, escopos, validade, marca_guardada) = linha?;
+        let (usuario, validade, marca_guardada) = linha?;
         if validade <= agora_ms() {
             return None;
         }
@@ -177,9 +177,8 @@ impl Acesso {
         if marca_guardada.is_empty() || !mesmo_texto(&marca_guardada, &marca(entrada)) {
             return None;
         }
-        let hoje = escopos_de(entrada);
-        let escopos: Vec<String> = serde_json::from_str::<Vec<String>>(&escopos).ok()?.into_iter().filter(|s| hoje.contains(s)).collect();
-        Some(Sessao { usuario, escopos })
+        // Os de hoje: um espaço dado ou tirado em `usuarios.json` vale sem entrar de novo.
+        Some(Sessao { usuario, escopos: escopos_de(entrada) })
     }
 }
 
@@ -261,6 +260,17 @@ mod testes {
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(dir.path().join("usuarios.json"), menos.to_string()).unwrap();
         assert_eq!(a.sessao(&r.token).unwrap().escopos, vec!["eu"]);
+    }
+
+    #[test]
+    fn escopo_novo_vale_sem_entrar_de_novo() {
+        let dir = pasta_com(teste_abc());
+        let a = Acesso::abrir(dir.path()).unwrap();
+        let r = login(&a, "teste", "abc").unwrap();
+        let mais = serde_json::json!({"teste": {"auth": sha256_hex("abc"), "scopes": ["eu", "p-teste", "global"]}});
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::write(dir.path().join("usuarios.json"), mais.to_string()).unwrap();
+        assert_eq!(a.sessao(&r.token).unwrap().escopos, vec!["eu", "p-teste", "global"]);
     }
 
     #[test]
