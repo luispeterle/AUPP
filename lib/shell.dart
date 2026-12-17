@@ -1,3 +1,6 @@
+import 'package:aupp/casa/pendencias-page.dart';
+import 'package:aupp/casa/pendencias.dart';
+
 import 'dart:async';
 
 import 'package:aupp/services/logger.dart';
@@ -410,6 +413,7 @@ class ShellState extends State<Shell> {
             SyncNotifications.attach();
             CryptoQuoteService.refresh();
             WidgetsBinding.instance.addPostFrameCallback((_) {
+              Pendencias.start();
               _syncInOrder();
               // The funds' reports, so the Ficha has them when it opens; each
               // screen then only checks for news.
@@ -417,7 +421,12 @@ class ShellState extends State<Shell> {
               WelcomePage.showOnFirstOpening(context);
             });
           }
-          return _buildMainUI(context);
+          return Column(
+            children: [
+              const PendenciasBanner(),
+              Expanded(child: _buildMainUI(context)),
+            ],
+          );
         }
       },
     );
