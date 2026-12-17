@@ -12,7 +12,6 @@ use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 
 use crate::Estado;
-use crate::global::GLOBAL;
 use crate::bancos::Erro;
 use crate::dinzo::api::Dinzo;
 use crate::dinzo::aplicar::{self, Contexto, ParaAplicar};
@@ -21,6 +20,7 @@ use crate::dinzo::copias;
 use crate::dinzo::limite::Limitador;
 use crate::dinzo::motor::ACaminho;
 use crate::dinzo::pessoas::PRINCIPAL;
+use crate::global::GLOBAL;
 use crate::historico::registrando;
 
 pub const DINZO_RAPIDA: &str = "dinzo_rapida";

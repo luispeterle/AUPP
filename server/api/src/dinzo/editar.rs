@@ -70,12 +70,22 @@ mod testes {
     use super::*;
 
     fn cat(id: &str, titulo: &str, pai: Option<&str>) -> Categoria {
-        Categoria { id: id.into(), titulo: titulo.into(), pai: pai.map(str::to_string), cor: None }
+        Categoria {
+            id: id.into(),
+            titulo: titulo.into(),
+            pai: pai.map(str::to_string),
+            cor: None,
+        }
     }
 
     #[test]
     fn categoria_de_mesmo_nome_escolhe_pelo_pai() {
-        let todas = [cat("c", "Casa", None), cat("l", "Lazer", None), cat("o1", "Outros", Some("c")), cat("o2", "Outros", Some("l"))];
+        let todas = [
+            cat("c", "Casa", None),
+            cat("l", "Lazer", None),
+            cat("o1", "Outros", Some("c")),
+            cat("o2", "Outros", Some("l")),
+        ];
         assert_eq!(categoria_de(&todas, "Outros", Some("Lazer")).unwrap(), "o2");
         assert_eq!(categoria_de(&todas, "Outros", None).unwrap(), "o1");
         assert_eq!(categoria_de(&todas, "Lazer", None).unwrap(), "l");

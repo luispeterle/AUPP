@@ -86,8 +86,7 @@ pub struct Sessao {
 impl Sessao {
     /// Grava só no próprio espaço (o primeiro dos seus) e no `global`: o de outra pessoa ela só vê.
     pub fn grava_em(&self, espaco: &str) -> bool {
-        espaco == crate::global::GLOBAL
-            || self.escopos.iter().find(|e| *e != crate::global::GLOBAL && *e != "dinzo").is_some_and(|e| e == espaco)
+        espaco == crate::global::GLOBAL || self.escopos.iter().find(|e| *e != crate::global::GLOBAL && *e != "dinzo").is_some_and(|e| e == espaco)
     }
 }
 
@@ -170,9 +169,7 @@ impl Acesso {
         let linha: Option<(String, i64, String)> = self
             .servidor
             .lock()
-            .query_row("SELECT usuario, validade, marca FROM sessoes WHERE hash = ?1", [sha256_hex(token)], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-            })
+            .query_row("SELECT usuario, validade, marca FROM sessoes WHERE hash = ?1", [sha256_hex(token)], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
             .optional()
             .ok()
             .flatten();
