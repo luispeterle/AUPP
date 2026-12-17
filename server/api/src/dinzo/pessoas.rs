@@ -93,6 +93,11 @@ impl Pessoas {
     }
 
     /// `ownerOfPosition`.
+    /// `connectionOwner`, a primeira pessoa sem dona marcada.
+    pub fn dona_da_conexao(&self, conexao: &str) -> String {
+        self.conexoes.get(conexao).cloned().unwrap_or_else(|| self.primeira().to_string())
+    }
+
     pub fn dona_da_posicao(&self, inv: &Investimento) -> String {
         inv.conexao().and_then(|c| self.conexoes.get(&c).cloned()).unwrap_or_else(|| self.primeira().to_string())
     }

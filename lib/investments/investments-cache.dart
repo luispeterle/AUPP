@@ -1,3 +1,4 @@
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/api/api-client.dart';
 
@@ -121,9 +122,14 @@ class InvestmentsCache {
   static Future<BlobFile> _file() async => const BlobFile(_fileName);
 
   static Future<InvestmentsSnapshot?> load() async {
-    // With the home server, the copy it keeps (it fetches the positions).
+    // With the home server, the copy it keeps (it fetches the positions)
+    // in this install's own space: the owner's has everyone's, another
+    // person's only hers, whatever space is on screen.
     if (ApiClient.instance != null) {
-      final raw = SpacePrefs.getString('dinzo:carteira');
+      final raw = Spaces.runInSpaceSync(
+        Spaces.home,
+        () => SpacePrefs.getString('dinzo:carteira'),
+      );
       return raw == null
           ? null
           : InvestmentsSnapshot.fromJson(

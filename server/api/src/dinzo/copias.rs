@@ -11,7 +11,7 @@ use super::api::{Dinzo, ErroDinzo};
 use super::aplicar::com_corretoras;
 use super::config::BancosDoDia;
 use super::dinheiro::DinheiroDoDia;
-use super::modelos::{Conexao, Investimento};
+use super::modelos::{Conexao, Conta, Investimento};
 use super::pessoas::Pessoas;
 use crate::bancos::Erro;
 
@@ -58,6 +58,15 @@ pub fn com_nomes(con: &Connection, painel: &mut Value) -> Result<(), Erro> {
 }
 
 /// `DinzoConnection.toJson` de cada uma.
+/// As conexões que ficam em [espaco]: todas no principal; no espaço de outra pessoa, só as dela.
+pub fn conexoes_do_espaco(conexoes: &[Conexao], pessoas: &Pessoas, espaco: &str) -> Vec<Conexao> {
+    conexoes
+        .iter()
+        .filter(|c| espaco == super::pessoas::PRINCIPAL || !pessoas.varias() || pessoas.dona_da_conexao(&c.id) == espaco)
+        .cloned()
+        .collect()
+}
+
 pub fn conexoes_json(conexoes: &[Conexao]) -> Value {
     Value::Array(
         conexoes
@@ -94,7 +103,9 @@ pub async fn painel(dinzo: &Dinzo, pessoas: &Pessoas, espaco: &str) -> Result<Va
 
 /// `InvestmentsCache.refresh`: cada posição com as movimentações (um pedido por posição), onde está, os proventos
 /// de 12 meses e os saldos das contas.
-pub async fn carteira(dinzo: &Dinzo, bancos: &BancosDoDia, pessoas_json: Option<&str>) -> Result<(Value, Vec<Investimento>, Vec<Conexao>), ErroDinzo> {
+pub async fn carteira(
+    dinzo: &Dinzo, bancos: &BancosDoDia, pessoas_json: Option<&str>, espaco: &str,
+) -> Result<(Value, Vec<Investimento>, Vec<Conexao>), ErroDinzo> {
     let conexoes = dinzo.conexoes().await?;
     let pessoas = Pessoas::de(pessoas_json, &conexoes);
     let contas = dinzo.contas().await?;
@@ -107,9 +118,28 @@ pub async fn carteira(dinzo: &Dinzo, bancos: &BancosDoDia, pessoas_json: Option<
     let ha_um_ano =
         NaiveDate::from_ymd_opt(chrono::Datelike::year(&hoje) - 1, chrono::Datelike::month(&hoje), chrono::Datelike::day(&hoje).min(28)).unwrap_or(hoje);
     let proventos = dinzo.proventos(ha_um_ano, hoje).await?;
+    let (j, posicoes) = montar_carteira(&pessoas, bancos, espaco, &contas, posicoes, proventos, hoje);
+    Ok((j, posicoes, conexoes))
+}
+
+/// A carteira que fica em [espaco]: o principal (quem tem a chave da Dinzo) guarda tudo, e a visão de todos juntos
+/// sai dele; o espaço de outra pessoa, só as posições, contas e proventos dela. Devolve também as posições que ficaram.
+pub fn montar_carteira(
+    pessoas: &Pessoas, bancos: &BancosDoDia, espaco: &str, contas: &[Conta], mut posicoes: Vec<Investimento>, mut proventos: Vec<Value>, hoje: NaiveDate,
+) -> (Value, Vec<Investimento>) {
+    let mut contas = contas.to_vec();
+    if espaco != super::pessoas::PRINCIPAL && pessoas.varias() {
+        posicoes.retain(|p| pessoas.dona_da_posicao(p) == espaco);
+        contas.retain(|c| pessoas.dona_da_conta(Some(&c.id)) == espaco);
+        let codigos: Vec<String> = posicoes.iter().filter_map(|p| p.codigo.as_ref().map(|c| c.to_uppercase())).collect();
+        proventos.retain(|m| {
+            let codigo = m["ticker"].as_str().or_else(|| m["code"].as_str()).unwrap_or("").to_uppercase();
+            codigos.contains(&codigo)
+        });
+    }
     let dd = DinheiroDoDia {
         bancos,
-        pessoas: &pessoas,
+        pessoas,
         enviados: Vec::new(),
         principal: super::pessoas::PRINCIPAL.into(),
     };
@@ -124,7 +154,7 @@ pub async fn carteira(dinzo: &Dinzo, bancos: &BancosDoDia, pessoas_json: Option<
         "balancesComplete": s.completo(),
         "fetchedAt": agora_iso(),
     });
-    Ok((j, posicoes, conexoes))
+    (j, posicoes)
 }
 
 /// As posições guardadas na carteira (com as movimentações), para as ordens da corretora numa sincronização rápida.
@@ -190,6 +220,45 @@ mod testes {
         let base = format!("http://{}", ouvinte.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(ouvinte, rotas).await.unwrap() });
         Dinzo::nova("chave".into(), base, Arc::new(Limitador::default()))
+    }
+
+    #[test]
+    fn carteira_de_outra_pessoa_so_com_o_dela() {
+        let contas = vec![
+            Conta::de(&json!({"id": "cartao-eu", "type": "CREDIT", "title": "Cartão Luís", "balance": 100.0})),
+            Conta::de(&json!({"id": "cartao-ana", "type": "CREDIT", "title": "Cartão Ana", "balance": 30.0})),
+        ];
+        let posicoes = vec![
+            Investimento::de(&json!({"id": "i-eu", "name": "PETR4", "type": "EQUITY", "balance": 500.0, "code": "PETR4", "broker_connection": "con1"})),
+            Investimento::de(&json!({"id": "i-ana", "name": "ITSA4", "type": "EQUITY", "balance": 80.0, "code": "ITSA4", "broker_connection": "con2"})),
+        ];
+        let proventos = vec![json!({"ticker": "PETR4", "amount": 5.0}), json!({"ticker": "ITSA4", "amount": 1.0})];
+        let bancos = BancosDoDia::default();
+        let hoje = NaiveDate::from_ymd_opt(2026, 12, 17).unwrap();
+        let ids =
+            |j: &Value, k: &str, campo: &str| -> Vec<String> { j[k].as_array().unwrap().iter().map(|v| v[campo].as_str().unwrap().to_string()).collect() };
+        let (ana, dela) = montar_carteira(&pessoas(), &bancos, "p-ana", &contas, posicoes.clone(), proventos.clone(), hoje);
+        assert_eq!(ids(&ana, "investments", "id"), ["i-ana"]);
+        assert_eq!(ids(&ana, "accounts", "id"), ["cartao-ana"]);
+        assert_eq!(ids(&ana, "income", "ticker"), ["ITSA4"]);
+        assert_eq!(ana["cardDebt"], 30.0);
+        assert_eq!(dela.len(), 1);
+        // O principal (quem tem a chave da Dinzo) guarda tudo: a visão de todos juntos sai dele.
+        let (eu, _) = montar_carteira(&pessoas(), &bancos, "eu", &contas, posicoes, proventos, hoje);
+        assert_eq!(ids(&eu, "investments", "id"), ["i-eu", "i-ana"]);
+        assert_eq!(ids(&eu, "accounts", "id").len(), 2);
+        assert_eq!(ids(&eu, "income", "ticker").len(), 2);
+    }
+
+    #[test]
+    fn conexoes_de_outra_pessoa_so_as_dela() {
+        let conexoes = vec![
+            Conexao { id: "con1".into(), ..Default::default() },
+            Conexao { id: "con2".into(), ..Default::default() },
+        ];
+        let ids = |l: Vec<Conexao>| l.into_iter().map(|c| c.id).collect::<Vec<_>>();
+        assert_eq!(ids(conexoes_do_espaco(&conexoes, &pessoas(), "p-ana")), ["con2"]);
+        assert_eq!(ids(conexoes_do_espaco(&conexoes, &pessoas(), "eu")), ["con1", "con2"]);
     }
 
     fn pessoas() -> Pessoas {
