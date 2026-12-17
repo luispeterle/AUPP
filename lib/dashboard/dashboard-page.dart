@@ -496,19 +496,12 @@ class DashboardPageState extends State<DashboardPage> {
                       _buildDueNow(),
                       ..._buildFamilia(),
                       AdaptiveColumns(
-                        left: [
-                          _buildMonth(),
-                          _buildBills(),
-                          _buildTaxes(),
-                          _buildSubscriptions(),
-                        ],
+                        left: [_buildMonth(), _buildBills()],
                         right: [if (_plan != null) _buildBudgetPlan(_plan!)],
                         narrow: [
                           _buildMonth(),
                           if (_plan != null) _buildBudgetPlan(_plan!),
                           _buildBills(),
-                          _buildTaxes(),
-                          _buildSubscriptions(),
                         ],
                       ),
                     ],
@@ -730,11 +723,20 @@ class DashboardPageState extends State<DashboardPage> {
   }
 
   /// "Próximos": card bills (from the Dinzo, optional), boletos and Pix
-  /// (from the recurrent records) and the family's reminders, by date.
+  /// (from the recurrent records), the company's taxes, the subscriptions
+  /// and the family's reminders, by date.
   Widget _buildBills() {
     final dinzo = DinzoSyncService.apiKey != null;
     final familia = _familia;
-    if (!dinzo && _duePayments.isEmpty && familia == null) {
+    final today = DateTime.now();
+    final subs =
+        _data?.activeSubscriptions(person: PersonView.current) ??
+        const <ActiveSubscription>[];
+    if (!dinzo &&
+        _duePayments.isEmpty &&
+        _taxes.isEmpty &&
+        subs.isEmpty &&
+        familia == null) {
       return const SizedBox.shrink();
     }
     final bills =
@@ -743,11 +745,13 @@ class DashboardPageState extends State<DashboardPage> {
             .where((b) => _inBillsWindow(b.dueDate))
             .toList();
     final theme = Theme.of(context);
-    // Boletos, Pix and cards together, by due date.
     final outros = familia?.outros ?? const <Pessoa>[];
     final rows = <(DateTime, Widget)>[
       for (final r in _duePayments) (r.dateTime, _buildDuePayment(r)),
       for (final b in bills) (b.dueDate, _buildCardBill(b)),
+      for (final t in _taxes) (t.$2.due, _buildTax(t)),
+      for (final sub in subs)
+        (sub.nextCharge(today) ?? DateTime(9999), _buildSubscription(sub)),
       for (final l in familia?.lembretes ?? const <Lembrete>[])
         (
           l.dia,
@@ -1219,85 +1223,44 @@ class DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  // ------------------------------------------------------------------ free
-
-  // --------------------------------------------------------- subscriptions
-
-  /// The company's taxes due this month, and a preview of the next ones.
-  Widget _buildTaxes() {
-    if (_taxes.isEmpty) return const SizedBox.shrink();
-    return _section(
-      'Impostos do mês',
-      Card(
-        margin: EdgeInsets.zero,
-        child: Column(
-          children: [
-            for (final (name, due, current) in _taxes)
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.account_balance_outlined),
-                title: Text(name),
-                subtitle: Text(
-                  '${due.month.label}: ${_dueLabel(due.due)}\n'
-                  'Prévia de ${current.month.label}: ${_money(current.taxes)}',
-                ),
-                isThreeLine: true,
-                trailing: Text(
-                  _money(due.taxes),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => FiscalPage(companyName: name),
-                    ),
-                  );
-                  _loadLocal();
-                },
-              ),
-          ],
-        ),
+  /// A company's tax due this month, with the preview of the next one.
+  Widget _buildTax((String, FiscalMonth, FiscalMonth) tax) {
+    final (name, due, current) = tax;
+    return ListTile(
+      leading: const Icon(Icons.account_balance_outlined),
+      title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        '${_dueLabel(due.due)} · ${due.month.label}\n'
+        'Prévia de ${current.month.label}: ${_money(current.taxes)}',
       ),
+      isThreeLine: true,
+      trailing: Text(
+        _money(due.taxes),
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      onTap: () async {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => FiscalPage(companyName: name)),
+        );
+        _loadLocal();
+      },
     );
   }
 
-  Widget _buildSubscriptions() {
-    final subs =
-        _data?.activeSubscriptions(person: PersonView.current) ??
-        const <ActiveSubscription>[];
-    if (subs.isEmpty) return const SizedBox.shrink();
-    final today = DateTime.now();
-    subs.sort(
-      (a, b) => (a.nextCharge(today) ?? DateTime(9999)).compareTo(
-        b.nextCharge(today) ?? DateTime(9999),
+  Widget _buildSubscription(ActiveSubscription s) {
+    final next = s.nextCharge(DateTime.now());
+    return ListTile(
+      leading: const Icon(Icons.autorenew),
+      title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        next == null
+            ? 'assinatura'
+            : 'assinatura · próxima ${_dayMonth.format(next)}',
       ),
-    );
-    final total = subs.fold<double>(0, (s, x) => s + x.amount);
-    return _section(
-      'Assinaturas',
-      Card(
-        margin: EdgeInsets.zero,
-        child: Column(
-          children: [
-            for (final s in subs)
-              ListTile(
-                dense: true,
-                leading: const Icon(Icons.autorenew),
-                title: Text(s.name),
-                subtitle: Text(
-                  s.nextCharge(today) == null
-                      ? 'cobrança recorrente'
-                      : 'próxima ${_dayMonth.format(s.nextCharge(today)!)}',
-                ),
-                trailing: Text(_money(s.amount)),
-              ),
-          ],
-        ),
-      ),
-      action: Text(
-        '${_money(total)}/mês',
-        style: Theme.of(context).textTheme.bodySmall,
+      trailing: Text(
+        _money(s.amount),
+        style: Theme.of(context).textTheme.titleMedium,
       ),
     );
   }
