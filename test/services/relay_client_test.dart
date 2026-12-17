@@ -2,7 +2,7 @@
 // there); without, straight to the API. Made-up server and token.
 import 'dart:convert';
 
-import 'package:aupp/casa/casa-client.dart';
+import 'package:aupp/api/api-client.dart';
 import 'package:aupp/services/relay-client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -100,11 +100,11 @@ void main() {
   });
 
   test('with the home server on, it is the relay, with its session', () async {
-    CasaClient.instance = CasaClient(
+    ApiClient.instance = ApiClient(
       Uri.parse('http://127.0.0.1:7450'),
       () => 'sessao',
     );
-    addTearDown(() => CasaClient.instance = null);
+    addTearDown(() => ApiClient.instance = null);
     final c = RelayClient(inner: inner, everything: () => false);
     await c.get(Uri.parse('https://brapi.dev/api/quote/PETR4'));
     expect(

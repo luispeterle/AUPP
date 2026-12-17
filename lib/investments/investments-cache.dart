@@ -1,5 +1,5 @@
 import 'package:aupp/people/space-prefs.dart';
-import 'package:aupp/casa/casa-client.dart';
+import 'package:aupp/api/api-client.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -122,7 +122,7 @@ class InvestmentsCache {
 
   static Future<InvestmentsSnapshot?> load() async {
     // With the home server, the copy it keeps (it fetches the positions).
-    if (CasaClient.instance != null) {
+    if (ApiClient.instance != null) {
       final raw = SpacePrefs.getString('dinzo:carteira');
       return raw == null
           ? null

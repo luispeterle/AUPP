@@ -1,5 +1,5 @@
-import 'package:aupp/casa/casa-client.dart';
-import 'package:aupp/casa/casa-sql.dart';
+import 'package:aupp/api/api-client.dart';
+import 'package:aupp/api/api-sql.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -43,20 +43,20 @@ class SpacePrefs {
   /// (its Dinzo sync) reads its own. A database opened later fills itself
   /// ([fill]).
   /// The home server's "changed" notices, heard once.
-  static StreamSubscription<CasaChange>? _changes;
+  static StreamSubscription<ApiChange>? _changes;
 
   static Future<void> load() async {
     SqliteDatabase.onOpened = fill;
     // With the home server, a write anywhere (another device too) that
     // touches them reads that space again.
-    if (CasaClient.instance != null) {
-      _changes ??= CasaClient.changes.listen((change) async {
+    if (ApiClient.instance != null) {
+      _changes ??= ApiClient.changes.listen((change) async {
         if (change.space == '*') {
           for (final space in Spaces.here) {
-            await fill(CasaSql.forSpace(space));
+            await fill(ApiSql.forSpace(space));
           }
         } else if (change.tables.contains('space_prefs')) {
-          await fill(CasaSql.forSpace(change.space));
+          await fill(ApiSql.forSpace(change.space));
         }
       });
     }

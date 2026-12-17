@@ -1,4 +1,4 @@
-import 'package:aupp/casa/casa-sql.dart';
+import 'package:aupp/api/api-sql.dart';
 import 'package:aupp/investments/investments-analytics.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/models/record.dart';

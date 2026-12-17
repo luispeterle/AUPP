@@ -1,0 +1,97 @@
+// Logging in on the home server: the password goes to it (it derives the
+// auth), the session stays in the vault and the client is set up; the
+// server off is told apart from a wrong password.
+import 'dart:io';
+
+import 'package:aupp/api/api-client.dart';
+import 'package:aupp/api/api-session.dart';
+import 'package:aupp/people/spaces.dart';
+import 'package:aupp/services/secrets.dart';
+import 'package:aupp/services/service-config.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api_server.dart';
+
+void main() {
+  late StartedApi casa;
+  late Directory dir;
+
+  setUpAll(() async {
+    dir = await Directory.systemTemp.createTemp('casa-sessao');
+    await createAppDatabase('${dir.path}/eu.db');
+    casa = await startApiServer({
+      'eu': '${dir.path}/eu.db',
+    }, password: 'senha-de-teste');
+  });
+
+  tearDownAll(() async {
+    await casa.stop();
+    await dir.delete(recursive: true);
+  });
+
+  setUp(() async {
+    await ApiClient.instance?.close();
+    ApiClient.instance = null;
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    await Secrets.load();
+  });
+
+  test('login_guarda_o_token_e_liga_o_cliente', () async {
+    final erro = await ApiSession.login(
+      server: casa.base.toString(),
+      user: ' Teste ',
+      password: 'senha-de-teste',
+    );
+    expect(erro, isNull);
+    expect(Secrets.cached(Secrets.apiToken), isNotNull);
+    expect(
+      ServiceConfig.sharedPreferences!.getString(ApiSession.serverKey),
+      casa.base.toString(),
+    );
+    expect(Spaces.here, ['eu']);
+    expect(ApiClient.instance!.server, casa.base);
+    // The session works: a call to the server answers.
+    expect(
+      await ApiClient.instance!.call('eu', 'sql.consultar', {
+        'sql': 'SELECT 1 AS um',
+      }),
+      [
+        {'um': 1},
+      ],
+    );
+    expect(ApiSession.signedIn, isTrue);
+  });
+
+  test('senha_errada_diz_e_nao_guarda', () async {
+    final erro = await ApiSession.login(
+      server: casa.base.toString(),
+      user: 'teste',
+      password: 'outra',
+    );
+    expect(erro, 'Usuário ou senha errados.');
+    expect(Secrets.cached(Secrets.apiToken), isNull);
+    expect(ApiClient.instance, isNull);
+    expect(ApiSession.signedIn, isFalse);
+  });
+
+  test('online_falso_com_servidor_fora', () async {
+    final livre = await ServerSocket.bind('127.0.0.1', 0);
+    final porta = livre.port;
+    await livre.close();
+    expect(
+      await ApiSession.online(Uri.parse('http://127.0.0.1:$porta')),
+      isFalse,
+    );
+    expect(await ApiSession.online(casa.base), isTrue);
+    final erro = await ApiSession.login(
+      server: 'http://127.0.0.1:$porta',
+      user: 'teste',
+      password: 'x',
+    );
+    expect(erro, 'Servidor fora do ar.');
+  });
+}

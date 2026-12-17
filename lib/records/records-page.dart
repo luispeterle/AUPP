@@ -1,5 +1,5 @@
-import 'package:aupp/casa/casa-client.dart';
-import 'package:aupp/casa/casa-trabalhos.dart';
+import 'package:aupp/api/api-client.dart';
+import 'package:aupp/api/api-trabalhos.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/budget_plan/budget-plan-tab.dart';
@@ -62,7 +62,7 @@ class TabRecordsState extends State<TabRecords> {
       onStateChange: _handleOnResume,
     );
 
-    CasaTrabalhos.status.addListener(_onDinzoStatus);
+    ApiTrabalhos.status.addListener(_onDinzoStatus);
     for (final e in SyncExtensions.all) {
       e.status.addListener(_onExtensionStatus);
     }
@@ -85,8 +85,8 @@ class TabRecordsState extends State<TabRecords> {
   void _onDinzoStatus() {
     if (!mounted) return;
     setState(() {});
-    final job = CasaTrabalhos.status.value;
-    if (job != null && job.state == CasaJobState.done && job.name.startsWith('dinzo')) {
+    final job = ApiTrabalhos.status.value;
+    if (job != null && job.state == ApiJobState.done && job.name.startsWith('dinzo')) {
       _controller.updateRecurrentRecordsAndFetchRecords();
     }
   }
@@ -104,7 +104,7 @@ class TabRecordsState extends State<TabRecords> {
 
   @override
   void dispose() {
-    CasaTrabalhos.status.removeListener(_onDinzoStatus);
+    ApiTrabalhos.status.removeListener(_onDinzoStatus);
     for (final e in SyncExtensions.all) {
       e.status.removeListener(_onExtensionStatus);
     }
@@ -650,7 +650,7 @@ class TabRecordsState extends State<TabRecords> {
   /// Nothing when all went fine.
   /// Tapping opens the review or the history and clears it.
   Widget? _syncPill() {
-    final job = CasaTrabalhos.status.value;
+    final job = ApiTrabalhos.status.value;
     final dinzo = job != null && job.name.startsWith('dinzo') ? job : null;
     bool running(DinzoAutoSyncStatus? s) =>
         s?.state == DinzoAutoSyncState.running;
@@ -698,13 +698,13 @@ class TabRecordsState extends State<TabRecords> {
             ),
           ),
         );
-    if (dinzo?.state == CasaJobState.running) return pill('Dinzo', busy: true);
+    if (dinzo?.state == ApiJobState.running) return pill('Dinzo', busy: true);
     for (final e in SyncExtensions.all) {
       if (running(e.status.value)) return pill(e.shortName, busy: true);
     }
-    if (dinzo?.state == CasaJobState.failed) {
+    if (dinzo?.state == ApiJobState.failed) {
       return pill('Dinzo', onTap: () {
-        CasaTrabalhos.status.value = null;
+        ApiTrabalhos.status.value = null;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(dinzo!.text)));
       });
     }
@@ -746,7 +746,7 @@ class TabRecordsState extends State<TabRecords> {
       ),
     );
     if (full == null) return;
-    CasaTrabalhos.runDinzo(Spaces.active, full: full);
+    ApiTrabalhos.runDinzo(Spaces.active, full: full);
     await SyncExtensions.runAllForced();
   }
 

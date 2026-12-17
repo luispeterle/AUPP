@@ -1,5 +1,5 @@
-import 'package:aupp/casa/portable-prefs.dart';
-import 'package:aupp/casa/casa-sql.dart';
+import 'package:aupp/api/portable-prefs.dart';
+import 'package:aupp/api/api-sql.dart';
 
 import 'dart:convert';
 import 'dart:math';

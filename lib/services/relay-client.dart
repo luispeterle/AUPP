@@ -1,8 +1,8 @@
-import 'package:aupp/casa/worker.dart';
+import 'package:aupp/api/worker.dart';
 
 import 'dart:async';
 
-import 'package:aupp/casa/casa-client.dart';
+import 'package:aupp/api/api-client.dart';
 import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/services/secrets.dart';
 import 'package:http/http.dart' as http;
@@ -67,10 +67,10 @@ class RelayClient extends http.BaseClient {
   /// The home server when the app uses one (from home, no API blocks it),
   /// else the sync Worker.
   static String? _defaultServer() =>
-      CasaClient.instance?.server.toString() ?? Worker.server;
+      ApiClient.instance?.server.toString() ?? Worker.server;
 
-  static String? _defaultToken() => CasaClient.instance != null
-      ? CasaClient.instance!.token
+  static String? _defaultToken() => ApiClient.instance != null
+      ? ApiClient.instance!.token
       : Secrets.cached(Secrets.syncToken);
 
   /// With a server, the public APIs go through it.

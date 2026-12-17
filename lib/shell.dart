@@ -1,5 +1,5 @@
-import 'package:aupp/casa/pendencias-page.dart';
-import 'package:aupp/casa/pendencias.dart';
+import 'package:aupp/api/pendencias-page.dart';
+import 'package:aupp/api/pendencias.dart';
 
 import 'dart:async';
 

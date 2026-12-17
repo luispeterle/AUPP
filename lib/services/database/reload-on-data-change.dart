@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:aupp/casa/casa-client.dart';
+import 'package:aupp/api/api-client.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:flutter/widgets.dart';
 
@@ -13,7 +13,7 @@ mixin ReloadOnDataChange<T extends StatefulWidget> on State<T> {
 
   Timer? _reloadSoon;
   bool _reloading = false;
-  StreamSubscription<CasaChange>? _casa;
+  StreamSubscription<ApiChange>? _api;
 
   /// A write: unless it is the screen's own load writing (a recount it
   /// keeps), which would load again forever.
@@ -41,13 +41,13 @@ mixin ReloadOnDataChange<T extends StatefulWidget> on State<T> {
     SqliteDatabase.dataChangeNotifier.addListener(_dataChanged);
     // The home server says a write changed something (this device's too):
     // like a local write, never while the screen's own load runs.
-    _casa = CasaClient.changes.listen((_) => _dataChanged());
+    _api = ApiClient.changes.listen((_) => _dataChanged());
   }
 
   @override
   void dispose() {
     _reloadSoon?.cancel();
-    _casa?.cancel();
+    _api?.cancel();
     SqliteDatabase.dataChangeNotifier.removeListener(_dataChanged);
     super.dispose();
   }
