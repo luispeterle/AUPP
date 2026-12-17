@@ -101,11 +101,13 @@ class _AssetLotsPageState extends State<AssetLotsPage> {
     final average = _averagePrice;
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
-      floatingActionButton: Spaces.together ? null : FloatingActionButton(
-        tooltip: 'Adicionar compra',
-        onPressed: () => _edit(),
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: Spaces.viewOnly
+          ? null
+          : FloatingActionButton(
+              tooltip: 'Adicionar compra',
+              onPressed: () => _edit(),
+              child: const Icon(Icons.add),
+            ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 88),
         children: [

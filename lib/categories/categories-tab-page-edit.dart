@@ -48,7 +48,8 @@ class TabCategoriesState extends State<TabCategories>
 
   void _handleTabChange() {
     // Check if the tab index has actually changed (works for both clicks and swipes)
-    if (_tabController!.index != _previousTabIndex && !_tabController!.indexIsChanging) {
+    if (_tabController!.index != _previousTabIndex &&
+        !_tabController!.indexIsChanging) {
       setState(() {
         _fabRotation += 3.14159; // 180 degrees rotation
         _previousTabIndex = _tabController!.index;
@@ -88,8 +89,10 @@ class TabCategoriesState extends State<TabCategories>
 
   Future<void> storeOnUserPreferences() async {
     if (_isDefaultOrder) {
-      await ServiceConfig.sharedPreferences
-          ?.setInt(PreferencesKeys.categoryListSortOption, _selectedSortOption.index);
+      await ServiceConfig.sharedPreferences?.setInt(
+        PreferencesKeys.categoryListSortOption,
+        _selectedSortOption.index,
+      );
       setState(() {
         _storedDefaultOption = _selectedSortOption;
       });
@@ -125,21 +128,20 @@ class TabCategoriesState extends State<TabCategories>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Padding(
-                  padding:
-                      const EdgeInsets.only(left: 16.0, top: 16, right: 16.0),
+                  padding: const EdgeInsets.only(
+                    left: 16.0,
+                    top: 16,
+                    right: 16.0,
+                  ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Ordenar por',
-                        style: TextStyle(
-                          fontSize: 22,
-                        ),
-                      ),
+                      Text('Ordenar por', style: TextStyle(fontSize: 22)),
                       Row(
                         children: [
                           Checkbox(
-                            value: _isDefaultOrder ||
+                            value:
+                                _isDefaultOrder ||
                                 pendingOption == _storedDefaultOption,
                             onChanged: (value) {
                               setModalState(() {
@@ -165,8 +167,10 @@ class TabCategoriesState extends State<TabCategories>
                     ),
                   ),
                   trailing: pendingOption == SortOption.lastUsed
-                      ? Icon(Icons.check,
-                          color: Theme.of(context).colorScheme.primary)
+                      ? Icon(
+                          Icons.check,
+                          color: Theme.of(context).colorScheme.primary,
+                        )
                       : null,
                   onTap: () {
                     setModalState(() {
@@ -185,8 +189,10 @@ class TabCategoriesState extends State<TabCategories>
                     ),
                   ),
                   trailing: pendingOption == SortOption.alphabetical
-                      ? Icon(Icons.check,
-                          color: Theme.of(context).colorScheme.primary)
+                      ? Icon(
+                          Icons.check,
+                          color: Theme.of(context).colorScheme.primary,
+                        )
                       : null,
                   onTap: () {
                     setModalState(() {
@@ -205,8 +211,10 @@ class TabCategoriesState extends State<TabCategories>
                     ),
                   ),
                   trailing: pendingOption == SortOption.mostUsed
-                      ? Icon(Icons.check,
-                          color: Theme.of(context).colorScheme.primary)
+                      ? Icon(
+                          Icons.check,
+                          color: Theme.of(context).colorScheme.primary,
+                        )
                       : null,
                   onTap: () {
                     setModalState(() {
@@ -225,8 +233,10 @@ class TabCategoriesState extends State<TabCategories>
                     ),
                   ),
                   trailing: pendingOption == SortOption.original
-                      ? Icon(Icons.check,
-                          color: Theme.of(context).colorScheme.primary)
+                      ? Icon(
+                          Icons.check,
+                          color: Theme.of(context).colorScheme.primary,
+                        )
                       : null,
                   onTap: () {
                     setModalState(() {
@@ -237,7 +247,9 @@ class TabCategoriesState extends State<TabCategories>
                 Divider(),
                 Padding(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 16.0, vertical: 8.0),
+                    horizontal: 16.0,
+                    vertical: 8.0,
+                  ),
                   child: SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
@@ -273,8 +285,9 @@ class TabCategoriesState extends State<TabCategories>
         if (aLastUsed == null) return 1; // 'a' comes after 'b' if 'a' is null
         if (bLastUsed == null) return -1; // 'a' comes before 'b' if 'b' is null
 
-        return bLastUsed
-            .compareTo(aLastUsed); // Regular comparison if both are non-null
+        return bLastUsed.compareTo(
+          aLastUsed,
+        ); // Regular comparison if both are non-null
       });
     });
   }
@@ -317,137 +330,134 @@ class TabCategoriesState extends State<TabCategories>
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-            bottom: TabBar(
-              controller: _tabController,
-              tabs: [
-                Tab(
-                  text: 'Despesas'.toUpperCase(),
-                ),
-                Tab(
-                  text: 'Rendas'.toUpperCase(),
-                ),
-              ],
-            ),
-            title: Text(titleBarStr),
-            leading: showArchived
-                ? IconButton(
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: () => setState(() {
-                      showArchived = false;
+          bottom: TabBar(
+            controller: _tabController,
+            tabs: [
+              Tab(text: 'Despesas'.toUpperCase()),
+              Tab(text: 'Rendas'.toUpperCase()),
+            ],
+          ),
+          title: Text(titleBarStr),
+          leading: showArchived
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => setState(() {
+                    showArchived = false;
+                    titleBarStr = activeCategoryTitle;
+                  }),
+                )
+              : null,
+          // Opened from Settings, so it has a back arrow.
+          automaticallyImplyLeading: true,
+          actions: [
+            IconButton(icon: Icon(Icons.sort), onPressed: _showSortOptions),
+            PopupMenuButton<int>(
+              icon: Icon(Icons.more_vert),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.all(Radius.circular(10.0)),
+              ),
+              onSelected: (index) async {
+                if (index == 1) {
+                  setState(() {
+                    showArchived = !showArchived;
+                    if (showArchived) {
+                      titleBarStr = 'Categorias arquivadas';
+                    } else {
                       titleBarStr = activeCategoryTitle;
-                    }),
-                  )
-                : null,
-            // Opened from Settings, so it has a back arrow.
-            automaticallyImplyLeading: true,
-            actions: [
-              IconButton(
-                icon: Icon(Icons.sort),
-                onPressed: _showSortOptions,
-              ),
-              PopupMenuButton<int>(
-                icon: Icon(Icons.more_vert),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.all(
-                    Radius.circular(10.0),
-                  ),
-                ),
-                onSelected: (index) async {
-                  if (index == 1) {
-                    setState(() {
-                      showArchived = !showArchived;
-                      if (showArchived) {
-                        titleBarStr = 'Categorias arquivadas';
-                      } else {
-                        titleBarStr = activeCategoryTitle;
-                      }
-                    });
-                  }
-                },
-                itemBuilder: (BuildContext context) {
-                  var archivedOptionStr = showArchived
-                      ? 'Exibir categorias ativas'
-                      : 'Exibir categorias arquivadas';
-                  return {archivedOptionStr: 1}.entries.map((entry) {
-                    return PopupMenuItem<int>(
-                      padding: EdgeInsets.all(20),
-                      value: entry.value,
-                      child: Text(entry.key,
-                          style: TextStyle(
-                            fontSize: 16,
-                          )),
-                    );
-                  }).toList();
-                },
-              ),
-            ]),
+                    }
+                  });
+                }
+              },
+              itemBuilder: (BuildContext context) {
+                var archivedOptionStr = showArchived
+                    ? 'Exibir categorias ativas'
+                    : 'Exibir categorias arquivadas';
+                return {archivedOptionStr: 1}.entries.map((entry) {
+                  return PopupMenuItem<int>(
+                    padding: EdgeInsets.all(20),
+                    value: entry.value,
+                    child: Text(entry.key, style: TextStyle(fontSize: 16)),
+                  );
+                }).toList();
+              },
+            ),
+          ],
+        ),
         body: TabBarView(
           controller: _tabController,
           children: [
             _categories != null
                 ? CategoriesList(
                     _categories!
-                        .where((element) =>
-                            element!.categoryType == CategoryType.expense &&
-                            element.isArchived == showArchived)
+                        .where(
+                          (element) =>
+                              element!.categoryType == CategoryType.expense &&
+                              element.isArchived == showArchived,
+                        )
                         .toList(),
-                    callback: refreshCategories)
+                    callback: refreshCategories,
+                  )
                 : Container(),
             _categories != null
                 ? CategoriesList(
                     _categories!
-                        .where((element) =>
-                            element!.categoryType == CategoryType.income &&
-                            element.isArchived == showArchived)
+                        .where(
+                          (element) =>
+                              element!.categoryType == CategoryType.income &&
+                              element.isArchived == showArchived,
+                        )
                         .toList(),
-                    callback: refreshCategories)
+                    callback: refreshCategories,
+                  )
                 : Container(),
           ],
         ),
-        floatingActionButton: showArchived || Spaces.together ? null : AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: 0, end: _fabRotation),
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            builder: (context, rotation, child) {
-              return Transform.rotate(
-                angle: rotation,
-                child: FloatingActionButton(
-                  heroTag: null,
-                  backgroundColor: _tabController?.index == 0
-                      ? Colors.red[300]
-                      : Colors.green[300],
-                  onPressed: () async {
-                    if (_tabController?.index == 0) {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => EditCategoryPage(
-                            categoryType: CategoryType.expense
-                          )
-                        ),
-                      );
-                      await refreshCategoriesAndHighlightsTab(0);
-                    } else {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => EditCategoryPage(
-                            categoryType: CategoryType.income
-                          )
-                        ),
-                      );
-                      await refreshCategoriesAndHighlightsTab(1);
-                    }
+        floatingActionButton: showArchived || Spaces.viewOnly
+            ? null
+            : AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeInOut,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0, end: _fabRotation),
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeInOut,
+                  builder: (context, rotation, child) {
+                    return Transform.rotate(
+                      angle: rotation,
+                      child: FloatingActionButton(
+                        heroTag: null,
+                        backgroundColor: _tabController?.index == 0
+                            ? Colors.red[300]
+                            : Colors.green[300],
+                        onPressed: () async {
+                          if (_tabController?.index == 0) {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => EditCategoryPage(
+                                  categoryType: CategoryType.expense,
+                                ),
+                              ),
+                            );
+                            await refreshCategoriesAndHighlightsTab(0);
+                          } else {
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => EditCategoryPage(
+                                  categoryType: CategoryType.income,
+                                ),
+                              ),
+                            );
+                            await refreshCategoriesAndHighlightsTab(1);
+                          }
+                        },
+                        child: const Icon(Icons.add, color: Colors.white),
+                      ),
+                    );
                   },
-                  child: const Icon(Icons.add, color: Colors.white),
                 ),
-              );
-            },
-          ),
-        ),
+              ),
       ),
     );
   }

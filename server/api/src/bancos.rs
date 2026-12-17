@@ -28,6 +28,11 @@ pub enum Erro {
 }
 
 impl Erro {
+    /// Uma gravação que o SQLite recusou por estar só lendo (`query_only`).
+    pub fn so_leitura(&self) -> bool {
+        matches!(self, Erro::Banco(rusqlite::Error::SqliteFailure(e, _)) if e.code == rusqlite::ErrorCode::ReadOnly)
+    }
+
     pub fn codigo(&self) -> &'static str {
         match self {
             Erro::Negado => "negado",

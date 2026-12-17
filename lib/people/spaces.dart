@@ -55,6 +55,10 @@ class Spaces {
   /// The view is everyone together ("Juntos"): the screens read every
   /// database and write none. Work in a space ([runInSpace]) always has its
   /// own database.
+  /// Only to look at: the view of everyone together, or another person's
+  /// space (each one edits only her own; the server refuses the rest).
+  static bool get viewOnly => together || (zone == null && active != home);
+
   static bool get together =>
       zone == null &&
       here.length > 1 &&

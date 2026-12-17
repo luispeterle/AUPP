@@ -129,8 +129,8 @@ class SpacePrefs {
   /// space's database; it goes to the other devices with it. With no
   /// database open (a test of a screen alone), where it lived before.
   static Future<void> setString(String key, String? value) async {
-    // Together is only to look at: no one's preferences change there.
-    if (Spaces.together) return;
+    // Only to look at (together, another person's): nothing changes there.
+    if (Spaces.viewOnly) return;
     var db = spaceOpenHandle;
     // Another person's never fall back to this device's preferences.
     if (db == null && !_onHome) db = await spaceSqlDatabase();

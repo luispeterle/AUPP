@@ -42,6 +42,10 @@ Compila, instala o binário e reinicia o serviço. Não mexe nos bancos.
 
 As compilações (`scripts/deploy-linux.sh`, `scripts/build-apk.sh`, `server/sync/deploy.sh`) levam `AUPP_API` e `AUPP_SERVER` de `private/sync.env`. O app pede usuário e senha na primeira vez.
 
+## Quem grava onde
+
+Cada usuário grava só no próprio espaço (o primeiro dos seus escopos) e no `global`; o espaço de outra pessoa ele só lê: os métodos de dados rodam com o SQLite em `query_only` e as edições na Dinzo e as pendências respondem `negado`. O app mostra o espaço de outra pessoa e a visão de todos juntos sem os botões de editar (`Spaces.viewOnly`).
+
 ## Dinzo
 
 O servidor sincroniza cada espaço com as escolhas dele (`dinzoConfig`, `dailyBanks`, `dailyProducts`); quem é quem (`pessoas`) vem do `global` (sem ele, do espaço principal). Tudo o que o app pede da Dinzo passa pelo servidor, com a chave dele: quem entra sem a ponte edita igual.

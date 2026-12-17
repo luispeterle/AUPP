@@ -89,6 +89,10 @@ async fn especiais(estado: &Arc<Estado>, sessao: &Sessao, p: &Pedido) -> Option<
     if let Some(r) = crate::familia::pedido(estado, sessao, &p.m, &p.a).await {
         return Some(r);
     }
+    let grava = sessao.grava_em(&p.s);
+    if !grava && (p.m.starts_with("dinzo.") && p.m != "dinzo.categorias" || p.m == "pendencias.resolver") {
+        return Some(Err(crate::bancos::Erro::Negado));
+    }
     if let Some(r) = crate::dinzo::editar::pedido(estado, &p.s, &p.m, &p.a).await {
         return Some(r);
     }
@@ -197,9 +201,19 @@ async fn atender(socket: WebSocket, estado: Arc<Estado>, token: String, sessao: 
             } else {
                 let estado2 = estado.clone();
                 let espaco = pedido.s.clone();
+                let so_le = !sessao.grava_em(&espaco);
                 let r = tokio::task::spawn_blocking(move || {
                     let ctx = Contexto::de(&pedido.a);
-                    estado2.bancos.com(&pedido.s, |con| metodos::chamar(con, &pedido.m, &pedido.a, &ctx))
+                    estado2.bancos.com(&pedido.s, |con| {
+                        if !so_le {
+                            return metodos::chamar(con, &pedido.m, &pedido.a, &ctx);
+                        }
+                        // O SQLite recusa qualquer gravação, venha de qual método vier.
+                        con.pragma_update(None, "query_only", true)?;
+                        let r = metodos::chamar(con, &pedido.m, &pedido.a, &ctx);
+                        con.pragma_update(None, "query_only", false)?;
+                        r.map_err(|e| if e.so_leitura() { crate::bancos::Erro::Negado } else { e })
+                    })
                 })
                 .await
                 .expect("pedido");
@@ -355,6 +369,26 @@ mod testes {
         assert_eq!(antes.headers()["access-control-allow-origin"], "*");
         let saude = cliente.get(format!("{base}/v1/health")).header("Origin", "https://app.exemplo").send().await.unwrap();
         assert_eq!(saude.headers()["access-control-allow-origin"], "*");
+    }
+
+    #[tokio::test]
+    async fn no_espaco_de_outra_pessoa_so_le() {
+        let f = subir_familia().await;
+        let mut eu = conectar(&f.url, &f.teste).await.unwrap();
+        let mut ela = conectar(&f.url, &f.outra).await.unwrap();
+        pedir(&mut eu, 1, "p-outro", "teste.gravar", json!({"key": "k", "value": "v"})).await;
+        assert_eq!(resposta(&mut eu, 1).await["e"]["code"], "negado");
+        pedir(&mut eu, 2, "p-outro", "sql.executar", json!({"sql": "DELETE FROM space_prefs", "args": []})).await;
+        assert_eq!(resposta(&mut eu, 2).await["e"]["code"], "negado");
+        pedir(&mut eu, 3, "p-outro", "dinzo.renomear", json!({"id": "tx", "titulo": "x"})).await;
+        assert_eq!(resposta(&mut eu, 3).await["e"]["code"], "negado");
+        // Ler pode, e no próprio grava.
+        pedir(&mut eu, 4, "p-outro", "sql.consultar", json!({"sql": "SELECT count(*) AS n FROM space_prefs", "args": []})).await;
+        assert!(resposta(&mut eu, 4).await["e"].is_null());
+        pedir(&mut eu, 5, "eu", "teste.gravar", json!({"key": "k", "value": "v"})).await;
+        assert!(resposta(&mut eu, 5).await["e"].is_null());
+        pedir(&mut ela, 1, "p-outro", "teste.gravar", json!({"key": "k", "value": "v"})).await;
+        assert!(resposta(&mut ela, 1).await["e"].is_null());
     }
 
     #[tokio::test]
