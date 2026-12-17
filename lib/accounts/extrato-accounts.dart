@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:aupp/components/known-tags.dart';
@@ -66,10 +67,13 @@ class _ExtratoAccountsState extends State<ExtratoAccounts>
   /// Saves the companies, and every name and document into the Dinzo
   /// config the sync reads.
   Future<void> _saveCompanies() async {
-    await MoneyAccounts.saveCompanies(_companies);
-    final config = DinzoSyncService.loadConfig();
-    config.selfIdentifiers = MoneyAccounts.allIds(_personalIds, _companies);
-    await DinzoSyncService.saveConfig(config);
+    if (!mounted) return;
+    await Ocupado.rodar(context, () async {
+      await MoneyAccounts.saveCompanies(_companies);
+      final config = DinzoSyncService.loadConfig();
+      config.selfIdentifiers = MoneyAccounts.allIds(_personalIds, _companies);
+      await DinzoSyncService.saveConfig(config);
+    });
     if (mounted) setState(() {});
   }
 
@@ -127,8 +131,8 @@ class _ExtratoAccountsState extends State<ExtratoAccounts>
   }
 
   Future<void> _setShown(Iterable<String> banks, bool shown) async {
-    await MoneyAccounts.setHidden(banks, !shown);
-    setState(() {});
+    await Ocupado.rodar(context, () => MoneyAccounts.setHidden(banks, !shown));
+    if (mounted) setState(() {});
   }
 
   Future<String?> _askName(String title, {String initial = ''}) {
@@ -175,7 +179,7 @@ class _ExtratoAccountsState extends State<ExtratoAccounts>
 
   Future<void> _openTaxes(Company company) async {
     // The taxes keep their own copy of the companies: save this one first.
-    await MoneyAccounts.saveCompanies(_companies);
+    await Ocupado.rodar(context, () => MoneyAccounts.saveCompanies(_companies));
     if (!mounted) return;
     await Navigator.push(
       context,
@@ -325,11 +329,10 @@ class _ExtratoAccountsState extends State<ExtratoAccounts>
       const Divider(height: 8),
       ListTile(
         leading: Icon(icon),
-        title: Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.bold),
-        ),
-        subtitle: onOpen == null ? null : const Text('Impostos, notas e Fator R'),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: onOpen == null
+            ? null
+            : const Text('Impostos, notas e Fator R'),
         onTap: onOpen ?? onMenu,
         trailing: Row(
           mainAxisSize: MainAxisSize.min,

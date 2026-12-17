@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/people/view-wallets.dart';
 import 'package:aupp/accounts/money-accounts.dart';
@@ -898,7 +899,11 @@ class DashboardPageState extends State<DashboardPage> {
 
   /// "Já paguei": out of the alert until the real record comes and is linked.
   Future<void> _markPaid(Record r, bool paid) async {
-    await RecurrentRecordService.setMarkedPaid(r, paid);
+    final feito = await Ocupado.rodar(context, () async {
+      await RecurrentRecordService.setMarkedPaid(r, paid);
+      return true;
+    });
+    if (feito != true) return;
     await _loadLocal();
     if (!mounted || !paid) return;
     ScaffoldMessenger.of(context).showSnackBar(

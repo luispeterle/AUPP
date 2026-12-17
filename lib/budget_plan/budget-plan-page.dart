@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:community_charts_flutter/community_charts_flutter.dart'
@@ -62,8 +63,11 @@ class _BudgetPlanPageState extends State<BudgetPlanPage>
   });
 
   Future<void> _save() async {
-    await BudgetPlanService.savePlan(_plan);
-    if (!mounted) return;
+    final feito = await Ocupado.rodar(context, () async {
+      await BudgetPlanService.savePlan(_plan);
+      return true;
+    });
+    if (feito != true || !mounted) return;
     setState(() => _dirty = false);
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Orçamento salvo')));
