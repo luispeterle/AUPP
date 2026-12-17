@@ -4,7 +4,6 @@ import 'package:aupp/casa/casa-client.dart';
 import 'dart:convert';
 
 import 'package:aupp/services/local-blobs.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/dinzo/dinzo-api.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/people/people.dart';
@@ -248,11 +247,6 @@ class DashboardCache {
   }
 
   static Future<DashboardData> refresh() async {
-    // The demo's data is made up once, at its start: nothing to fetch.
-    if (DemoMode.active) {
-      final cached = await load();
-      if (cached != null) return cached;
-    }
     final key = DinzoSyncService.apiKey;
     if (key == null) {
       throw DinzoApiException(

@@ -6,7 +6,6 @@ import 'dart:convert';
 
 import 'package:aupp/services/local-blobs.dart';
 import 'package:flutter/foundation.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/dinzo/dinzo-auto-sync.dart';
 import 'package:aupp/dinzo/dinzo-api.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
@@ -299,7 +298,6 @@ class InvestmentsCache {
 
   /// On app open/resume: finishes a refresh left halfway today.
   static Future<void> resumePending() async {
-    if (DemoMode.active) return;
     if (DinzoSyncService.apiKey == null || !await hasPending()) return;
     try {
       await refresh();
@@ -311,11 +309,6 @@ class InvestmentsCache {
   /// Fetches investments, history, income and balances from Dinzo.
   /// [restart] drops a refresh left halfway instead of continuing it.
   static Future<InvestmentsSnapshot> refresh({bool restart = false}) async {
-    // The demo's data is made up once, at its start: nothing to fetch.
-    if (DemoMode.active) {
-      final cached = await load();
-      if (cached != null) return cached;
-    }
     final key = DinzoSyncService.apiKey;
     if (key == null) {
       throw DinzoApiException(

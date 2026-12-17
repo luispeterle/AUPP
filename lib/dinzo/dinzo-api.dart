@@ -1,10 +1,10 @@
+import 'package:aupp/casa/worker.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:aupp/services/secrets.dart';
-import 'package:aupp/hybrid_sync/hybrid-sync.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/services/logger.dart';
 
 import 'dinzo-models.dart';
@@ -154,13 +154,6 @@ class DinzoApi {
     Map<String, dynamic>? payload,
     int attempt = 0,
   }) async {
-    if (DemoMode.active) {
-      throw DinzoApiException(
-        null,
-        'demo',
-        'Modo demonstração: sem conexão com a Dinzo',
-      );
-    }
     final blocked = DinzoRateLimiter.blockedUntil;
     if (blocked != null && blocked.isAfter(DateTime.now())) {
       // Daily quota spent: don't waste requests until Dinzo frees it.
@@ -173,7 +166,7 @@ class DinzoApi {
       );
     }
     await DinzoRateLimiter.acquire();
-    final base = _bridge ? '${HybridSync.server}/v1/dinzo' : baseUrl;
+    final base = _bridge ? '${Worker.server}/v1/dinzo' : baseUrl;
     final uri = Uri.parse('$base$path').replace(queryParameters: query);
     final request = http.Request(method, uri)
       ..headers['Authorization'] =
@@ -191,9 +184,8 @@ class DinzoApi {
       final streamed = await _client
           .send(request)
           .timeout(const Duration(seconds: 20));
-      response = await http.Response.fromStream(
-        streamed,
-      ).timeout(const Duration(seconds: 60));
+      response = await http.Response.fromStream(streamed)
+          .timeout(const Duration(seconds: 60));
     } on http.ClientException catch (e) {
       // No network: an IOException, as before (the automatic sync stays
       // quiet on those).

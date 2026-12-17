@@ -4,7 +4,6 @@ import 'dart:async';
 
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/space-prefs.dart';
-import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:aupp/dinzo/dinzo-sync-engine.dart';
 import 'package:aupp/investments/investments-cache.dart';
@@ -54,7 +53,6 @@ class PersonView {
   static Future<void> set(String? personId) async {
     // What waits to go goes on its own: the switch never waits for the
     // network nor the key.
-    unawaited(HybridSync.flush());
     await ServiceConfig.sharedPreferences?.setString(
       PreferencesKeys.personView,
       personId ?? _together,

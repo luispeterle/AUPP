@@ -1,16 +1,17 @@
 import 'dart:typed_data';
+
 import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/services/web/web-database-factory.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/records/refund-link.dart';
+
 import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/models/record.dart';
@@ -39,6 +40,7 @@ class SqliteDatabase implements DatabaseInterface {
   SqliteDatabase._privateConstructor();
   static final SqliteDatabase instance = SqliteDatabase._privateConstructor();
   static int get version => 39;
+
   /// The open database of each space ([Spaces]): the current space's.
   static final Map<String, Database?> _dbs = {};
   static Database? get _db => _dbs[Spaces.current];
@@ -145,13 +147,13 @@ class SqliteDatabase implements DatabaseInterface {
   /// stale preference can never prevent the app from starting.
   static Future<String> getDatabaseDirectory() async {
     // The browser keeps its databases by name (IndexedDB).
-    if (AppPlatform.isWeb) return DemoMode.databaseDirectory('/aupp');
+    if (AppPlatform.isWeb) return '/aupp';
     if (AppPlatform.isDesktop) {
       final prefs = await SharedPreferences.getInstance();
       final custom = prefs.getString(PreferencesKeys.databaseFolderPath);
       if (custom != null && custom.isNotEmpty) {
         if (await Directory(custom).exists()) {
-          return DemoMode.databaseDirectory(custom);
+          return custom;
         }
         _logger.warning(
           'Custom database folder is gone, using the default location: $custom',
@@ -165,25 +167,10 @@ class SqliteDatabase implements DatabaseInterface {
       if (!await dir.exists()) {
         await dir.create(recursive: true);
       }
-      return DemoMode.databaseDirectory(databasePath);
+      return databasePath;
     } else {
       // For mobile platforms, use the default sqflite path
-      return DemoMode.databaseDirectory(await getDatabasesPath());
-    }
-  }
-
-  /// Closes the demo's database and deletes its files, without opening it:
-  /// one left by an old version can no longer be opened (no migrations from
-  /// before the current schema). Never touches the real database.
-  static Future<void> deleteDemoFiles() async {
-    if (!DemoMode.active) return;
-    final dir = await getDatabaseDirectory();
-    if (basename(dir) != DemoMode.folderName) return;
-    await _db?.close();
-    _db = null;
-    for (final suffix in ['', ..._journalSuffixes]) {
-      final file = File(join(dir, '$currentFileName$suffix'));
-      if (await file.exists()) await file.delete();
+      return await getDatabasesPath();
     }
   }
 
@@ -232,10 +219,12 @@ class SqliteDatabase implements DatabaseInterface {
   static Future<File?> createDatabaseSnapshot() async {
     try {
       final tempDir = await getTemporaryDirectory();
-      final snapshot = File(join(
-        tempDir.path,
-        'aupp_snapshot_${DateTime.now().millisecondsSinceEpoch}.db',
-      ));
+      final snapshot = File(
+        join(
+          tempDir.path,
+          'aupp_snapshot_${DateTime.now().millisecondsSinceEpoch}.db',
+        ),
+      );
       final db = await instance.database;
       if (db == null) {
         _logger.warning('No open database to snapshot');
@@ -573,7 +562,8 @@ class SqliteDatabase implements DatabaseInterface {
   Future<int> addRecord(Record? record) async {
     try {
       _logger.debug(
-          'Adding record: ${record?.title} (${record?.value}) with ${record?.tags.length ?? 0} tags');
+        'Adding record: ${record?.title} (${record?.value}) with ${record?.tags.length ?? 0} tags',
+      );
       final db = (await database)!;
       if (record!.category != null &&
           await getCategory(
@@ -603,12 +593,10 @@ class SqliteDatabase implements DatabaseInterface {
     }
   }
 
-  int _countTags(Iterable<Record?> records) => records
-      .whereType<Record>()
-      .fold(
-        0,
-        (sum, r) => sum + r.tags.where((t) => t.trim().isNotEmpty).length,
-      );
+  int _countTags(Iterable<Record?> records) => records.whereType<Record>().fold(
+    0,
+    (sum, r) => sum + r.tags.where((t) => t.trim().isNotEmpty).length,
+  );
 
   static const _insertColumns =
       'title, value, datetime, timezone, category_name, category_type, '
@@ -761,7 +749,8 @@ class SqliteDatabase implements DatabaseInterface {
       _logger.info('Batch insert committed: ${records.length} records');
       await _attachTags(db, records, insertedAfter);
       _logger.info(
-          'Batch complete with ${_countTags(records)} tag associations');
+        'Batch complete with ${_countTags(records)} tag associations',
+      );
       _notifyDatabaseChanged();
     } catch (e, st) {
       _logger.handle(e, st, 'Failed to add records in batch');
@@ -797,7 +786,8 @@ class SqliteDatabase implements DatabaseInterface {
       );
       await _attachTags(db, records, insertedAfter);
       _logger.info(
-          'Batch complete with ${_countTags(records)} tag associations');
+        'Batch complete with ${_countTags(records)} tag associations',
+      );
       _notifyDatabaseChanged();
     } catch (e, st) {
       _logger.handle(e, st, 'Failed to add records in batch (no dup check)');
@@ -925,8 +915,9 @@ class SqliteDatabase implements DatabaseInterface {
     final batch = db.batch();
     for (final tag in tags) {
       if (tag.trim().isEmpty) continue;
-      batch.rawInsert(
-          'INSERT OR IGNORE INTO fork_tags (name) VALUES (?)', [tag.trim()]);
+      batch.rawInsert('INSERT OR IGNORE INTO fork_tags (name) VALUES (?)', [
+        tag.trim(),
+      ]);
     }
     await batch.commit(noResult: true);
   }
@@ -1103,10 +1094,10 @@ class SqliteDatabase implements DatabaseInterface {
     // already has today. No schema change.
     final db = (await database)!;
     final asOfUnix = asOfDate.toUtc().millisecondsSinceEpoch;
-    final maps = await db.rawQuery(
-      _walletBalanceQuery(hasAsOfDate: true),
-      [asOfUnix, asOfUnix],
-    );
+    final maps = await db.rawQuery(_walletBalanceQuery(hasAsOfDate: true), [
+      asOfUnix,
+      asOfUnix,
+    ]);
     return maps
         .map((m) => Wallet.fromMap(Map<String, dynamic>.from(m)))
         .toList();
@@ -1491,7 +1482,9 @@ class SqliteDatabase implements DatabaseInterface {
     if (recordMap['id'] == null) {
       recordMap['id'] = movementId;
     }
-    final logged = await ChangeLog.before(db, 'records', 'id = ?', [movementId]);
+    final logged = await ChangeLog.before(db, 'records', 'id = ?', [
+      movementId,
+    ]);
     int updatedRows = await db.update(
       "records",
       recordMap,
@@ -1515,7 +1508,8 @@ class SqliteDatabase implements DatabaseInterface {
     }
     await logged?.commit(db);
     _logger.info(
-        'Record updated: ID $movementId (${newMovement.tags.length} tags)');
+      'Record updated: ID $movementId (${newMovement.tags.length} tags)',
+    );
     _notifyDatabaseChanged();
     return updatedRows;
   }
@@ -1699,12 +1693,16 @@ class SqliteDatabase implements DatabaseInterface {
     final db = (await database)!;
     recordPattern.id ??= Uuid().v4();
     _notifyDatabaseChanged();
-    final id = await db.insert("recurrent_record_patterns", recordPattern.toMap());
+    final id = await db.insert(
+      "recurrent_record_patterns",
+      recordPattern.toMap(),
+    );
     await ChangeLog.created(db, 'recurrent_record_patterns', 'id = ?', [
       recordPattern.id,
     ]);
     _logger.info(
-        'Recurrent pattern added: ID ${recordPattern.id} (${recordPattern.title})');
+      'Recurrent pattern added: ID ${recordPattern.id} (${recordPattern.title})',
+    );
     return id;
   }
 
@@ -1712,7 +1710,8 @@ class SqliteDatabase implements DatabaseInterface {
   Future<List<String>> getEstimateLinks() async {
     final db = (await database)!;
     final rows = await db.rawQuery(
-        "SELECT estimate_link FROM records WHERE estimate_link IS NOT NULL");
+      "SELECT estimate_link FROM records WHERE estimate_link IS NOT NULL",
+    );
     return [for (final r in rows) r['estimate_link'] as String];
   }
 
@@ -1801,7 +1800,8 @@ class SqliteDatabase implements DatabaseInterface {
     );
     await logged?.commit(db);
     _logger.info(
-        'Category ${isArchived ? 'archived' : 'unarchived'}: $categoryName');
+      'Category ${isArchived ? 'archived' : 'unarchived'}: $categoryName',
+    );
     _notifyDatabaseChanged();
   }
 
@@ -1871,7 +1871,9 @@ class SqliteDatabase implements DatabaseInterface {
       );
       if (renamedStandalone > 0) {
         await txn.rawInsert(
-            'INSERT OR IGNORE INTO fork_tags (name) VALUES (?)', [newTagName]);
+          'INSERT OR IGNORE INTO fork_tags (name) VALUES (?)',
+          [newTagName],
+        );
       }
 
       // 3. Insert the associations with the new tag name.

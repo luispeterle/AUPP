@@ -1,6 +1,5 @@
 import 'package:aupp/casa/portable-prefs.dart';
 import 'package:flutter/material.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/disguise/calculator-gate.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 
@@ -18,51 +17,15 @@ class _DisguiseSettingsPageState extends State<DisguiseSettingsPage> {
   bool _enabled = CalculatorGate.enabled;
 
   Future<void> _setEnabled(bool on) async {
-    await PortablePrefs.setBool(
-      PreferencesKeys.disguiseEnabled,
-      on,
-    );
+    await PortablePrefs.setBool(PreferencesKeys.disguiseEnabled, on);
     CalculatorGate.settingChanged();
     setState(() => _enabled = on);
-  }
-
-  Future<void> _toggleDemo() async {
-    final leaving = DemoMode.active;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(leaving ? 'Sair da demonstração?' : 'Abrir a demonstração?'),
-        content: Text(
-          leaving
-              ? 'O app reinicia com os seus dados.'
-              : 'O app reinicia com dados fictícios. Seus dados não são '
-                    'tocados; para voltar, use "Sair da demonstração" ou feche '
-                    'o app.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(leaving ? 'Sair' : 'Abrir'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    if (leaving) {
-      await DemoMode.leaveAndRestart();
-    } else {
-      await DemoMode.enterAndRestart();
-    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Disfarce e demonstração')),
+      appBar: AppBar(title: const Text('Disfarce')),
       body: ListView(
         children: [
           SwitchListTile(
@@ -70,21 +33,11 @@ class _DisguiseSettingsPageState extends State<DisguiseSettingsPage> {
             title: const Text('Disfarce de calculadora'),
             subtitle: Text(
               'O app abre como uma calculadora. Digite ${CalculatorGate.code} '
-              'e C para entrar; ${DemoMode.code} e C abre a demonstração. '
+              'e C para entrar. '
               'Vale a partir da próxima abertura.',
             ),
             value: _enabled,
             onChanged: _setEnabled,
-          ),
-          ListTile(
-            leading: const Icon(Icons.slideshow),
-            title: Text(
-              DemoMode.active ? 'Sair da demonstração' : 'Modo demonstração',
-            ),
-            subtitle: const Text(
-              'Dados fictícios para mostrar o app a alguém. Reinicia o app.',
-            ),
-            onTap: _toggleDemo,
           ),
         ],
       ),

@@ -6,7 +6,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:flutter/services.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/disguise/calculator-page.dart';
 import 'package:aupp/services/sync-extensions.dart';
 
@@ -25,15 +24,10 @@ class CalculatorGate {
   /// no recents screen or launcher shortcuts to hide from.
   static bool get enabled =>
       AppPlatform.isAndroid &&
-      (PortablePrefs.getBool(
-            PreferencesKeys.disguiseEnabled,
-          ) ??
-          false);
+      (PortablePrefs.getBool(PreferencesKeys.disguiseEnabled) ?? false);
 
   static bool isCode(String typed) =>
-      typed == code ||
-      typed == DemoMode.code ||
-      SyncExtensions.calculatorPage(typed) != null;
+      typed == code || SyncExtensions.calculatorPage(typed) != null;
   static const relockAfter = Duration(minutes: 10);
 
   static const _appChannel = MethodChannel('aupp/app');
@@ -82,25 +76,25 @@ class CalculatorGate {
   /// [until] null: unlocked while the app shows.
   static void _notifyUnlocked(DateTime? until) {
     if (!enabled) return;
-    _appChannel.invokeMethod('unlocked', {
-      'until': until?.millisecondsSinceEpoch,
-    }).catchError((_) {});
+    _appChannel
+        .invokeMethod('unlocked', {'until': until?.millisecondsSinceEpoch})
+        .catchError((_) {});
   }
 
   /// The calculator route, placed above the real app from the first frame
   /// (MaterialApp.onGenerateInitialRoutes) and pushed again on relock.
   static Route<void> route() => _route = PageRouteBuilder<void>(
-        pageBuilder: (_, __, ___) => PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, _) {
-            // Back leaves the app like a plain calculator would.
-            if (!didPop) _appChannel.invokeMethod('moveToBack');
-          },
-          child: ScaffoldMessenger(child: CalculatorPage(onCode: _onCode)),
-        ),
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
-      );
+    pageBuilder: (_, __, ___) => PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        // Back leaves the app like a plain calculator would.
+        if (!didPop) _appChannel.invokeMethod('moveToBack');
+      },
+      child: ScaffoldMessenger(child: CalculatorPage(onCode: _onCode)),
+    ),
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+  );
 
   /// The demo is built fresh on every entry, and the real app never runs in
   /// the same process as the demo: switching modes (or re-entering the demo)
@@ -112,14 +106,7 @@ class CalculatorGate {
       Navigator.of(context).push(MaterialPageRoute(builder: page));
       return;
     }
-    final wantsDemo = typed == DemoMode.code;
-    if (wantsDemo) {
-      DemoMode.enterAndRestart();
-    } else if (DemoMode.active) {
-      DemoMode.leaveAndRestart();
-    } else {
-      _unlock(context);
-    }
+    _unlock(context);
   }
 
   /// Demo start: the code was typed before the restart, so the calculator

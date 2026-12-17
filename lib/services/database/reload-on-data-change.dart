@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:aupp/casa/casa-client.dart';
-import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:flutter/widgets.dart';
 
@@ -23,9 +22,6 @@ mixin ReloadOnDataChange<T extends StatefulWidget> on State<T> {
     _schedule();
   }
 
-  /// Another device's data came in: always.
-  void _dataArrived() => _schedule();
-
   void _schedule() {
     _reloadSoon?.cancel();
     _reloadSoon = Timer(const Duration(milliseconds: 300), () async {
@@ -43,7 +39,6 @@ mixin ReloadOnDataChange<T extends StatefulWidget> on State<T> {
   void initState() {
     super.initState();
     SqliteDatabase.dataChangeNotifier.addListener(_dataChanged);
-    HybridSync.dataArrived.addListener(_dataArrived);
     // The home server says a write changed something (this device's too):
     // like a local write, never while the screen's own load runs.
     _casa = CasaClient.changes.listen((_) => _dataChanged());
@@ -54,7 +49,6 @@ mixin ReloadOnDataChange<T extends StatefulWidget> on State<T> {
     _reloadSoon?.cancel();
     _casa?.cancel();
     SqliteDatabase.dataChangeNotifier.removeListener(_dataChanged);
-    HybridSync.dataArrived.removeListener(_dataArrived);
     super.dispose();
   }
 }

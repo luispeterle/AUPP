@@ -1,8 +1,9 @@
+import 'package:path_provider/path_provider.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/services/app-platform.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
@@ -25,9 +26,7 @@ class LocalBlobs {
     final open = _table;
     if (open != null && open.isOpen) return open;
     final path = _inTable && !AppPlatform.isWeb
-        ? p.join((await DemoMode.supportDirectory()).path, 'blobs.db')
-        : DemoMode.active
-        ? '/aupp/demo-files.db'
+        ? p.join((await getApplicationSupportDirectory()).path, 'blobs.db')
         : '/aupp/files.db';
     return _table = await databaseFactory.openDatabase(
       path,
@@ -42,7 +41,7 @@ class LocalBlobs {
   }
 
   static Future<File> _file(String name) async =>
-      File(p.join((await DemoMode.supportDirectory()).path, name));
+      File(p.join((await getApplicationSupportDirectory()).path, name));
 
   static Future<Uint8List?> read(String name) async {
     if (_inTable) {
@@ -118,7 +117,7 @@ class LocalBlobs {
           row['name'] as String,
       ];
     }
-    final base = (await DemoMode.supportDirectory()).path;
+    final base = (await getApplicationSupportDirectory()).path;
     final folder = Directory(p.join(base, p.dirname('${prefix}x')));
     if (!await folder.exists()) return const [];
     final found = <(String, DateTime)>[];
