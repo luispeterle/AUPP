@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::{Contexto, gravar, ler, novo_id};
 use crate::bancos::Erro;
 
-const CHAVE: &str = "familia:lembretes";
+pub(crate) const CHAVE: &str = "familia:lembretes";
 
 /// Quantos dias à frente o Início mostra (os atrasados sempre).
 const JANELA: i64 = 7;
