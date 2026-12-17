@@ -79,6 +79,7 @@ void main() {
     );
     final inicio = await FamiliaApi.inicio();
     expect(inicio.outros.single.nome, 'Outra');
+    expect(inicio.nome, 'Teste');
     expect(inicio.humor.single.carinha, 4);
     expect(inicio.humor.single.meu, isTrue);
     expect(inicio.lembretes.single.titulo, 'Pagar a escola');
