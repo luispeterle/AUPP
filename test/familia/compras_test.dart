@@ -25,6 +25,8 @@ void main() {
     dir = await Directory.systemTemp.createTemp('api-compras');
     await createAppDatabase('${dir.path}/eu.db');
     servidor = await startApiServer({'eu': '${dir.path}/eu.db'});
+    // Connected here: a first connection inside a widget test's fake clock hangs.
+    await FamiliaApi.listarCompras();
   });
 
   tearDownAll(() async {
@@ -87,7 +89,7 @@ void main() {
     await t.runAsync(() => Future.delayed(const Duration(milliseconds: 300)));
     await t.pumpAndSettle();
     final todos = await t.runAsync(FamiliaApi.listarCompras);
-    expect(todos!.map((i) => i.nome), containsAll(['Pão', 'Leite']));
+    expect(todos!.itens.map((i) => i.nome), containsAll(['Pão', 'Leite']));
 
     await t.tap(find.text('Compras'));
     await esperar(t, () => find.byType(BottomSheet).evaluate().isNotEmpty);
@@ -106,7 +108,59 @@ void main() {
     await t.tap(find.text('Limpar'));
     await esperar(t, () => find.text('a').evaluate().isEmpty);
     final depois = await t.runAsync(FamiliaApi.listarCompras);
-    expect(depois!.where((i) => i.comprado), isEmpty);
+    expect(depois!.itens.where((i) => i.comprado), isEmpty);
+  });
+
+  testWidgets('abas: nova lista, adiciona nela, move e apaga', (t) async {
+    t.view.physicalSize = const Size(800, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(app());
+    await esperar(t, () => find.text('Compras').evaluate().isNotEmpty);
+    await t.tap(find.text('Compras'));
+    await esperar(t, () => find.text('Pão').evaluate().isNotEmpty);
+    await t.pumpAndSettle();
+
+    // Nova lista: pede o nome e abre nela.
+    await t.tap(find.text('Nova lista'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, 'Farmácia');
+    await t.tap(find.text('Criar'));
+    await esperar(t, () => find.text('Farmácia').evaluate().isNotEmpty);
+    await esperar(t, () => find.text('Pão').evaluate().isEmpty);
+
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField), 'Dipirona');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await esperar(t, () => find.text('Dipirona').evaluate().isNotEmpty);
+    final listas = (await t.runAsync(FamiliaApi.listarCompras))!.listas;
+    final farmacia = listas.firstWhere((l) => l.nome == 'Farmácia').id;
+    final daFarmacia = await t.runAsync(
+      () => FamiliaApi.listarCompras(lista: farmacia),
+    );
+    expect(daFarmacia!.itens.map((i) => i.nome), ['Dipirona']);
+
+    // Volta ao Mercado; segurar o item move para a Farmácia.
+    await t.tap(find.textContaining('Mercado'));
+    await esperar(t, () => find.text('Pão').evaluate().isNotEmpty);
+    await t.longPress(find.text('Pão'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Farmácia').last);
+    await esperar(t, () => find.text('Pão').evaluate().isEmpty);
+
+    // Segurar a aba: apagar pergunta e leva os itens junto.
+    await t.pumpAndSettle();
+    await t.longPress(find.text('Farmácia · 2'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Apagar'));
+    await esperar(t, () => find.text('Apagar Farmácia?').evaluate().isNotEmpty);
+    expect(find.text('Saem 2 itens junto.'), findsOneWidget);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Apagar').last);
+    await t.pumpAndSettle();
+    await esperar(t, () => find.textContaining('Farmácia').evaluate().isEmpty);
+    final depois = await t.runAsync(FamiliaApi.listarCompras);
+    expect(depois!.listas.map((l) => l.nome), ['Mercado']);
   });
 }
 

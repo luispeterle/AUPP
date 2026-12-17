@@ -95,6 +95,35 @@ class ItemCompra {
   );
 }
 
+/// A shopping list (a tab): the Mercado first, then the family's own.
+class ListaCompras {
+  const ListaCompras({
+    required this.id,
+    required this.nome,
+    required this.abertos,
+  });
+
+  final String id;
+  final String nome;
+
+  /// Items not bought yet.
+  final int abertos;
+
+  factory ListaCompras.fromJson(Map<String, dynamic> j) => ListaCompras(
+    id: j['id'] as String,
+    nome: j['nome'] as String,
+    abertos: j['abertos'] as int,
+  );
+}
+
+/// One list's items and every list, for the tabs.
+class Compras {
+  const Compras({required this.itens, required this.listas});
+
+  final List<ItemCompra> itens;
+  final List<ListaCompras> listas;
+}
+
 /// Today's mood of someone of the family: 1 (sad) to 5 (happy).
 class Humor {
   const Humor({
@@ -174,13 +203,25 @@ class FamiliaApi {
   static Future<InicioFamilia> inicio() async =>
       InicioFamilia.fromJson(await _call('familia.inicio'));
 
-  static Future<List<ItemCompra>> listarCompras() async => [
-    for (final i in (await _call('compras.listar'))['itens'] as List)
-      ItemCompra.fromJson(i as Map<String, dynamic>),
-  ];
+  /// The list that is always there: the Início's.
+  static const mercado = 'mercado';
 
-  static Future<void> adicionarCompra(String nome) =>
-      _call('compras.adicionar', {'nome': nome});
+  static Future<Compras> listarCompras({String lista = mercado}) async {
+    final r = await _call('compras.listar', {'lista': lista});
+    return Compras(
+      itens: [
+        for (final i in r['itens'] as List)
+          ItemCompra.fromJson(i as Map<String, dynamic>),
+      ],
+      listas: [
+        for (final l in r['listas'] as List)
+          ListaCompras.fromJson(l as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  static Future<void> adicionarCompra(String nome, {String lista = mercado}) =>
+      _call('compras.adicionar', {'nome': nome, 'lista': lista});
 
   static Future<void> marcarCompra(String id, bool comprado) =>
       _call('compras.marcar', {'id': id, 'comprado': comprado});
@@ -188,7 +229,22 @@ class FamiliaApi {
   static Future<void> apagarCompra(String id) =>
       _call('compras.apagar', {'id': id});
 
-  static Future<void> limparComprados() => _call('compras.limpar');
+  static Future<void> limparComprados({String lista = mercado}) =>
+      _call('compras.limpar', {'lista': lista});
+
+  static Future<void> moverCompra(String id, String lista) =>
+      _call('compras.mover', {'id': id, 'lista': lista});
+
+  /// The new list's id (or the one that has that name already).
+  static Future<String> novaLista(String nome) async =>
+      (await _call('compras.nova_lista', {'nome': nome}))['id'] as String;
+
+  static Future<void> renomearLista(String id, String nome) =>
+      _call('compras.renomear_lista', {'id': id, 'nome': nome});
+
+  /// Deletes the list and its items (never the Mercado).
+  static Future<void> apagarLista(String id) =>
+      _call('compras.apagar_lista', {'id': id});
 
   static Future<List<Lembrete>> listarLembretes() async => [
     for (final l in (await _call('lembretes.listar'))['lembretes'] as List)

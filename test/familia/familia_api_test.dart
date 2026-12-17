@@ -35,9 +35,36 @@ void main() {
     await dir.delete(recursive: true);
   });
 
+  test('listas de compras: cria, adiciona, move, renomeia e apaga', () async {
+    final farmacia = await FamiliaApi.novaLista('Farmácia');
+    await FamiliaApi.adicionarCompra('Dipirona', lista: farmacia);
+    await FamiliaApi.adicionarCompra('Arroz');
+    var c = await FamiliaApi.listarCompras(lista: farmacia);
+    expect(c.itens.map((i) => i.nome), ['Dipirona']);
+    expect(c.listas.map((l) => (l.nome, l.abertos)), [
+      ('Mercado', 1),
+      ('Farmácia', 1),
+    ]);
+    expect(c.listas.first.id, FamiliaApi.mercado);
+
+    final arroz = (await FamiliaApi.listarCompras()).itens.single;
+    await FamiliaApi.moverCompra(arroz.id, farmacia);
+    await FamiliaApi.renomearLista(farmacia, 'Remédios');
+    c = await FamiliaApi.listarCompras(lista: farmacia);
+    expect(c.itens, hasLength(2));
+    expect(c.listas.last.nome, 'Remédios');
+
+    await FamiliaApi.apagarLista(farmacia);
+    c = await FamiliaApi.listarCompras();
+    expect(c.listas.map((l) => l.nome), ['Mercado']);
+    expect(c.itens, isEmpty);
+  });
+
   test('compras, humor e lembretes pelo servidor', () async {
     await FamiliaApi.adicionarCompra('Leite');
-    expect((await FamiliaApi.listarCompras()).map((i) => i.nome), ['Leite']);
+    expect((await FamiliaApi.listarCompras()).itens.map((i) => i.nome), [
+      'Leite',
+    ]);
 
     await FamiliaApi.definirHumor(4, 'bem');
     final hoje = DateTime.now();

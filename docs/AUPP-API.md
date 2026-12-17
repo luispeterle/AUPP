@@ -50,7 +50,8 @@ Quem divide um espaço (fora `dinzo`) em `usuarios.json` é família; o espaço 
 |---|---|
 | `familia.pessoas`, `familia.inicio` | quem é a família; tudo o que o Início mostra num pedido |
 | `lembretes.listar`, `salvar`, `feito`, `apagar`, `dias` | os do usuário e os compartilhados com ele; `feito` devolve como era, para desfazer com `salvar`; `dias` é para o widget do calendário |
-| `compras.listar`, `adicionar`, `marcar`, `apagar`, `limpar` | a lista do casal |
+| `compras.listar`, `adicionar`, `marcar`, `apagar`, `mover`, `limpar` | os itens de uma lista (`lista`; sem ela, o Mercado); `listar` traz também as listas com quantos itens abertos |
+| `compras.nova_lista`, `renomear_lista`, `apagar_lista` | as listas do casal (`familia:compras:listas`); o Mercado é a de sempre, a do Início, e não se apaga |
 | `humor.definir`, `humor.hoje` | o de hoje (dia de São Paulo) de cada um |
 
 ## Backups
