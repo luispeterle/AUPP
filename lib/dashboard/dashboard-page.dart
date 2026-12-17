@@ -41,7 +41,6 @@ import 'package:aupp/api/api-client.dart';
 import 'package:aupp/familia/compras-card.dart';
 import 'package:aupp/familia/familia-api.dart';
 import 'package:aupp/familia/humor-card.dart';
-import 'package:aupp/familia/lembrete-dialog.dart';
 import 'package:aupp/familia/lembretes-page.dart';
 
 import 'dashboard-data.dart';
@@ -783,16 +782,6 @@ class DashboardPageState extends State<DashboardPage> {
               style: theme.textTheme.bodySmall,
             ),
           if (familia != null) ...[
-            IconButton(
-              visualDensity: VisualDensity.compact,
-              tooltip: 'Novo lembrete',
-              icon: const Icon(Icons.add_alert_outlined),
-              onPressed: () async {
-                if (await salvarComDialogo(context, outros: outros)) {
-                  _loadFamilia();
-                }
-              },
-            ),
             IconButton(
               visualDensity: VisualDensity.compact,
               tooltip: 'Lembretes',
