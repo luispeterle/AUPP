@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -917,7 +918,14 @@ class _DinzoSyncPageState extends State<DinzoSyncPage> {
   Future<void> _apply() async {
     setState(() => _applying = true);
     try {
-      final result = await DinzoSyncService.apply(_prepared!);
+      final result = await Ocupado.rodar(
+        context,
+        () => DinzoSyncService.apply(_prepared!),
+      );
+      if (result == null) {
+        if (mounted) setState(() => _applying = false);
+        return;
+      }
       DinzoAutoSync.clear();
       if (!mounted) return;
       await showDialog(

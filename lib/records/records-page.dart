@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/api/api-trabalhos.dart';
 import 'package:aupp/people/spaces.dart';
@@ -249,14 +250,16 @@ class TabRecordsState extends State<TabRecords> {
 
     // Batch delete in database
     try {
-      // Deleted Dinzo imports must not come back on the next sync.
-      final dinzoIds = <String>[];
-      for (final id in idsToDelete) {
-        final record = await ServiceConfig.database.getRecordById(id);
-        if (record?.dinzoId != null) dinzoIds.add(record!.dinzoId!);
-      }
-      await DinzoSyncService.ignoreDeleted(dinzoIds);
-      await ServiceConfig.database.deleteRecordsInBatch(idsToDelete);
+      await Ocupado.rodar(context, () async {
+        // Deleted Dinzo imports must not come back on the next sync.
+        final dinzoIds = <String>[];
+        for (final id in idsToDelete) {
+          final record = await ServiceConfig.database.getRecordById(id);
+          if (record?.dinzoId != null) dinzoIds.add(record!.dinzoId!);
+        }
+        await DinzoSyncService.ignoreDeleted(dinzoIds);
+        await ServiceConfig.database.deleteRecordsInBatch(idsToDelete);
+      });
       // Refresh list after deletion complete
       if (mounted) {
         await _controller.updateRecurrentRecordsAndFetchRecords();
@@ -330,9 +333,12 @@ class TabRecordsState extends State<TabRecords> {
 
     try {
       // Batch update wallet IDs (skips transfers with filter in DB)
-      await ServiceConfig.database.updateRecordWalletInBatch(
-        idsToMove,
-        chosenWallet.id,
+      await Ocupado.rodar(
+        context,
+        () => ServiceConfig.database.updateRecordWalletInBatch(
+          idsToMove,
+          chosenWallet.id,
+        ),
       );
       // Refresh list after all updates complete
       if (mounted) {
@@ -369,17 +375,19 @@ class TabRecordsState extends State<TabRecords> {
     if (mounted) _exitSelectMode();
 
     var changed = 0;
-    for (final id in ids) {
-      final record = await ServiceConfig.database.getRecordById(id);
-      if (record == null || record.isHidden == hide) continue;
-      if (hide) {
-        record.tags.add(Record.hiddenTag);
-      } else {
-        record.tags.remove(Record.hiddenTag);
+    await Ocupado.rodar(context, () async {
+      for (final id in ids) {
+        final record = await ServiceConfig.database.getRecordById(id);
+        if (record == null || record.isHidden == hide) continue;
+        if (hide) {
+          record.tags.add(Record.hiddenTag);
+        } else {
+          record.tags.remove(Record.hiddenTag);
+        }
+        await ServiceConfig.database.updateRecordById(id, record);
+        changed++;
       }
-      await ServiceConfig.database.updateRecordById(id, record);
-      changed++;
-    }
+    });
 
     if (!mounted) return;
     await _controller.updateRecurrentRecordsAndFetchRecords();
