@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use chrono::{DateTime, NaiveDate, Utc};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -70,10 +70,14 @@ pub fn hoje_em(agora: DateTime<Utc>) -> NaiveDate {
     agora.with_timezone(&chrono_tz::America::Sao_Paulo).date_naive()
 }
 
-/// O JSON guardado em [chave] nas `space_prefs`; sem ele, o vazio.
+/// O JSON guardado em [chave] nas `space_prefs`; sem ele, o vazio. Ilegível é erro: gravar por cima apagaria o que
+/// estava lá.
 pub fn ler<T: DeserializeOwned + Default>(con: &Connection, chave: &str) -> Result<T, Erro> {
-    let texto: Option<String> = con.query_row("SELECT value FROM space_prefs WHERE key = ?1", [chave], |r| r.get(0)).ok().flatten();
-    Ok(texto.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
+    let texto: Option<String> = con.query_row("SELECT value FROM space_prefs WHERE key = ?1", [chave], |r| r.get(0)).optional()?.flatten();
+    match texto {
+        None => Ok(T::default()),
+        Some(t) => serde_json::from_str(&t).map_err(|e| Erro::Argumento(format!("{chave} ilegível: {e}"))),
+    }
 }
 
 pub fn gravar<T: Serialize>(con: &Connection, chave: &str, valor: &T) -> Result<(), Erro> {

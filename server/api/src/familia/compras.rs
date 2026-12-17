@@ -258,6 +258,15 @@ mod testes {
     }
 
     #[test]
+    fn lista_ilegivel_da_erro_e_nao_e_apagada() {
+        let con = banco();
+        con.execute("INSERT INTO space_prefs (key, value) VALUES (?1, 'estragado')", [CHAVE]).unwrap();
+        assert!(adicionar(&con, &ctx("ana"), "Leite", MERCADO).is_err());
+        let v: String = con.query_row("SELECT value FROM space_prefs WHERE key = ?1", [CHAVE], |r| r.get(0)).unwrap();
+        assert_eq!(v, "estragado");
+    }
+
+    #[test]
     fn itens_de_antes_sao_do_mercado() {
         let con = banco();
         gravar(&con, CHAVE, &json!([{"id": "a", "nome": "Leite", "comprado": false, "por": "ana", "em": "2027-01-01T00:00:00Z"}])).unwrap();
