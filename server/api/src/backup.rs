@@ -20,7 +20,7 @@ use crate::bancos::{Erro, VERSAO};
 pub const APARELHO: &str = "servidor";
 /// `currentIterations` do app.
 pub const VOLTAS: u32 = 600_000;
-/// `HybridSync.dataCompat` de quando o formato foi copiado.
+/// A versão de compatibilidade do formato (a do app quando ele foi copiado).
 pub const COMPAT: i64 = 24;
 pub const GUARDAR: usize = 30;
 

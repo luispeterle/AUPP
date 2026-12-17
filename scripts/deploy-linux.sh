@@ -1,7 +1,7 @@
 #!/bin/sh
 # Standard Linux deploy: compiles the release, installs it and registers it in
 # the app launcher of this computer. Run this again to update. The data stays
-# apart: ~/Documents/aupp holds the database, so never install there.
+# apart: ~/Documents/aupp holds the backups, so never install there.
 #
 # Optional private/build.env sets AUPP_INSTALL_DIR and AUPP_BUILD_ARGS.
 set -eu

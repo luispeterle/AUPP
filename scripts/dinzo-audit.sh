@@ -4,11 +4,11 @@
 # the Dinzo ids repeated in the data, and the Dinzo money against the
 # wallets. Reads the Dinzo (about 70 requests); never writes the real files.
 #   scripts/dinzo-audit.sh            the computer's data
-#   scripts/dinzo-audit.sh <db>       another movements.db (e.g. the phone's)
+#   scripts/dinzo-audit.sh <db>       another space's database (bancos/<espaço>.db)
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
-database="${1:-$HOME/Documents/aupp/movements.db}"
+database="${1:-$HOME/.local/share/aupp-api/bancos/eu.db}"
 support="$HOME/.local/share/app.aupp"
 [ -f "$database" ] || { echo "No database at $database"; exit 1; }
 

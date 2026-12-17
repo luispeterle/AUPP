@@ -194,7 +194,7 @@ mod testes {
     }
 
     fn teste_abc() -> serde_json::Value {
-        serde_json::json!({"teste": {"auth": sha256_hex("abc"), "scopes": ["eu", "p-teste"], "keys": {}}})
+        serde_json::json!({"teste": {"auth": sha256_hex("abc"), "scopes": ["eu", "p-teste"]}})
     }
 
     fn login(a: &Acesso, user: &str, auth: &str) -> Result<RespostaLogin, FalhaLogin> {

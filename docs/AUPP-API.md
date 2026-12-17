@@ -26,27 +26,25 @@ Compila, instala o binário e reinicia o serviço. Não mexe nos bancos.
 ## Primeira vez
 
 1. Os usuários: `cp private/web_users.json ~/.local/share/aupp-api/usuarios.json`.
-2. Os bancos: com o app fechado, **cópia** (nunca mover) de cada banco para `bancos/`:
-   `cp ~/Documents/aupp/movements.db ~/.local/share/aupp-api/bancos/eu.db` e o de cada outro espaço com o nome dele.
-3. O túnel, uma vez (precisa do navegador):
+2. Os bancos em `~/.local/share/aupp-api/bancos/<espaço>.db` (de um backup, abaixo).
+3. Os segredos em `~/.config/aupp/segredos`: `dinzo.txt`, `brapi.txt`, `sec.txt`, `worker.txt`, `r2.txt` e `chaves/<espaço>.txt`.
+4. O túnel, uma vez:
 
    ```bash
-   cloudflared tunnel login              # escolher a zona do domínio do AUPP
-   cloudflared tunnel create aupp-api
+   cloudflared tunnel create --credentials-file ~/.config/aupp/segredos/cloudflared/aupp-api.json aupp-api
    cloudflared tunnel route dns aupp-api "$API_HOST"
-   mkdir -p ~/.config/aupp/segredos/cloudflared
-   mv ~/.cloudflared/cert.pem ~/.config/aupp/segredos/cloudflared/
-   mv ~/.cloudflared/<id do túnel>.json ~/.config/aupp/segredos/cloudflared/aupp-api.json
+   cp ~/.cloudflared/cert.pem ~/.config/aupp/segredos/cloudflared/
    systemctl --user enable --now aupp-api-tunel
    curl -s "https://$API_HOST/v1/health"   # ok
    ```
 
-## Usar no app (fase 1, antes da virada)
+## No app
 
-Sem a opção, o app usa o banco local como sempre. Para apontar um app para o servidor:
+As compilações (`scripts/deploy-linux.sh`, `scripts/build-apk.sh`, `server/sync/deploy.sh`) levam `AUPP_API` e `AUPP_SERVER` de `private/sync.env`. O app pede usuário e senha na primeira vez.
 
-- compilar com `--dart-define=AUPP_API=https://$API_HOST`, ou gravar a preferência `apiServidor`;
-- o token da sessão no cofre do sistema (`apiToken`): `curl -s -XPOST https://$API_HOST/v1/login -H 'content-type: application/json' -d '{"user":"…","auth":"…","device":"app"}'`, onde `auth` é o que o login do app deriva da senha. O login de verdade pelo app vem na fase 4.
+## Backups
+
+Um por dia, de madrugada, por espaço, cifrado com a chave do espaço, no R2 pelo Worker (`aupp_backup_<dia>_servidor.enc`). O Worker não deixa apagar um backup com menos de 90 dias. Para abrir: PBKDF2-SHA256 da chave com o `salt` e `iter` do arquivo, AES-256-GCM com o `header` como dado associado, gzip; dentro, 4 bytes com o tamanho das preferências, elas e o banco.
 
 ## Trocar de máquina
 
