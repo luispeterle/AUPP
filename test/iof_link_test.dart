@@ -66,6 +66,48 @@ void main() {
     expect(IofLink.looksLikeIof(record(-1, 'Biofarma', software, 1)), isFalse);
   });
 
+  test('IOF que não vem de compra fica sem o botão', () {
+    for (final t in [
+      'IOF de Atraso',
+      'IOF Rotativo',
+      'IOF de Rotativo',
+      'IOF Complementar por Renegociação',
+      'IOF Financiamento',
+      'IOF Saque',
+    ]) {
+      expect(
+        IofLink.canLink(record(-1, t, impostos, 1, id: 1)),
+        isFalse,
+        reason: t,
+      );
+    }
+    for (final t in [
+      'IOF de Compra Internacional',
+      'IOF Gerado por Compra em Moeda Estrangeira',
+    ]) {
+      expect(
+        IofLink.canLink(record(-1, t, impostos, 1, id: 1)),
+        isTrue,
+        reason: t,
+      );
+    }
+  });
+
+  test('"IOF de Volta" do Nubank é sugerido como estorno do IOF', () {
+    final compra = record(-29.95, 'Cloudflare', software, 16, id: 1);
+    final iof = record(
+      -1.05,
+      'IOF de Compra Internacional',
+      impostos,
+      16,
+      id: 2,
+    );
+    final volta = record(1.05, 'IOF de Volta de Cloudflare', outros, 16, id: 3);
+    RefundLink.markSuggestions([compra, iof, volta]);
+    expect(volta.refundSuggestion, same(iof));
+    expect(IofLink.canLink(volta), isFalse);
+  });
+
   test('compras de 2 dias antes a 2 depois, o mesmo dia primeiro', () {
     final iof = record(-0.35, 'IOF', impostos, 10, id: 1);
     final antes2 = record(-10, 'Antes 2', software, 8, id: 2);
