@@ -110,8 +110,6 @@ impl Pessoas {
 pub struct DoEspaco<'a> {
     pub pessoas: &'a Pessoas,
     pub principal: String,
-    /// Os espaços que este servidor guarda (`Spaces.here`).
-    pub espacos: Vec<String>,
 }
 
 impl DoEspaco<'_> {
@@ -131,11 +129,6 @@ impl DoEspaco<'_> {
     /// `includes`.
     pub fn inclui(&self, conta: Option<&str>) -> bool {
         !self.pessoas.varias() || self.pessoas.dona_da_conta(conta) == self.principal
-    }
-
-    /// `installSees`.
-    pub fn aqui_ve(&self, conta: Option<&str>) -> bool {
-        !self.pessoas.varias() || self.espacos.contains(&self.pessoas.dona_da_conta(conta))
     }
 
     /// `visibleTransactions`.
@@ -205,20 +198,12 @@ mod testes {
     #[test]
     fn compradora_so_quando_nao_e_a_dona() {
         let p = pessoas();
-        let eu = DoEspaco {
-            pessoas: &p,
-            principal: "eu".into(),
-            espacos: vec!["eu".into(), "p-1".into()],
-        };
+        let eu = DoEspaco { pessoas: &p, principal: "eu".into() };
         assert_eq!(eu.compradora(Some("card"), Some("1234")).as_deref(), Some("Ana"));
         assert_eq!(eu.compradora(Some("card"), Some("9999")), None);
         assert_eq!(eu.pessoa_de(Some("c6")).as_deref(), Some("p-1"));
         assert!(!eu.inclui(Some("c6")));
-        let ana = DoEspaco {
-            pessoas: &p,
-            principal: "p-1".into(),
-            espacos: vec!["p-1".into()],
-        };
+        let ana = DoEspaco { pessoas: &p, principal: "p-1".into() };
         assert!(ana.inclui(Some("c6")));
         assert_eq!(ana.pessoa_de(Some("c6")), None);
     }
