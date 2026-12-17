@@ -150,23 +150,6 @@ class MainActivity : FlutterFragmentActivity() {
                     // without finishing it.
                     moveTaskToBack(true)
                     result.success(null)
-                } else if (call.method == "syncRunning") {
-                    // Fork: keep the process alive while a sync runs.
-                    try {
-                        SyncForegroundService.update(
-                            applicationContext,
-                            call.argument<String>("text"),
-                            call.argument<Int>("done"),
-                            call.argument<Int>("total"),
-                        )
-                        result.success(true)
-                    } catch (e: Exception) {
-                        // Android may refuse (app not in the foreground).
-                        result.success(false)
-                    }
-                } else if (call.method == "syncDone") {
-                    SyncForegroundService.stop(applicationContext)
-                    result.success(null)
                 } else if (call.method == "restart") {
                     result.success(null)
                     val launch = packageManager.getLaunchIntentForPackage(packageName)

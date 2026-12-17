@@ -301,7 +301,7 @@ class DinzoSyncService {
       'Sem chave da Dinzo: ponte='
       '${ServiceConfig.sharedPreferences?.getBool(PreferencesKeys.dinzoBridge)} '
       'servidor=${Worker.server != null} '
-      'sessão=${Secrets.cached(Secrets.syncToken) != null}',
+      'sessão=${Secrets.cached(Secrets.workerToken) != null}',
     );
     return 'Chave da API não configurada';
   }

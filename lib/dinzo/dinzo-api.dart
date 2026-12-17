@@ -170,7 +170,7 @@ class DinzoApi {
     final uri = Uri.parse('$base$path').replace(queryParameters: query);
     final request = http.Request(method, uri)
       ..headers['Authorization'] =
-          'Bearer ${_bridge ? Secrets.cached(Secrets.syncToken) : apiKey}'
+          'Bearer ${_bridge ? Secrets.cached(Secrets.workerToken) : apiKey}'
       // The MCP endpoint answers JSON-RPC as a server-sent event.
       ..headers['Accept'] = path == '/mcp'
           ? 'application/json, text/event-stream'

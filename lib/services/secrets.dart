@@ -1,39 +1,24 @@
 import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/services/logger.dart';
-import 'package:aupp/services/service-config.dart';
-import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Secrets in the system's vault (Android Keystore, libsecret on Linux), not
 /// in the preferences file, which is plain text on disk. Loaded once at
 /// start ([load]) so they can be read without waiting ([cached]). Never in
-/// backups, snapshots, logs or the change log.
+/// backups, logs or the change log.
 class Secrets {
   Secrets._();
 
   static final _logger = Logger.withClass(Secrets);
 
-  /// The key (or password) that seals the sync snapshots.
-  static const syncKey = 'syncKey';
-
-  /// The session of this install on the home server.
+  /// The session of this install on the AUPP API.
   static const apiToken = 'apiToken';
 
-  /// The token of this device on the sync server.
-  static const syncToken = 'syncToken';
-
-  /// Cloudflare Access service token of this device (optional).
-  static const accessId = 'accessId';
-  static const accessSecret = 'accessSecret';
+  /// The session on the Worker (the statement while the AUPP API is off).
+  static const workerToken = 'workerToken';
 
   /// The Dinzo API key, when the app calls the Dinzo itself.
   static const dinzoKey = 'dinzoKey';
-
-  /// Where each one lived before ([migrateFromPreferences]).
-  static const _legacy = {
-    syncKey: 'hybridSyncPassword',
-    dinzoKey: PreferencesKeys.dinzoApiKey,
-  };
 
   static const _storage = FlutterSecureStorage();
 
@@ -51,8 +36,7 @@ class Secrets {
   static DateTime Function() clock = DateTime.now;
   static final Map<String, String> _cache = {};
 
-  /// False when the vault could not be read or written: the old places stay
-  /// in use and the sync server cannot be turned on.
+  /// False when the vault could not be read or written.
   static bool available = true;
 
   static Future<void> load() async {
@@ -80,22 +64,17 @@ class Secrets {
     }
   }
 
-  /// The value, from the vault, else from where it lived before migrating.
+  /// The value in the vault.
   static String? cached(String name) {
-    // The browser never keeps the Dinzo key, nor reads the old places.
-    if (AppPlatform.isWeb) return name == dinzoKey ? null : _cache[name];
+    // The browser never keeps the Dinzo key.
+    if (AppPlatform.isWeb && name == dinzoKey) return null;
     final value = _cache[name];
-    if (value != null && value.isNotEmpty) return value;
-    final legacy = _legacy[name];
-    if (legacy == null) return null;
-    final old = ServiceConfig.sharedPreferences?.getString(legacy);
-    return old == null || old.isEmpty ? null : old;
+    return value == null || value.isEmpty ? null : value;
   }
 
   static Future<String?> read(String name) async => cached(name);
 
-  /// Stores [value] (null removes it) in the vault and takes it out of its
-  /// old place. Throws [StateError] when the vault is not available.
+  /// Stores [value] (null removes it) in the vault. Throws [StateError] when the vault is not available.
   static Future<void> write(String name, String? value) async {
     if (!available) throw StateError('Sem cofre de senhas no sistema');
     if (AppPlatform.isWeb && name == dinzoKey) return;
@@ -118,8 +97,6 @@ class Secrets {
       _logger.handle(e, st, 'The system vault could not be written');
       throw StateError('Sem cofre de senhas no sistema');
     }
-    final legacy = _legacy[name];
-    if (legacy != null) await ServiceConfig.sharedPreferences?.remove(legacy);
   }
 
   /// Everything in the vault goes (the browser's way out).
@@ -130,24 +107,5 @@ class Secrets {
       _logger.handle(e, st, 'The system vault could not be cleared');
     }
     _cache.clear();
-  }
-
-  /// Moves the secrets that lived in the preferences into the vault. Kept
-  /// where they were if the vault fails, so nothing stops working.
-  static Future<void> migrateFromPreferences() async {
-    if (!available) return;
-    for (final MapEntry(key: name, value: legacy) in _legacy.entries) {
-      final old = ServiceConfig.sharedPreferences?.getString(legacy);
-      if (old == null || old.isEmpty) continue;
-      if (_cache[name] != null && _cache[name]!.isNotEmpty) {
-        await ServiceConfig.sharedPreferences?.remove(legacy);
-        continue;
-      }
-      try {
-        await write(name, old);
-      } on StateError {
-        return;
-      }
-    }
   }
 }

@@ -13,31 +13,12 @@ void main() {
 
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
-    SharedPreferences.setMockInitialValues({
-      'hybridSyncPassword': 'senha-de-teste-bem-comprida',
-      PreferencesKeys.dinzoApiKey: 'dz_live_teste',
-    });
+    SharedPreferences.setMockInitialValues({});
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
     await Secrets.load();
   });
 
-  test('migrates the password and the Dinzo key out of preferences', () async {
-    await Secrets.migrateFromPreferences();
-    final prefs = ServiceConfig.sharedPreferences!;
-    expect(prefs.getString('hybridSyncPassword'), isNull);
-    expect(prefs.getString(PreferencesKeys.dinzoApiKey), isNull);
-    expect(await Secrets.read(Secrets.syncKey), 'senha-de-teste-bem-comprida');
-    expect(await Secrets.read(Secrets.dinzoKey), 'dz_live_teste');
-    // What reads them sees the same values.
-    expect(DinzoSyncService.apiKey, 'dz_live_teste');
-  });
-
-  test('before migrating, the old place still works', () {
-    expect(DinzoSyncService.apiKey, 'dz_live_teste');
-  });
-
   test('setting the Dinzo key writes the vault only', () async {
-    await Secrets.migrateFromPreferences();
     await DinzoSyncService.setApiKey('dz_live_outra');
     expect(await Secrets.read(Secrets.dinzoKey), 'dz_live_outra');
     expect(

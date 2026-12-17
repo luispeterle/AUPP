@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 import 'package:aupp/dinzo/dinzo-auto-sync.dart';
-import 'package:aupp/services/preferences-backup-service.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 
 /// A source of records that lives outside this repository and syncs next to
@@ -41,10 +40,7 @@ abstract class SyncExtension {
 class SyncExtensions {
   static final List<SyncExtension> all = [];
 
-  static void add(SyncExtension extension) {
-    all.add(extension);
-    extension.portablePrefs.forEach(PreferencesBackupService.registerPortable);
-  }
+  static void add(SyncExtension extension) => all.add(extension);
 
   static bool isPortablePref(String key) =>
       all.any((e) => e.portablePrefs.containsKey(key));

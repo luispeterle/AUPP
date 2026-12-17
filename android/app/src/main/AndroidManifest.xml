@@ -21,13 +21,8 @@
          network. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Fork: sync notifications (Dinzo and other syncs). -->
+    <!-- Fork: the notification of the unlocked disguise. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-    <!-- Fork: the sync keeps running with the phone locked / app in the
-         background (SyncForegroundService). -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
-    <uses-permission android:name="android.permission.WAKE_LOCK"/>
 
     <!-- No Android auto backup: the database, the preferences and the
          vault's keys would leave the phone unencrypted (Google Drive). The
@@ -127,10 +122,6 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/aupp_calendar_widget_info" />
         </receiver>
-        <service
-            android:name=".SyncForegroundService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
