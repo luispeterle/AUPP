@@ -59,6 +59,13 @@ pub fn rotas(estado: Arc<Estado>) -> Router {
         .route("/v1/ws", get(ws::conectar))
         .route("/v1/ext/{*resto}", axum::routing::any(relay::rota))
         .with_state(estado)
+        // O app web vem de outro endereço. Qualquer origem: a sessão vai num cabeçalho, nunca em cookie.
+        .layer(
+            tower_http::cors::CorsLayer::new()
+                .allow_origin(tower_http::cors::Any)
+                .allow_methods([axum::http::Method::GET, axum::http::Method::POST])
+                .allow_headers([axum::http::header::CONTENT_TYPE, axum::http::header::AUTHORIZATION]),
+        )
 }
 
 /// O IP de quem pede: o que a Cloudflare diz, ou o do socket (direto, sem túnel).

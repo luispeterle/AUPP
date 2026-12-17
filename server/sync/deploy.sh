@@ -26,7 +26,8 @@ git -C ../.. worktree add --detach "$work/aupp" HEAD >/dev/null
   cd "$work/aupp"
   [ ! -e pubspec_overrides.yaml ] || { echo "Cópia limpa com override privado"; exit 1; }
   flutter build web --wasm --release --no-web-resources-cdn \
-    --dart-define=AUPP_SERVER="https://$WEB_HOST"
+    --dart-define=AUPP_SERVER="https://$WEB_HOST" \
+    --dart-define=AUPP_API="https://${API_HOST:?API_HOST vazio em private/sync.env}"
 )
 # Nothing private may be in what goes public: the extensions must be the
 # public stub of the clean checkout, not the ones in private/.
