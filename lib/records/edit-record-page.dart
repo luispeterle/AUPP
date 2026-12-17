@@ -6,6 +6,7 @@ import 'package:aupp/budget_plan/budget-plan.dart';
 import 'package:aupp/budget_plan/budget-plan-groups.dart'
     show showBudgetGroupPicker;
 import 'package:aupp/budget_plan/budget-plan-page.dart';
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/components/known-tags.dart';
 import 'package:aupp/helpers/title-case.dart';
 import 'package:aupp/dinzo/split-payment.dart';
@@ -2166,7 +2167,8 @@ class EditRecordPageState extends State<EditRecordPage> {
                   return deleteDialog.build(context);
                 },
               );
-              if (continueDelete) {
+              if (continueDelete != true || !context.mounted) return;
+              await Ocupado.rodar(context, () async {
                 if (_singleOccurrencePattern != null) {
                   final patternId = _singleOccurrencePattern!.id!;
                   await database.deleteFutureRecordsByPatternId(
@@ -2193,7 +2195,7 @@ class EditRecordPageState extends State<EditRecordPage> {
                   await database.deleteRecurrentRecordPatternById(patternId);
                 }
                 Navigator.pop(context);
-              }
+              });
             },
           ),
         ),
@@ -2374,7 +2376,7 @@ class EditRecordPageState extends State<EditRecordPage> {
           ? null
           : FloatingActionButton(
               heroTag: null,
-              onPressed: () async {
+              onPressed: () => Ocupado.rodar(context, () async {
                 _resolvePendingAmountExpression();
                 if (_formKey.currentState!.validate()) {
                   if (_isEditableOccurrence) {
@@ -2412,7 +2414,7 @@ class EditRecordPageState extends State<EditRecordPage> {
                     await addOrUpdateRecord();
                   }
                 }
-              },
+              }),
               tooltip: 'Salvar',
               child: Semantics(
                 identifier: 'save-button',

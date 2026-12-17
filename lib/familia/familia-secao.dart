@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:flutter/material.dart';
 
 /// A section of the Início: the title (tappable when [onTitulo] is given),
@@ -54,15 +55,20 @@ class FamiliaSecao extends StatelessWidget {
   }
 }
 
-/// Runs a change on the server; without it, says so at the bottom.
+/// Runs a change on the server with the screen locked (see [Ocupado]);
+/// without the server, says so at the bottom. False also when another change
+/// was still running.
 Future<bool> mudarNoServidor(
   BuildContext context,
   Future<void> Function() mudar,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   try {
-    await mudar();
-    return true;
+    return await Ocupado.rodar(context, () async {
+          await mudar();
+          return true;
+        }) ??
+        false;
   } catch (_) {
     messenger?.showSnackBar(
       const SnackBar(content: Text('Sem conexão com o servidor')),

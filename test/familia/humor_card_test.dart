@@ -1,6 +1,7 @@
 // Today's mood on the Início, against the real AUPP API (made-up people).
 import 'dart:io';
 
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/familia/familia-api.dart';
 import 'package:aupp/familia/humor-card.dart';
 import 'package:aupp/people/spaces.dart';
@@ -60,6 +61,26 @@ void main() {
     expect(humor.single.carinha, 4);
     expect(humor.single.como, 'Dengosinho');
     expect(humor.single.nota, isNull);
+  });
+
+  testWidgets('tocar numa carinha trava a tela até o servidor responder', (
+    t,
+  ) async {
+    var mudou = false;
+    await t.pumpWidget(app(const [], () => mudou = true));
+    await t.tap(find.text('🥰'));
+    await t.pump();
+    await t.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(Ocupado.rodando, isTrue);
+    for (var i = 0; i < 100 && !mudou; i++) {
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
+      await t.pump();
+    }
+    expect(mudou, isTrue);
+    await t.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(Ocupado.rodando, isFalse);
   });
 
   testWidgets('mostra o humor da outra pessoa', (t) async {

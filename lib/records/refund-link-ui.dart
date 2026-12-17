@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/components/category_icon_circle.dart';
 import 'package:aupp/components/info-tip.dart';
 import 'package:aupp/helpers/datetime-utility-functions.dart';
@@ -101,115 +102,119 @@ class _RefundLinkTileState extends State<RefundLinkTile> {
   }
 
   Future<void> _unlink() async {
-    await RefundLink.unlink(widget.record);
-    if (!mounted) return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      const SnackBar(content: Text('Estorno desvinculado')),
-    );
+    final feito = await Ocupado.rodar(context, () async {
+      await RefundLink.unlink(widget.record);
+      return true;
+    });
+    if (feito != true || !mounted) return;
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(const SnackBar(content: Text('Estorno desvinculado')));
     Navigator.of(context).maybePop();
   }
 }
 
 /// Lists the expenses [refund] may undo (its amount or more, the same
 /// amount first) and returns the one chosen.
-Future<Record?> pickRefundExpense(BuildContext context, Record refund) =>
-    showModalBottomSheet<Record>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.7,
-        maxChildSize: 0.95,
-        builder: (context, scroll) => FutureBuilder<List<Record>>(
-          future: RefundLink.candidates(refund),
-          builder: (context, snapshot) {
-            final items = snapshot.data;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-                  child: Text(
-                    'De qual gasto é este estorno?',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                  child: Text(
-                    '${formatMoney(refund.value ?? 0)} em '
-                    '${getDateStr(refund.dateTime)}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-                const Divider(height: 1),
-                Expanded(
-                  child: items == null
-                      ? const Center(child: CircularProgressIndicator())
-                      : items.isEmpty
-                      ? const Center(child: Text('Nenhum gasto possível'))
-                      : ListView.separated(
-                          controller: scroll,
-                          itemCount: items.length,
-                          separatorBuilder: (_, _) =>
-                              const Divider(height: 1, indent: 64),
-                          itemBuilder: (context, i) {
-                            final e = items[i];
-                            final same =
-                                ((e.value ?? 0) + (refund.value ?? 0)).abs() <
-                                0.005;
-                            return ListTile(
-                              leading: _icon(e),
-                              title: Text(
-                                e.title ?? e.category?.name ?? '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                '${getDateStr(e.dateTime)} · '
-                                '${e.category?.name ?? ''}',
-                              ),
-                              trailing: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    formatMoney(e.value ?? 0),
-                                    style: TextStyle(
-                                      fontWeight: same
-                                          ? FontWeight.w700
-                                          : FontWeight.w400,
-                                      color: getRecordAmountColor(
-                                        e,
-                                        Theme.of(context).brightness,
-                                      ),
-                                    ),
+Future<Record?> pickRefundExpense(
+  BuildContext context,
+  Record refund,
+) => showModalBottomSheet<Record>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (context) => DraggableScrollableSheet(
+    expand: false,
+    initialChildSize: 0.7,
+    maxChildSize: 0.95,
+    builder: (context, scroll) => FutureBuilder<List<Record>>(
+      future: RefundLink.candidates(refund),
+      builder: (context, snapshot) {
+        final items = snapshot.data;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+              child: Text(
+                'De qual gasto é este estorno?',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                '${formatMoney(refund.value ?? 0)} em '
+                '${getDateStr(refund.dateTime)}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: items == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : items.isEmpty
+                  ? const Center(child: Text('Nenhum gasto possível'))
+                  : ListView.separated(
+                      controller: scroll,
+                      itemCount: items.length,
+                      separatorBuilder: (_, _) =>
+                          const Divider(height: 1, indent: 64),
+                      itemBuilder: (context, i) {
+                        final e = items[i];
+                        final same =
+                            ((e.value ?? 0) + (refund.value ?? 0)).abs() <
+                            0.005;
+                        return ListTile(
+                          leading: _icon(e),
+                          title: Text(
+                            e.title ?? e.category?.name ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            '${getDateStr(e.dateTime)} · '
+                            '${e.category?.name ?? ''}',
+                          ),
+                          trailing: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                formatMoney(e.value ?? 0),
+                                style: TextStyle(
+                                  fontWeight: same
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                                  color: getRecordAmountColor(
+                                    e,
+                                    Theme.of(context).brightness,
                                   ),
-                                  // Already refunded in part: what came back.
-                                  if (e.refundLink != null)
-                                    Text(
-                                      '−${formatMoney(-(e.value ?? 0) - RefundLink.leftOf(e))} '
-                                      'de reembolsos',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: _green,
-                                      ),
-                                    ),
-                                ],
+                                ),
                               ),
-                              onTap: () => Navigator.pop(context, e),
-                            );
-                          },
-                        ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
+                              // Already refunded in part: what came back.
+                              if (e.refundLink != null)
+                                Text(
+                                  '−${formatMoney(-(e.value ?? 0) - RefundLink.leftOf(e))} '
+                                  'de reembolsos',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: _green,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          onTap: () => Navigator.pop(context, e),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        );
+      },
+    ),
+  ),
+);
 
 Widget _icon(Record r) => CategoryIconCircle(
   circleSize: 36,
@@ -246,7 +251,12 @@ Future<bool> linkRefund(
     if (answer != _Answer.link) return false;
     break;
   }
-  await RefundLink.link(refund, expense);
+  if (!context.mounted) return false;
+  final feito = await Ocupado.rodar(context, () async {
+    await RefundLink.link(refund, expense!);
+    return true;
+  });
+  if (feito != true) return false;
   messenger?.showSnackBar(
     const SnackBar(content: Text('Vinculado como estorno')),
   );
@@ -352,12 +362,7 @@ class _RefundLinkDialog extends StatelessWidget {
                 padding: const EdgeInsets.only(left: 18),
                 child: Icon(Icons.arrow_downward, size: 18, color: muted),
               ),
-              row(
-                refund,
-                whole
-                    ? 'Estorno'
-                    : 'Reembolso parcial',
-              ),
+              row(refund, whole ? 'Estorno' : 'Reembolso parcial'),
               const SizedBox(height: 16),
               Text(
                 whole

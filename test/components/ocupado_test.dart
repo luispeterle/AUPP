@@ -73,8 +73,7 @@ void main() {
     await t.pump();
     await t.pump();
     final barreiras = t.widgetList<ModalBarrier>(find.byType(ModalBarrier));
-    final cor = barreiras.last.color;
-    expect(cor == null || cor.a == 0, isTrue);
+    expect(barreiras.every((b) => b.color == null || b.color!.a == 0), isTrue);
     acao.complete();
     await r;
     await t.pumpAndSettle();
@@ -93,15 +92,76 @@ void main() {
     expect(Ocupado.rodando, isFalse);
   });
 
-  testWidgets('voltar não fecha', (t) async {
+  /// A second page over the home, its context in [ctx].
+  Future<void> abrirPagina(WidgetTester t) async {
     await t.pumpWidget(app());
+    Navigator.of(ctx).push(
+      MaterialPageRoute<void>(
+        builder: (c) {
+          ctx = c;
+          return const Scaffold(body: Text('Página'));
+        },
+      ),
+    );
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('voltar não fecha a página', (t) async {
+    await abrirPagina(t);
     final acao = Completer<void>();
     final r = Ocupado.rodar(ctx, () => acao.future);
     await t.pump();
     await t.pump();
     await t.binding.handlePopRoute();
     await t.pump();
+    expect(find.text('Página'), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    acao.complete();
+    await r;
+    await t.pumpAndSettle();
+    // Unlocked, back works again.
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(find.text('Página'), findsNothing);
+  });
+
+  testWidgets('a ação pode fechar a página', (t) async {
+    await abrirPagina(t);
+    final pagina = ctx;
+    final r = Ocupado.rodar(ctx, () async {
+      Navigator.pop(pagina);
+    });
+    await t.pump();
+    await t.pump();
+    await r;
+    await t.pumpAndSettle();
+    expect(find.text('Página'), findsNothing);
+    expect(find.text('Botão'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(Ocupado.rodando, isFalse);
+  });
+
+  testWidgets('o campo segue com o foco, e o teclado aberto', (t) async {
+    final foco = FocusNode();
+    addTearDown(foco.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (c) {
+            ctx = c;
+            return Scaffold(body: TextField(focusNode: foco, autofocus: true));
+          },
+        ),
+      ),
+    );
+    await t.pump();
+    expect(foco.hasFocus, isTrue);
+    final acao = Completer<void>();
+    final r = Ocupado.rodar(ctx, () => acao.future);
+    await t.pump();
+    await t.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(foco.hasFocus, isTrue);
     acao.complete();
     await r;
     await t.pumpAndSettle();

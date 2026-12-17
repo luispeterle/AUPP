@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'dart:math' as math;
 
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/components/category_icon_circle.dart';
 import 'package:aupp/components/known-tags.dart';
 import 'package:flutter/material.dart';
@@ -38,11 +39,11 @@ class EstimateLink {
   });
 
   String encode() => jsonEncode({
-        'pattern': patternId,
-        'at': utcDateTime.millisecondsSinceEpoch,
-        'title': title,
-        'value': value,
-      });
+    'pattern': patternId,
+    'at': utcDateTime.millisecondsSinceEpoch,
+    'title': title,
+    'value': value,
+  });
 
   static EstimateLink? decode(String? json) {
     if (json == null) return null;
@@ -131,8 +132,9 @@ class EstimateLink {
     for (final json in await ServiceConfig.database.getEstimateLinks()) {
       final link = decode(json);
       if (link == null) continue;
-      (linked[link.patternId] ??= {})
-          .add(link.utcDateTime.millisecondsSinceEpoch);
+      (linked[link.patternId] ??= {}).add(
+        link.utcDateTime.millisecondsSinceEpoch,
+      );
     }
     return linked;
   }
@@ -140,12 +142,15 @@ class EstimateLink {
   static List<Record> withoutLinked(
     Iterable<Record> occurrences,
     Map<String, Set<int>> linked,
-  ) =>
-      occurrences
-          .where((r) => !(linked[r.recurrencePatternId]
-                  ?.contains(r.occurrenceIdUtc.millisecondsSinceEpoch) ??
-              false))
-          .toList();
+  ) => occurrences
+      .where(
+        (r) =>
+            !(linked[r.recurrencePatternId]?.contains(
+                  r.occurrenceIdUtc.millisecondsSinceEpoch,
+                ) ??
+                false),
+      )
+      .toList();
 
   /// Deletes [pattern] when it has an end and all its occurrences up to it
   /// are linked (or were consumed before links existed). True if deleted.
@@ -156,8 +161,10 @@ class EstimateLink {
     final end = pattern.utcEndDate;
     if (end == null) return false;
     final left = withoutLinked(
-      RecurrentRecordService()
-          .generateRecurrentRecordsFromDateTime(pattern, end),
+      RecurrentRecordService().generateRecurrentRecordsFromDateTime(
+        pattern,
+        end,
+      ),
       linked,
     );
     if (left.isNotEmpty) return false;
@@ -189,8 +196,9 @@ class EstimateLink {
       'record $recordId',
     );
 
-    final pattern =
-        await db.getRecurrentRecordPattern(estimate.recurrencePatternId);
+    final pattern = await db.getRecurrentRecordPattern(
+      estimate.recurrencePatternId,
+    );
     if (pattern != null) await deleteIfDone(pattern, await linkedOccurrences());
 
     if (rename &&
@@ -230,8 +238,12 @@ Future<bool> confirmEstimateLink(
       inDinzo: inDinzo,
     ),
   );
-  if (confirmed != true) return false;
-  final dinzoOk = await EstimateLink.link(estimate, target.id!);
+  if (confirmed != true || !context.mounted) return false;
+  final dinzoOk = await Ocupado.rodar(
+    context,
+    () => EstimateLink.link(estimate, target.id!),
+  );
+  if (dinzoOk == null) return false;
   messenger?.showSnackBar(
     SnackBar(
       content: Text(
@@ -287,8 +299,9 @@ class _EstimateLinkDialog extends StatelessWidget {
                         Text('Vincular estimativa?', style: text.titleLarge),
                         Text(
                           'É o mesmo dinheiro',
-                          style: text.bodySmall
-                              ?.copyWith(color: scheme.onSurfaceVariant),
+                          style: text.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ),
@@ -311,8 +324,10 @@ class _EstimateLinkDialog extends StatelessWidget {
               ),
               _RecordCard(target, label: 'Lançamento', newName: newName),
               const SizedBox(height: 18),
-              _Effect(Icons.visibility_off_outlined,
-                  'A estimativa some do Extrato'),
+              _Effect(
+                Icons.visibility_off_outlined,
+                'A estimativa some do Extrato',
+              ),
               if (newName != null)
                 _Effect(
                   Icons.drive_file_rename_outline,
@@ -350,9 +365,9 @@ class _EstimateLinkDialog extends StatelessWidget {
   }
 
   Widget _chainLine() => Padding(
-        padding: const EdgeInsets.only(left: 12),
-        child: Container(width: 2, height: 6, color: _amber),
-      );
+    padding: const EdgeInsets.only(left: 12),
+    child: Container(width: 2, height: 6, color: _amber),
+  );
 }
 
 class _LinkBadge extends StatelessWidget {
@@ -361,15 +376,14 @@ class _LinkBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: size,
-        height: size,
-        decoration:
-            const BoxDecoration(color: _amber, shape: BoxShape.circle),
-        child: Transform.rotate(
-          angle: math.pi / 2,
-          child: Icon(Icons.link, size: size * 0.6, color: Colors.black87),
-        ),
-      );
+    width: size,
+    height: size,
+    decoration: const BoxDecoration(color: _amber, shape: BoxShape.circle),
+    child: Transform.rotate(
+      angle: math.pi / 2,
+      child: Icon(Icons.link, size: size * 0.6, color: Colors.black87),
+    ),
+  );
 }
 
 /// One record as a small card: icon, what it is, name, date and amount.
@@ -464,8 +478,7 @@ class _RecordCard extends StatelessWidget {
               fontSize: 16,
               fontWeight: FontWeight.w700,
               fontFeatures: const [FontFeature.tabularFigures()],
-              color: getRecordAmountColor(
-                  record, Theme.of(context).brightness),
+              color: getRecordAmountColor(record, Theme.of(context).brightness),
             ),
           ),
         ],
@@ -491,8 +504,7 @@ class _Effect extends StatelessWidget {
           Icon(icon, size: 18, color: muted),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(text,
-                style: TextStyle(fontSize: 13.5, color: muted)),
+            child: Text(text, style: TextStyle(fontSize: 13.5, color: muted)),
           ),
         ],
       ),

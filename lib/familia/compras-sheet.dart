@@ -36,7 +36,8 @@ class _AdicionarState extends State<_Adicionar> {
       context,
       () => FamiliaApi.adicionarCompra(nome),
     );
-    if (ok) _campo.clear();
+    // What was typed meanwhile, with the keyboard still open, stays.
+    if (ok && _campo.text.trim() == nome) _campo.clear();
     return ok;
   }
 
