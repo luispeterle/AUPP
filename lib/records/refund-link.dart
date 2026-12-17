@@ -44,12 +44,11 @@ class RefundRef {
     title: m['title'] as String?,
   );
 
-  bool matches(Record r) =>
-      dinzoId != null
-          ? r.dinzoId == dinzoId
-          : (r.value ?? 0) == value &&
-                r.utcDateTime.millisecondsSinceEpoch == atMillis &&
-                r.title == title;
+  bool matches(Record r) => dinzoId != null
+      ? r.dinzoId == dinzoId
+      : (r.value ?? 0) == value &&
+            r.utcDateTime.millisecondsSinceEpoch == atMillis &&
+            r.title == title;
 }
 
 /// Refunds and the expense they undo, linked by the user ([Record.refundLink]
@@ -132,9 +131,10 @@ class RefundLink {
     }
   }
 
-  /// "Estorno Aluguel", "Reembolso Shopee", "Devolução de compra"...
+  /// "Estorno Aluguel", "Reembolso Shopee", "Devolução de compra", the
+  /// Nubank's "IOF de Volta de Cloudflare"...
   static final _refundWords = RegExp(
-    r'^(estorno|reembolso|devolu[cç][aã]o|refund|cancelamento)\b',
+    r'^(estorno|reembolso|devolu[cç][aã]o|refund|cancelamento)\b|\bde volta\b',
     caseSensitive: false,
   );
 
@@ -206,10 +206,9 @@ class RefundLink {
       r.refundSuggestion = null;
     }
     final taken = <Record>{};
-    final refunds = all
-        .where((r) => canBeRefund(r) && looksLikeRefund(r))
-        .toList()
-      ..sort((a, b) => a.utcDateTime.compareTo(b.utcDateTime));
+    final refunds =
+        all.where((r) => canBeRefund(r) && looksLikeRefund(r)).toList()
+          ..sort((a, b) => a.utcDateTime.compareTo(b.utcDateTime));
     for (final refund in refunds) {
       Record? best;
       for (final expense in all) {

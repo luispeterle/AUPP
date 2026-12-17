@@ -34,7 +34,18 @@ class IofLink {
   /// How far, in days, the purchase may be from its IOF.
   static const days = 2;
 
+  /// IOF that no purchase brings: late payment, revolving credit, loans.
+  static final _notOfAPurchase = RegExp(
+    r'atraso|rotativo|renegocia|financ|parcelamento|saque|empr[eé]stimo|'
+    r'cheque especial|juros',
+    caseSensitive: false,
+  );
+
   static bool looksLikeIof(Record r) => _word.hasMatch(r.title ?? '');
+
+  /// Named IOF and brought by a purchase.
+  static bool _ofAPurchase(Record r) =>
+      looksLikeIof(r) && !_notOfAPurchase.hasMatch(r.title ?? '');
 
   static bool _stored(Record r) =>
       r.id != null &&
@@ -46,7 +57,7 @@ class IofLink {
 
   /// A stored charge named IOF, not linked yet.
   static bool canLink(Record r) =>
-      _stored(r) && r.iofLink == null && looksLikeIof(r);
+      _stored(r) && r.iofLink == null && _ofAPurchase(r);
 
   /// What the IOF counts: nothing once all of it came back
   /// ([Record.isRefundPair]).
