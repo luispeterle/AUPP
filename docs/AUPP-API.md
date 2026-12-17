@@ -66,7 +66,7 @@ Quem tem o escopo `global` em `usuarios.json` é família, e tudo o que é de to
 | `lembretes.listar`, `salvar`, `feito`, `apagar`, `dias` | os do usuário e os compartilhados com ele; `feito` devolve como era, para desfazer com `salvar`; `dias` é para o widget do calendário |
 | `compras.listar`, `adicionar`, `marcar`, `apagar`, `mover`, `limpar` | os itens de uma lista (`lista`; sem ela, o Mercado); `listar` traz também as listas com quantos itens abertos |
 | `compras.nova_lista`, `renomear_lista`, `apagar_lista` | as listas do casal (`familia:compras:listas`); o Mercado é a de sempre, a do Início, e não se apaga |
-| `humor.definir`, `humor.hoje` | o de hoje (dia de São Paulo) de cada um; os 6 humores (emoji e nome) vêm do servidor em `humores` |
+| `humor.definir`, `humor.hoje` | o de hoje (dia de São Paulo) de cada um; os humores (número, emoji e nome) vêm do servidor em `humores`, na ordem da tela; o número gravado não muda quando entra um novo |
 
 ## Backups
 

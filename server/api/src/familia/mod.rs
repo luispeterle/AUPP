@@ -252,7 +252,7 @@ mod testes {
         assert_eq!(v["lembretes"][0]["titulo"], "Pagar a escola");
         assert_eq!(v["lembretes"][0]["dias"], 2);
         assert_eq!(v["humor"], json!([{"usuario": "bia", "nome": "Bia", "carinha": 5, "emoji": "😏", "como": "Transante", "nota": "feliz", "meu": false}]));
-        assert_eq!(v["humores"].as_array().unwrap().len(), 6);
+        assert_eq!(v["humores"], humor::opcoes_json());
         assert_eq!(v["compras"]["itens"].as_array().unwrap().len(), 5);
         assert_eq!(v["compras"]["mais"], 3);
         assert_eq!(v["pessoas"]["outros"][0]["usuario"], "bia");
