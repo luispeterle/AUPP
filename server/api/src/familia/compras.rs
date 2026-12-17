@@ -119,11 +119,14 @@ pub fn listar(con: &Connection, lista: &str) -> Result<Vec<Item>, Erro> {
     Ok(itens)
 }
 
-/// Os [n] primeiros não comprados do Mercado e quantos não comprados ele tem.
-pub fn abertos(con: &Connection, n: usize) -> Result<(Vec<Item>, usize), Erro> {
-    let abertos: Vec<Item> = listar(con, MERCADO)?.into_iter().filter(|i| !i.comprado).collect();
-    let total = abertos.len();
-    Ok((abertos.into_iter().take(n).collect(), total))
+/// O Mercado no Início: as [n] primeiras na ordem da lista, a marcada riscada no mesmo lugar até limpar, e quantas
+/// ficaram de fora.
+pub fn do_inicio(con: &Connection, n: usize) -> Result<(Vec<Item>, usize), Erro> {
+    let mut itens = listar(con, MERCADO)?;
+    itens.sort_by(|a, b| a.em.cmp(&b.em));
+    let fora = itens.len().saturating_sub(n);
+    itens.truncate(n);
+    Ok((itens, fora))
 }
 
 /// O id do item novo em [lista], ou o do que já está nela com esse nome e não foi comprado.
@@ -247,14 +250,31 @@ mod testes {
     }
 
     #[test]
-    fn os_primeiros_abertos_para_o_inicio() {
+    fn os_primeiros_para_o_inicio() {
         let con = banco();
         for n in ["a", "b", "c", "d", "e", "f", "g"] {
             adicionar(&con, &ctx("ana"), n, MERCADO).unwrap();
         }
-        let (itens, abertas) = abertos(&con, 5).unwrap();
+        let (itens, fora) = do_inicio(&con, 5).unwrap();
         assert_eq!(itens.iter().map(|i| i.nome.as_str()).collect::<Vec<_>>(), ["a", "b", "c", "d", "e"]);
-        assert_eq!(abertas, 7);
+        assert_eq!(fora, 2);
+    }
+
+    #[test]
+    fn inicio_mostra_a_marcada_riscada_no_mesmo_lugar() {
+        let con = banco();
+        for n in ["a", "b", "c"] {
+            adicionar(&con, &ctx("ana"), n, MERCADO).unwrap();
+        }
+        let b = listar(&con, MERCADO).unwrap()[1].id.clone();
+        marcar(&con, &b, true).unwrap();
+        let nomes = |n| {
+            let (itens, fora) = do_inicio(&con, n).unwrap();
+            (itens.into_iter().map(|i| (i.nome, i.comprado)).collect::<Vec<_>>(), fora)
+        };
+        let s = |n: &str, c| (n.to_string(), c);
+        assert_eq!(nomes(5), (vec![s("a", false), s("b", true), s("c", false)], 0));
+        assert_eq!(nomes(2), (vec![s("a", false), s("b", true)], 1));
     }
 
     #[test]
@@ -286,7 +306,7 @@ mod testes {
         assert_eq!(da(MERCADO), ["Leite", "Sabão"]);
         assert_eq!(da(&farmacia), ["Sabão", "Dipirona"]);
         // O Início é só o Mercado.
-        assert_eq!(abertos(&con, 5).unwrap().1, 2);
+        assert_eq!(do_inicio(&con, 5).unwrap().0.len(), 2);
         let l = listas_json(&con).unwrap();
         assert_eq!(l, json!([{"id": MERCADO, "nome": "Mercado", "abertos": 2}, {"id": farmacia, "nome": "Farmácia", "abertos": 2}]));
     }

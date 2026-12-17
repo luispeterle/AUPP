@@ -6,18 +6,19 @@ import 'familia-secao.dart';
 
 export 'compras-sheet.dart' show abrirCompras;
 
-/// The shopping list on the Início: the first open items (the server sends
-/// at most 5), "e mais N", "+" to add; the title opens the whole list.
+/// The shopping list on the Início: the first items, open ones first and the
+/// bought ones crossed out until the list is cleared (the server sends at
+/// most 5), "e mais N", "+" to add; the title opens the whole list.
 class ComprasCard extends StatelessWidget {
   const ComprasCard({
     super.key,
     required this.itens,
-    required this.abertas,
+    required this.mais,
     required this.onChanged,
   });
 
   final List<ItemCompra> itens;
-  final int abertas;
+  final int mais;
   final VoidCallback onChanged;
 
   Future<void> _abrir(BuildContext context) async {
@@ -28,7 +29,6 @@ class ComprasCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final mais = abertas - itens.length;
     return FamiliaSecao(
       titulo: 'Compras',
       onTitulo: () => _abrir(context),
@@ -52,10 +52,10 @@ class ComprasCard extends StatelessWidget {
                   for (final i in itens)
                     CompraLinha(
                       item: i,
-                      onMarcar: (_) async {
+                      onMarcar: (v) async {
                         if (await mudarNoServidor(
                           context,
-                          () => FamiliaApi.marcarCompra(i.id, true),
+                          () => FamiliaApi.marcarCompra(i.id, v),
                         )) {
                           onChanged();
                         }

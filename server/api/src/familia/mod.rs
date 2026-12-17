@@ -155,13 +155,13 @@ const COMPRAS_NO_INICIO: usize = 5;
 /// Tudo da família que o Início mostra, num pedido só.
 pub fn inicio(con: &Connection, ctx: &Contexto) -> Result<Value, Erro> {
     let todos: Vec<lembretes::Lembrete> = ler(con, lembretes::CHAVE)?;
-    let (itens, abertas) = compras::abertos(con, COMPRAS_NO_INICIO)?;
+    let (itens, mais) = compras::do_inicio(con, COMPRAS_NO_INICIO)?;
     Ok(json!({
         "pessoas": ctx.pessoas_json(),
         "lembretes": lembretes::proximos(&todos, ctx),
         "humor": humor::hoje_json(con, ctx)?,
         "humores": humor::opcoes_json(),
-        "compras": {"itens": itens, "abertas": abertas},
+        "compras": {"itens": itens, "mais": mais},
     }))
 }
 
@@ -251,13 +251,10 @@ mod testes {
         let v = inicio(&con, &c).unwrap();
         assert_eq!(v["lembretes"][0]["titulo"], "Pagar a escola");
         assert_eq!(v["lembretes"][0]["dias"], 2);
-        assert_eq!(
-            v["humor"],
-            json!([{"usuario": "bia", "nome": "Bia", "carinha": 5, "emoji": "😏", "como": "Transante", "nota": "feliz", "meu": false}])
-        );
+        assert_eq!(v["humor"], json!([{"usuario": "bia", "nome": "Bia", "carinha": 5, "emoji": "😏", "como": "Transante", "nota": "feliz", "meu": false}]));
         assert_eq!(v["humores"].as_array().unwrap().len(), 6);
         assert_eq!(v["compras"]["itens"].as_array().unwrap().len(), 5);
-        assert_eq!(v["compras"]["abertas"], 7);
+        assert_eq!(v["compras"]["mais"], 3);
         assert_eq!(v["pessoas"]["outros"][0]["usuario"], "bia");
         // O nome de quem pede, para o "Bom dia".
         assert_eq!(v["pessoas"]["nome"], "Ana");

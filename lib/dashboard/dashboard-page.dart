@@ -680,7 +680,7 @@ class DashboardPageState extends State<DashboardPage> {
       HumorCard(humor: f.humor, opcoes: f.humores, onChanged: _loadFamilia),
       ComprasCard(
         itens: f.compras,
-        abertas: f.comprasAbertas,
+        mais: f.comprasMais,
         onChanged: _loadFamilia,
       ),
     ];
