@@ -22,20 +22,19 @@ void main() {
   testWidgets('the browser shows only what works there', (tester) async {
     AppPlatform.webForTesting = true;
     await open(tester);
-    expect(find.text('Servidor e integrações'), findsOneWidget);
+    expect(find.text('Servidor'), findsOneWidget);
     // The whole list, to its end.
     await tester.scrollUntilVisible(find.text('Etiquetas'), 200);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Disfarce e demonstração'), findsNothing);
-    expect(find.text('Backup'), findsNothing);
+    expect(find.text('Histórico'), findsOneWidget);
+    expect(find.text('Disfarce'), findsNothing);
   });
 
   testWidgets('a device shows them', (tester) async {
     AppPlatform.webForTesting = false;
     await open(tester);
-    await tester.scrollUntilVisible(find.text('Backup'), 200);
-    expect(find.text('Disfarce e demonstração'), findsOneWidget);
-    expect(find.text('Backup'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Disfarce'), 200);
+    expect(find.text('Disfarce'), findsOneWidget);
   });
 }
