@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/components/squircle.dart';
 import 'package:aupp/components/icon_color_picker_section.dart';
 import 'package:aupp/helpers/alert-dialog-builder.dart';
@@ -7,6 +8,7 @@ import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/services/database/database-interface.dart';
 import 'package:aupp/services/service-config.dart';
+
 import '../style.dart';
 
 class EditCategoryPage extends StatefulWidget {
@@ -18,7 +20,7 @@ class EditCategoryPage extends StatefulWidget {
   final CategoryType? categoryType;
 
   EditCategoryPage({Key? key, this.passedCategory, this.categoryType})
-      : super(key: key);
+    : super(key: key);
 
   @override
   EditCategoryPageState createState() =>
@@ -89,11 +91,12 @@ class EditCategoryPageState extends State<EditCategoryPage> {
               child: category!.iconEmoji != null
                   ? Center(
                       child: Text(
-                      category!.iconEmoji!, // Display the emoji
-                      style: TextStyle(
-                        fontSize: 30, // Adjust the font size for the emoji
+                        category!.iconEmoji!, // Display the emoji
+                        style: TextStyle(
+                          fontSize: 30, // Adjust the font size for the emoji
+                        ),
                       ),
-                    ))
+                    )
                   : Icon(
                       category!.icon, // Fallback to the icon
                       color: category!.color != null
@@ -111,11 +114,11 @@ class EditCategoryPageState extends State<EditCategoryPage> {
 
   Widget _getTextField() {
     return Expanded(
-        child: Form(
-      key: _formKey,
-      child: Container(
-        margin: EdgeInsets.all(10),
-        child: TextFormField(
+      child: Form(
+        key: _formKey,
+        child: Container(
+          margin: EdgeInsets.all(10),
+          child: TextFormField(
             onChanged: (text) {
               setState(() {
                 categoryName = text;
@@ -129,32 +132,36 @@ class EditCategoryPageState extends State<EditCategoryPage> {
             },
             initialValue: categoryName,
             style: TextStyle(
-                fontSize: 22.0, color: Theme.of(context).colorScheme.onSurface),
+              fontSize: 22.0,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
             decoration: InputDecoration(
               hintText: 'Nome da categoria',
-              errorStyle: TextStyle(
-                fontSize: 16.0,
-              ),
-            )),
+              errorStyle: TextStyle(fontSize: 16.0),
+            ),
+          ),
+        ),
       ),
-    ));
+    );
   }
 
   Widget _getAppBar() {
-    return AppBar(title: Text('Editar Categoria'), actions: <Widget>[
-      Visibility(
+    return AppBar(
+      title: Text('Editar Categoria'),
+      actions: <Widget>[
+        Visibility(
           visible: widget.passedCategory != null,
           child: IconButton(
             icon: widget.passedCategory == null
                 ? const Icon(Icons.archive)
                 : !(widget.passedCategory!.isArchived)
-                    ? const Icon(Icons.archive)
-                    : const Icon(Icons.unarchive),
+                ? const Icon(Icons.archive)
+                : const Icon(Icons.unarchive),
             tooltip: widget.passedCategory == null
                 ? ""
                 : !(widget.passedCategory!.isArchived)
-                    ? 'Arquivar'
-                    : 'Desarquivar',
+                ? 'Arquivar'
+                : 'Desarquivar',
             onPressed: () async {
               bool isCurrentlyArchived = widget.passedCategory!.isArchived;
 
@@ -162,76 +169,85 @@ class EditCategoryPageState extends State<EditCategoryPage> {
                   ? 'Você realmente quer arquivar a categoria?'
                   : 'Você realmente quer desarquivar a categoria?';
 
-              AlertDialogBuilder archiveDialog =
-                  AlertDialogBuilder(dialogMessage)
-                      .addTrueButtonName('Sim')
-                      .addFalseButtonName('Não');
+              AlertDialogBuilder archiveDialog = AlertDialogBuilder(
+                dialogMessage,
+              ).addTrueButtonName('Sim').addFalseButtonName('Não');
 
               if (!isCurrentlyArchived) {
                 archiveDialog.addSubtitle(
-                    'Arquivando a categoria NÃO removerá os registros associados');
+                  'Arquivando a categoria NÃO removerá os registros associados',
+                );
               }
 
               var continueArchivingAction = await showDialog(
-                  context: context,
-                  builder: (BuildContext context) {
-                    return archiveDialog.build(context);
-                  });
+                context: context,
+                builder: (BuildContext context) {
+                  return archiveDialog.build(context);
+                },
+              );
 
-              if (continueArchivingAction) {
-                await database.archiveCategory(widget.passedCategory!.name!,
-                    widget.passedCategory!.categoryType!, !isCurrentlyArchived);
-                Navigator.pop(context);
-              }
+              if (continueArchivingAction != true || !context.mounted) return;
+              await Ocupado.rodar(context, () async {
+                await database.archiveCategory(
+                  widget.passedCategory!.name!,
+                  widget.passedCategory!.categoryType!,
+                  !isCurrentlyArchived,
+                );
+                if (context.mounted) Navigator.pop(context);
+              });
             },
-          )),
-      Visibility(
-        visible: widget.passedCategory != null,
-        child: PopupMenuButton<int>(
-          icon: Icon(Icons.more_vert),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(
-              Radius.circular(10.0),
-            ),
           ),
-          onSelected: (index) async {
-            if (index == 1) {
-              AlertDialogBuilder deleteDialog = AlertDialogBuilder(
-                      'Deseja realmente excluir esta categoria?')
-                  .addSubtitle(
-                      'Excluindo a categoria que você irá remover todos os Itens associados a ela')
-                  .addTrueButtonName('Sim')
-                  .addFalseButtonName('Não');
+        ),
+        Visibility(
+          visible: widget.passedCategory != null,
+          child: PopupMenuButton<int>(
+            icon: Icon(Icons.more_vert),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(10.0)),
+            ),
+            onSelected: (index) async {
+              if (index == 1) {
+                AlertDialogBuilder deleteDialog =
+                    AlertDialogBuilder(
+                          'Deseja realmente excluir esta categoria?',
+                        )
+                        .addSubtitle(
+                          'Excluindo a categoria que você irá remover todos os Itens associados a ela',
+                        )
+                        .addTrueButtonName('Sim')
+                        .addFalseButtonName('Não');
 
-              var continueDelete = await showDialog(
+                var continueDelete = await showDialog(
                   context: context,
                   builder: (BuildContext context) {
                     return deleteDialog.build(context);
-                  });
+                  },
+                );
 
-              if (continueDelete) {
-                database.deleteCategory(widget.passedCategory!.name,
-                    widget.passedCategory!.categoryType);
-                Navigator.pop(context);
+                if (continueDelete != true || !context.mounted) return;
+                await Ocupado.rodar(context, () async {
+                  await database.deleteCategory(
+                    widget.passedCategory!.name,
+                    widget.passedCategory!.categoryType,
+                  );
+                  if (context.mounted) Navigator.pop(context);
+                });
               }
-            }
-          },
-          itemBuilder: (BuildContext context) {
-            var deleteStr = 'Excluir';
-            return {deleteStr: 1}.entries.map((entry) {
-              return PopupMenuItem<int>(
-                padding: EdgeInsets.all(20),
-                value: entry.value,
-                child: Text(entry.key,
-                    style: TextStyle(
-                      fontSize: 16,
-                    )),
-              );
-            }).toList();
-          },
+            },
+            itemBuilder: (BuildContext context) {
+              var deleteStr = 'Excluir';
+              return {deleteStr: 1}.entries.map((entry) {
+                return PopupMenuItem<int>(
+                  padding: EdgeInsets.all(20),
+                  value: entry.value,
+                  child: Text(entry.key, style: TextStyle(fontSize: 16)),
+                );
+              }).toList();
+            },
+          ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 
   Widget _getIconColorPickerSection() {
@@ -252,25 +268,24 @@ class EditCategoryPageState extends State<EditCategoryPage> {
 
   Widget _getPreviewAndTitleCard() {
     return Container(
-        child: Column(
-      children: [
-        _getPageSeparatorLabel('Nome'),
-        Divider(
-          thickness: 0.5,
-        ),
-        Container(
-          child: Row(
-            children: <Widget>[
-              Container(child: _createCategoryCirclePreview()),
-              Container(child: _getTextField()),
-            ],
+      child: Column(
+        children: [
+          _getPageSeparatorLabel('Nome'),
+          Divider(thickness: 0.5),
+          Container(
+            child: Row(
+              children: <Widget>[
+                Container(child: _createCategoryCirclePreview()),
+                Container(child: _getTextField()),
+              ],
+            ),
           ),
-        ),
-      ],
-    ));
+        ],
+      ),
+    );
   }
 
-  saveCategory() async {
+  Future<void> saveCategory() async {
     if (_formKey.currentState!.validate()) {
       if (category!.name == null) {
         // Then it is a newly created category
@@ -304,7 +319,7 @@ class EditCategoryPageState extends State<EditCategoryPage> {
       ),
       floatingActionButton: FloatingActionButton(
         heroTag: null,
-        onPressed: saveCategory,
+        onPressed: () => Ocupado.rodar(context, saveCategory),
         tooltip: 'Adicionar uma nova categoria',
         child: const Icon(Icons.save),
       ),

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:flutter/material.dart';
@@ -273,13 +274,14 @@ class _EditWalletPageState extends State<EditWalletPage> {
                 builder: (ctx) => dialog.build(ctx),
               );
 
-              if (confirmed == true) {
+              if (confirmed != true || !context.mounted) return;
+              await Ocupado.rodar(context, () async {
                 await database.archiveWallet(
                   passedWallet!.id!,
                   !isCurrentlyArchived,
                 );
-                Navigator.of(context).pop();
-              }
+                if (context.mounted) Navigator.of(context).pop();
+              });
             },
           ),
         if (passedWallet != null && !passedWallet!.isDefault && !_managed)
@@ -349,31 +351,38 @@ class _EditWalletPageState extends State<EditWalletPage> {
       'Deleting wallet "${passedWallet!.name}" (ID ${passedWallet!.id}), choice: ${choice.name}',
     );
 
+    Wallet? targetWallet;
     if (choice == _WalletDeletionChoice.moveToWallet) {
-      final targetWallet = await Navigator.push<Wallet>(
+      targetWallet = await Navigator.push<Wallet>(
         context,
         MaterialPageRoute(
           builder: (_) => WalletPickerPage(excludeWalletId: passedWallet!.id),
         ),
       );
-      if (targetWallet == null || !mounted) return;
-      _logger.debug(
-        'Moving records to wallet "${targetWallet.name}" (ID ${targetWallet.id})',
-      );
-      await database.moveRecordsToWallet(passedWallet!.id!, targetWallet.id!);
-    } else if (choice == _WalletDeletionChoice.keepInDefault) {
-      final defaultWallet = await database.getDefaultWallet(
-        person: passedWallet!.person,
-      );
-      if (!mounted) return;
-      _logger.debug(
-        'Moving records to default wallet (ID ${defaultWallet!.id})',
-      );
-      await database.moveRecordsToWallet(passedWallet!.id!, defaultWallet.id!);
+      if (targetWallet == null) return;
     }
-
-    await database.deleteWalletAndRecords(passedWallet!.id!);
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    await Ocupado.rodar(context, () async {
+      if (targetWallet != null) {
+        _logger.debug(
+          'Moving records to wallet "${targetWallet.name}" (ID ${targetWallet.id})',
+        );
+        await database.moveRecordsToWallet(passedWallet!.id!, targetWallet.id!);
+      } else if (choice == _WalletDeletionChoice.keepInDefault) {
+        final defaultWallet = await database.getDefaultWallet(
+          person: passedWallet!.person,
+        );
+        _logger.debug(
+          'Moving records to default wallet (ID ${defaultWallet!.id})',
+        );
+        await database.moveRecordsToWallet(
+          passedWallet!.id!,
+          defaultWallet.id!,
+        );
+      }
+      await database.deleteWalletAndRecords(passedWallet!.id!);
+      if (mounted) Navigator.of(context).pop();
+    });
   }
 
   Future<void> _saveWallet() async {
@@ -456,7 +465,7 @@ class _EditWalletPageState extends State<EditWalletPage> {
       ),
       floatingActionButton: FloatingActionButton(
         heroTag: null,
-        onPressed: _saveWallet,
+        onPressed: () => Ocupado.rodar(context, _saveWallet),
         tooltip: 'Salvar',
         child: const Icon(Icons.save),
       ),

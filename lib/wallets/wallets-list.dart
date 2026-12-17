@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/components/wallet_icon_square.dart';
 import 'package:aupp/helpers/list-utility-functions.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
@@ -55,7 +56,10 @@ class _WalletsListState extends State<WalletsList> {
   }
 
   Future<void> _setAsPredefined(Wallet wallet) async {
-    await database.setPredefinedWallet(wallet.id!);
+    await Ocupado.rodar(
+      context,
+      () => database.setPredefinedWallet(wallet.id!),
+    );
     if (widget.onChanged != null) widget.onChanged!();
   }
 
