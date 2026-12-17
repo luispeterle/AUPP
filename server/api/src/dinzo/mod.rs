@@ -7,6 +7,7 @@ pub mod categorias_dinzo;
 pub mod config;
 pub mod copias;
 pub mod dinheiro;
+pub mod editar;
 pub mod impostos;
 pub mod limite;
 pub mod marcas;

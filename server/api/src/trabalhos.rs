@@ -181,7 +181,7 @@ impl Trabalhos {
 }
 
 /// A chave da Dinzo do servidor; sem ela, nada da Dinzo roda.
-fn dinzo(estado: &Estado) -> Option<Dinzo> {
+pub fn dinzo(estado: &Estado) -> Option<Dinzo> {
     crate::segredos::ler("dinzo.txt").map(|chave| Dinzo::nova(chave, estado.trabalhos.base.clone(), estado.trabalhos.limite.clone()))
 }
 

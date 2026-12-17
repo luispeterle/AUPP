@@ -86,6 +86,8 @@ Future<StartedApi> startApiServer(
     [],
     environment: {
       'AUPP_DADOS': dir.path,
+      // No real keys: the scheduler never spends the Dinzo's quota here.
+      'AUPP_SEGREDOS': '${dir.path}/segredos',
       'AUPP_PORTA': '$port',
       'RUST_LOG': 'warn',
     },

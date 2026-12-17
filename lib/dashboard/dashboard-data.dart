@@ -233,6 +233,18 @@ class DashboardCache {
   }
 
   static Future<DashboardData> refresh() async {
+    if (ApiClient.instance != null) {
+      await DinzoSyncService.refreshOnServer();
+      final data = await load();
+      if (data == null) {
+        throw DinzoApiException(
+          null,
+          'empty',
+          'O servidor não trouxe o painel',
+        );
+      }
+      return data;
+    }
     final key = DinzoSyncService.apiKey;
     if (key == null) {
       throw DinzoApiException(

@@ -133,6 +133,11 @@ impl Dinzo {
         Ok(lista(&self.ler("/v1/accounts", &[]).await?, "data"))
     }
 
+    /// As categorias como a Dinzo manda.
+    pub async fn categorias_brutas(&self) -> Result<Vec<Value>, ErroDinzo> {
+        Ok(lista(&self.ler("/v1/categories", &[]).await?, "data"))
+    }
+
     pub async fn categorias(&self) -> Result<Vec<Categoria>, ErroDinzo> {
         Ok(lista(&self.ler("/v1/categories", &[]).await?, "data").iter().map(Categoria::de).collect())
     }

@@ -1,4 +1,5 @@
 import 'package:aupp/services/database/reload-on-data-change.dart';
+
 import 'dart:async';
 
 import 'package:aupp/people/spaces.dart';
@@ -19,6 +20,7 @@ import 'package:aupp/wallets/wallet-picker-page.dart';
 import 'package:aupp/wallets/wallet-sort-option.dart';
 import 'package:aupp/wallets/wallets-list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'bank-balances-page.dart';
 import 'investment-classes.dart';
 import 'wallet-sections.dart';
@@ -45,6 +47,7 @@ class WalletsTabPageState extends State<WalletsTabPage>
   bool _showArchived = false;
 
   WalletSortOption _selectedSortOption = WalletSortOption.original;
+
   /// Money that left an account and the Dinzo does not show yet: a hint.
   double _onTheWay = 0;
 
@@ -91,7 +94,9 @@ class WalletsTabPageState extends State<WalletsTabPage>
   Future<void> _storeOnUserPreferences() async {
     if (_isDefaultOrder) {
       await ServiceConfig.sharedPreferences?.setInt(
-          PreferencesKeys.walletListSortOption, _selectedSortOption.index);
+        PreferencesKeys.walletListSortOption,
+        _selectedSortOption.index,
+      );
       setState(() {
         _storedDefaultOption = _selectedSortOption;
       });
@@ -101,14 +106,12 @@ class WalletsTabPageState extends State<WalletsTabPage>
 
   Future<void> _loadInvestments() async {
     final totals = await InvestmentTotals.load();
-    final positions = (await InvestmentsCache.loadForView())?.investments ?? const [];
+    final positions =
+        (await InvestmentsCache.loadForView())?.investments ?? const [];
     if (mounted) {
       setState(() {
         _investments = totals;
-        _onTheWay = DailyMoney.onTheWay(
-          positions,
-          person: PersonView.current,
-        );
+        _onTheWay = DailyMoney.onTheWay(positions, person: PersonView.current);
       });
     }
   }
@@ -125,20 +128,21 @@ class WalletsTabPageState extends State<WalletsTabPage>
     if (_selectedWallets.isNotEmpty) {
       // Re-sync so balances stay fresh after external edits
       final selectedIds = _selectedWallets.map((w) => w.id).toSet();
-      updatedSelection =
-          allNonArchived.where((w) => selectedIds.contains(w.id)).toList();
+      updatedSelection = allNonArchived
+          .where((w) => selectedIds.contains(w.id))
+          .toList();
     } else if (!_walletPrefsLoaded) {
       // First load: restore the saved selection
       _walletPrefsLoaded = true;
       updatedSelection = [];
       final prefs = await SharedPreferences.getInstance();
-      final savedIds = prefs.getStringList(
-              PreferencesKeys.walletsTabWalletFilter) ??
-          [];
+      final savedIds =
+          prefs.getStringList(PreferencesKeys.walletsTabWalletFilter) ?? [];
       if (savedIds.isNotEmpty) {
         final idSet = savedIds.map(int.tryParse).toSet();
-        updatedSelection =
-            allNonArchived.where((w) => idSet.contains(w.id)).toList();
+        updatedSelection = allNonArchived
+            .where((w) => idSet.contains(w.id))
+            .toList();
       }
     }
 
@@ -182,19 +186,20 @@ class WalletsTabPageState extends State<WalletsTabPage>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Padding(
-                  padding:
-                      const EdgeInsets.only(left: 16.0, top: 16, right: 16.0),
+                  padding: const EdgeInsets.only(
+                    left: 16.0,
+                    top: 16,
+                    right: 16.0,
+                  ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Ordenar por',
-                        style: const TextStyle(fontSize: 22),
-                      ),
+                      Text('Ordenar por', style: const TextStyle(fontSize: 22)),
                       Row(
                         children: [
                           Checkbox(
-                            value: _isDefaultOrder ||
+                            value:
+                                _isDefaultOrder ||
                                 pendingOption == _storedDefaultOption,
                             onChanged: (value) {
                               setModalState(() {
@@ -220,8 +225,10 @@ class WalletsTabPageState extends State<WalletsTabPage>
                     ),
                   ),
                   trailing: pendingOption == WalletSortOption.original
-                      ? Icon(Icons.check,
-                          color: Theme.of(context).colorScheme.primary)
+                      ? Icon(
+                          Icons.check,
+                          color: Theme.of(context).colorScheme.primary,
+                        )
                       : null,
                   onTap: () {
                     setModalState(() {
@@ -240,8 +247,10 @@ class WalletsTabPageState extends State<WalletsTabPage>
                     ),
                   ),
                   trailing: pendingOption == WalletSortOption.byName
-                      ? Icon(Icons.check,
-                          color: Theme.of(context).colorScheme.primary)
+                      ? Icon(
+                          Icons.check,
+                          color: Theme.of(context).colorScheme.primary,
+                        )
                       : null,
                   onTap: () {
                     setModalState(() {
@@ -260,8 +269,10 @@ class WalletsTabPageState extends State<WalletsTabPage>
                     ),
                   ),
                   trailing: pendingOption == WalletSortOption.byAmountAsc
-                      ? Icon(Icons.check,
-                          color: Theme.of(context).colorScheme.primary)
+                      ? Icon(
+                          Icons.check,
+                          color: Theme.of(context).colorScheme.primary,
+                        )
                       : null,
                   onTap: () {
                     setModalState(() {
@@ -280,8 +291,10 @@ class WalletsTabPageState extends State<WalletsTabPage>
                     ),
                   ),
                   trailing: pendingOption == WalletSortOption.byAmountDesc
-                      ? Icon(Icons.check,
-                          color: Theme.of(context).colorScheme.primary)
+                      ? Icon(
+                          Icons.check,
+                          color: Theme.of(context).colorScheme.primary,
+                        )
                       : null,
                   onTap: () {
                     setModalState(() {
@@ -292,7 +305,9 @@ class WalletsTabPageState extends State<WalletsTabPage>
                 const Divider(),
                 Padding(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 16.0, vertical: 8.0),
+                    horizontal: 16.0,
+                    vertical: 8.0,
+                  ),
                   child: SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
@@ -373,8 +388,9 @@ class WalletsTabPageState extends State<WalletsTabPage>
   /// Wallets filtered by archive status (and active wallet filter) and sorted by the selected sort option.
   List<Wallet> get _walletsByArchiveStatusSorted {
     if (_wallets == null) return [];
-    var filtered =
-        _wallets!.where((w) => w.isArchived == _showArchived).toList();
+    var filtered = _wallets!
+        .where((w) => w.isArchived == _showArchived)
+        .toList();
     if (!_showArchived && _selectedWallets.isNotEmpty) {
       final selectedIds = _selectedWallets.map((w) => w.id).toSet();
       filtered = filtered.where((w) => selectedIds.contains(w.id)).toList();
@@ -431,14 +447,14 @@ class WalletsTabPageState extends State<WalletsTabPage>
                 onPressed: () => setState(() => _showArchived = false),
               )
             : _inCustomOrderMode
-                ? IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => setState(() {
-                      _inCustomOrderMode = false;
-                      _pendingOrder.clear();
-                    }),
-                  )
-                : null,
+            ? IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(() {
+                  _inCustomOrderMode = false;
+                  _pendingOrder.clear();
+                }),
+              )
+            : null,
         // Opened from the Início, so it has a back arrow.
         automaticallyImplyLeading: true,
         actions: [
@@ -456,7 +472,7 @@ class WalletsTabPageState extends State<WalletsTabPage>
             )
           else ...[
             // What Dinzo says is at each bank.
-            if (!_showArchived && DinzoSyncService.apiKey != null)
+            if (!_showArchived && DinzoSyncService.connected)
               IconButton(
                 icon: const Icon(Icons.account_balance),
                 tooltip: 'Saldo nos bancos',
@@ -473,7 +489,8 @@ class WalletsTabPageState extends State<WalletsTabPage>
             PopupMenuButton<int>(
               icon: const Icon(Icons.more_vert),
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(10.0))),
+                borderRadius: BorderRadius.all(Radius.circular(10.0)),
+              ),
               onSelected: (value) async {
                 if (value == 1) {
                   setState(() => _showArchived = !_showArchived);
@@ -516,9 +533,7 @@ class WalletsTabPageState extends State<WalletsTabPage>
                               children: [
                                 Text(
                                   _headerLabel,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
+                                  style: Theme.of(context).textTheme.bodyMedium
                                       ?.copyWith(
                                         color: Theme.of(context)
                                             .colorScheme
@@ -530,9 +545,7 @@ class WalletsTabPageState extends State<WalletsTabPage>
                                 Icon(
                                   Icons.chevron_right,
                                   size: 16,
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurface
+                                  color: Theme.of(context).colorScheme.onSurface
                                       .withValues(alpha: 0.6),
                                 ),
                               ],
@@ -590,7 +603,8 @@ class WalletsTabPageState extends State<WalletsTabPage>
                 await Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (_) => EditWalletPage(passedWallet: null)),
+                    builder: (_) => EditWalletPage(passedWallet: null),
+                  ),
                 );
                 await _loadWallets();
               },
