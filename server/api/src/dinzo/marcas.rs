@@ -16,7 +16,7 @@ pub struct Marca {
 /// (id, padrão, nome) das públicas, na ordem do app.
 const PUBLICAS: &[(&str, &str, Option<&str>)] = &[
     ("shopee", r#"SHOPEE|\bSHPP\b|MAREE INSTITUICAO"#, Some(r#"SHOPEE"#)),
-    ("tiktok", r#"TIKTOK|BYTEDANCE"#, Some(r#"TIKTOK ?SHOP|TIKTOK"#)),
+    ("tiktok", r#"TIKTOK|BYTEDANCE"#, Some(r#"TIKTOK ?SH(?:OP)?\b"#)),
     ("mercadolivre", r#"MERCADO ?LIVRE|MERCADO ?LIBRE|MELIMAIS|\bMELI\+"#, Some(r#"MERCADO ?LIVRE|MERCADO ?LIBRE"#)),
     ("aliexpress", r#"ALIEXPRESS"#, Some(r#"ALIEXPRESS"#)),
     ("amazon", r#"AMAZON"#, Some(r#"AMAZON"#)),
