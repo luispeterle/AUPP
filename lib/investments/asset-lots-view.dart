@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -73,8 +74,11 @@ class _AssetLotsPageState extends State<AssetLotsPage> {
   }
 
   Future<void> _store(List<AssetLot> lots) async {
-    await AssetLots.save(widget.asset, lots);
-    await widget.afterChange?.call();
+    if (!mounted) return;
+    await Ocupado.rodar(context, () async {
+      await AssetLots.save(widget.asset, lots);
+      await widget.afterChange?.call();
+    });
     if (mounted) setState(() => _lots = AssetLots.of(widget.asset));
   }
 

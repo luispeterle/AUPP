@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -212,7 +213,9 @@ class InvestmentsPageState extends State<InvestmentsPage>
                 child: const Text('Conectar a Dinzo'),
               )
             : TextButton(
-                onPressed: _refreshing ? null : _refresh,
+                onPressed: _refreshing
+                    ? null
+                    : () => Ocupado.rodar(context, _refresh),
                 child: const Text('Atualizar agora'),
               ),
       ],

@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:aupp/people/spaces.dart';
@@ -124,8 +125,9 @@ class _AccountsPageState extends State<AccountsPage>
 
   Set<String> get _connected => {for (final c in _connections) ...c.accountIds};
 
-  Future<void> _moved(Future<int> change) async {
-    final moved = await change;
+  Future<void> _moved(Future<int> Function() change) async {
+    final moved = await Ocupado.rodar(context, change);
+    if (moved == null) return;
     _say(moved == 1 ? '1 lançamento movido' : '$moved lançamentos movidos');
     _changed();
   }
@@ -159,16 +161,16 @@ class _AccountsPageState extends State<AccountsPage>
 
   Future<void> _newPerson() async {
     final name = (await _askName('Nova pessoa'))?.trim();
-    if (name == null || name.isEmpty) return;
-    await People.add(name);
+    if (name == null || name.isEmpty || !mounted) return;
+    await Ocupado.rodar(context, () => People.add(name));
     _changed();
   }
 
   Future<void> _personMenu(Person person, String choice) async {
     if (choice == 'rename') {
       final name = (await _askName('Renomear', initial: person.name))?.trim();
-      if (name == null || name.isEmpty) return;
-      await People.rename(person.id, name);
+      if (name == null || name.isEmpty || !mounted) return;
+      await Ocupado.rodar(context, () => People.rename(person.id, name));
     } else if (choice == 'remove') {
       final ok = await showDialog<bool>(
         context: context,
@@ -190,10 +192,12 @@ class _AccountsPageState extends State<AccountsPage>
           ],
         ),
       );
-      if (ok != true) return;
-      if (PersonView.current == person.id) await PersonView.set(null);
-      // Her database stays on this device; she leaves this install's list.
-      await People.remove(person.id);
+      if (ok != true || !mounted) return;
+      await Ocupado.rodar(context, () async {
+        if (PersonView.current == person.id) await PersonView.set(null);
+        // Her database stays on this device; she leaves this install's list.
+        await People.remove(person.id);
+      });
     }
     _changed();
   }
@@ -233,8 +237,11 @@ class _AccountsPageState extends State<AccountsPage>
     );
     final text = controller.text;
     controller.dispose();
-    if (ok != true) return;
-    await People.setDocuments(person.id, text.split('\n'));
+    if (ok != true || !mounted) return;
+    await Ocupado.rodar(
+      context,
+      () => People.setDocuments(person.id, text.split('\n')),
+    );
     if (mounted) setState(() {});
   }
 
@@ -341,7 +348,7 @@ class _AccountsPageState extends State<AccountsPage>
             tooltip: 'Dono',
             icon: Icons.manage_accounts_outlined,
             current: People.ownerOfAccount(a.id),
-            onPick: (id) => _moved(OwnerMove.account(a.id, id)),
+            onPick: (id) => _moved(() => OwnerMove.account(a.id, id)),
           ),
         ),
     ];
@@ -439,7 +446,7 @@ class _AccountsPageState extends State<AccountsPage>
                 tooltip: 'Dono',
                 icon: Icons.manage_accounts_outlined,
                 current: owner,
-                onPick: (id) => _moved(OwnerMove.connection(c.id, id)),
+                onPick: (id) => _moved(() => OwnerMove.connection(c.id, id)),
               ),
         shape: const Border(),
         childrenPadding: const EdgeInsets.only(bottom: 8),
@@ -512,7 +519,10 @@ class _AccountsPageState extends State<AccountsPage>
                   icon: Icons.person_search_outlined,
                   current: People.userOfCard(id, last),
                   onPick: (person) async {
-                    await People.setCardUser(id, last, person);
+                    await Ocupado.rodar(
+                      context,
+                      () => People.setCardUser(id, last, person),
+                    );
                     _changed();
                   },
                 ),

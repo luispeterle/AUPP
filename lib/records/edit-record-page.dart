@@ -1794,7 +1794,11 @@ class EditRecordPageState extends State<EditRecordPage> {
       value: record!.markedPaid,
       onChanged: (v) async {
         final before = record!.utcDateTime;
-        await RecurrentRecordService.setMarkedPaid(record!, v ?? false);
+        final feito = await Ocupado.rodar(context, () async {
+          await RecurrentRecordService.setMarkedPaid(record!, v ?? false);
+          return true;
+        });
+        if (feito != true) return;
         // Paid, it moves to today; undone, back to its day. Not an edit:
         // saving afterwards keeps it in the recurrence.
         final moved = record!.utcDateTime;
