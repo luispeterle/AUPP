@@ -3,15 +3,18 @@ import 'package:flutter/material.dart';
 import 'familia-api.dart';
 import 'familia-secao.dart';
 
-/// From 1 (sad) to 5 (happy).
-const carinhas = ['😞', '🙁', '😐', '🙂', '😄'];
-
-/// Today's mood: the 5 faces to pick mine (tapping the picked one writes a
-/// line), and today's of each other person of the family.
+/// Today's mood: the server's moods to pick mine (tapping the picked one
+/// writes a line), and today's of each other person of the family.
 class HumorCard extends StatelessWidget {
-  const HumorCard({super.key, required this.humor, required this.onChanged});
+  const HumorCard({
+    super.key,
+    required this.humor,
+    required this.opcoes,
+    required this.onChanged,
+  });
 
   final List<Humor> humor;
+  final List<OpcaoHumor> opcoes;
   final VoidCallback onChanged;
 
   Future<void> _definir(BuildContext context, int carinha, String? nota) async {
@@ -28,7 +31,7 @@ class HumorCard extends StatelessWidget {
     final nota = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(carinhas[meu.carinha - 1]),
+        title: Text('${meu.emoji} ${meu.como}'),
         content: TextField(
           controller: campo,
           autofocus: true,
@@ -70,29 +73,41 @@ class HumorCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  for (var i = 1; i <= carinhas.length; i++)
-                    InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => meu?.carinha == i
-                          ? _nota(context, meu!)
-                          : _definir(context, i, meu?.nota),
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: meu?.carinha == i
-                              ? theme.colorScheme.primaryContainer
-                              : null,
-                        ),
-                        child: Text(
-                          carinhas[i - 1],
-                          style: TextStyle(
-                            fontSize: 26,
-                            color: meu == null || meu.carinha == i
-                                ? null
-                                : Colors.black.withValues(alpha: 0.35),
+                  for (final o in opcoes)
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => meu?.carinha == o.carinha
+                            ? _nota(context, meu!)
+                            : _definir(context, o.carinha, meu?.nota),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            color: meu?.carinha == o.carinha
+                                ? theme.colorScheme.primaryContainer
+                                : null,
+                          ),
+                          child: Opacity(
+                            opacity: meu == null || meu.carinha == o.carinha
+                                ? 1
+                                : 0.4,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  o.emoji,
+                                  style: const TextStyle(fontSize: 26),
+                                ),
+                                Text(
+                                  o.nome,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -111,11 +126,10 @@ class HumorCard extends StatelessWidget {
               for (final h in outros)
                 ListTile(
                   dense: true,
-                  leading: Text(
-                    carinhas[h.carinha - 1],
-                    style: const TextStyle(fontSize: 22),
+                  leading: Text(h.emoji, style: const TextStyle(fontSize: 22)),
+                  title: Text(
+                    h.como.isEmpty ? h.nome : '${h.nome} · ${h.como}',
                   ),
-                  title: Text(h.nome),
                   subtitle: h.nota == null ? null : Text(h.nota!),
                 ),
             ],

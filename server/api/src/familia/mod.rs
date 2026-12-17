@@ -152,6 +152,7 @@ pub fn inicio(con: &Connection, ctx: &Contexto) -> Result<Value, Erro> {
         "pessoas": ctx.pessoas_json(),
         "lembretes": lembretes::proximos(&todos, ctx),
         "humor": humor::hoje_json(con, ctx)?,
+        "humores": humor::opcoes_json(),
         "compras": {"itens": itens, "abertas": abertas},
     }))
 }
@@ -232,7 +233,11 @@ mod testes {
         let v = inicio(&con, &c).unwrap();
         assert_eq!(v["lembretes"][0]["titulo"], "Pagar a escola");
         assert_eq!(v["lembretes"][0]["dias"], 2);
-        assert_eq!(v["humor"], json!([{"usuario": "bia", "nome": "Bia", "carinha": 5, "nota": "feliz", "meu": false}]));
+        assert_eq!(
+            v["humor"],
+            json!([{"usuario": "bia", "nome": "Bia", "carinha": 5, "emoji": "😏", "como": "Transante", "nota": "feliz", "meu": false}])
+        );
+        assert_eq!(v["humores"].as_array().unwrap().len(), 6);
         assert_eq!(v["compras"]["itens"].as_array().unwrap().len(), 5);
         assert_eq!(v["compras"]["abertas"], 7);
         assert_eq!(v["pessoas"]["outros"][0]["usuario"], "bia");
