@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/api/app-restart.dart';
 import 'package:aupp/api/api-session.dart';
 import 'package:flutter/material.dart';
@@ -27,7 +28,8 @@ class IntegrationsItem extends StatelessWidget {
       ),
     );
     if (ok != true) return;
-    await ApiSession.logout();
+    if (!context.mounted) return;
+    await Ocupado.rodar(context, ApiSession.logout);
     await restartApp();
   }
 

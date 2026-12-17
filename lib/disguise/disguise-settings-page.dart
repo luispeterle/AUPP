@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/api/portable-prefs.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/disguise/calculator-gate.dart';
@@ -17,7 +18,11 @@ class _DisguiseSettingsPageState extends State<DisguiseSettingsPage> {
   bool _enabled = CalculatorGate.enabled;
 
   Future<void> _setEnabled(bool on) async {
-    await PortablePrefs.setBool(PreferencesKeys.disguiseEnabled, on);
+    final feito = await Ocupado.rodar(context, () async {
+      await PortablePrefs.setBool(PreferencesKeys.disguiseEnabled, on);
+      return true;
+    });
+    if (feito != true || !mounted) return;
     CalculatorGate.settingChanged();
     setState(() => _enabled = on);
   }

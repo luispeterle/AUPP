@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/api/api-trabalhos.dart';
 import 'package:aupp/api/api-client.dart';
@@ -132,6 +133,11 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
 
   Future<void> _save() => DinzoSyncService.saveConfig(_config);
 
+  /// [_save] from a tap, with the screen locked.
+  Future<void> _salvar() async {
+    if (mounted) await Ocupado.rodar(context, _save);
+  }
+
   Future<void> _editKey() async {
     final controller = TextEditingController();
     final key = await showDialog<String>(
@@ -164,12 +170,14 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
       );
       return;
     }
-    await DinzoSyncService.setApiKey(key);
+    if (!mounted) return;
+    await Ocupado.rodar(context, () => DinzoSyncService.setApiKey(key));
+    if (!mounted) return;
     setState(() {});
     // The Dinzo is optional: connecting it (first key) starts the first,
     // full sync right here.
     if (key.isNotEmpty && DinzoSyncService.lastSync == null && mounted) {
-      await _save();
+      await _salvar();
       if (!mounted) return;
       await Navigator.push(
         context,
@@ -203,8 +211,8 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
       ),
     );
     controller.dispose();
-    if (key == null) return;
-    await BrapiApi.setKey(key);
+    if (key == null || !mounted) return;
+    await Ocupado.rodar(context, () => BrapiApi.setKey(key));
     if (mounted) setState(() {});
   }
 
@@ -344,7 +352,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
               title: 'Contas e bancos',
               subtitle: 'Pessoas, conexões, dia a dia e empresas',
               onPressed: () async {
-                await _save();
+                await _salvar();
                 if (!mounted) return;
                 await AccountsPage.open(context);
                 // The page saved the names and documents into the config.
@@ -371,7 +379,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
                   'confere antes de gravar',
               onPressed: ApiClient.instance != null
                   ? () async {
-                      await _save();
+                      await _salvar();
                       ApiTrabalhos.runDinzo(Spaces.active, full: true);
                       if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -383,7 +391,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
                   : DinzoSyncService.apiKey == null
                   ? null
                   : () async {
-                      await _save();
+                      await _salvar();
                       if (!mounted) return;
                       await Navigator.push(
                         context,
@@ -413,7 +421,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
               title: 'Categorias da Dinzo → AUPP',
               subtitle: '${_config.categoryMap.length} mapeadas',
               onPressed: () async {
-                await _save();
+                await _salvar();
                 if (!mounted) return;
                 await Navigator.push(
                   context,
@@ -421,7 +429,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
                     builder: (_) => DinzoCategoryMapPage(config: _config),
                   ),
                 );
-                await _save();
+                await _salvar();
                 setState(() {});
               },
             ),
@@ -437,7 +445,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
                     builder: (_) => _MerchantRulesPage(config: _config),
                   ),
                 );
-                await _save();
+                await _salvar();
                 setState(() {});
               },
             ),
@@ -667,7 +675,10 @@ class _MerchantRulesPageState extends State<_MerchantRulesPage> {
                         setState(
                           () => widget.config.merchantRules.remove(rule.key),
                         );
-                        await DinzoSyncService.saveConfig(widget.config);
+                        await Ocupado.rodar(
+                          context,
+                          () => DinzoSyncService.saveConfig(widget.config),
+                        );
                       },
                     ),
                   ),
