@@ -48,7 +48,8 @@ void main() {
   testWidgets('tocar em Dengosinho grava o meu humor', (t) async {
     var mudou = false;
     await t.pumpWidget(app(const [], () => mudou = true));
-    expect(find.text('Transante'), findsOneWidget);
+    // Only the faces: the mood's name is for the server.
+    expect(find.text('Transante'), findsNothing);
     await t.tap(find.text('🥰'));
     for (var i = 0; i < 100 && !mudou; i++) {
       await t.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
@@ -74,9 +75,35 @@ void main() {
         ),
       ], () {}),
     );
-    expect(find.text('Bia · Muito feliz'), findsOneWidget);
+    expect(find.text('Bia'), findsOneWidget);
+    expect(find.textContaining('Muito feliz'), findsNothing);
     expect(find.text('feliz'), findsOneWidget);
     // The 6 to choose from, and Bia's.
     expect(find.text('🤩'), findsNWidgets(2));
+  });
+
+  const meu = Humor(
+    nome: 'Eu',
+    carinha: 4,
+    emoji: '🥰',
+    como: 'Dengosinho',
+    nota: 'hoje foi bom',
+    meu: true,
+  );
+
+  double distancia(WidgetTester t) =>
+      t.getCenter(find.text('hoje foi bom')).dy -
+      t.getCenter(find.text('🥰')).dy;
+
+  testWidgets('com espaço, a minha frase fica ao lado das carinhas', (t) async {
+    await t.pumpWidget(app(const [meu], () {}));
+    expect(distancia(t).abs(), lessThan(20));
+  });
+
+  testWidgets('sem espaço, a minha frase fica embaixo', (t) async {
+    t.view.physicalSize = const Size(960, 1800);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(app(const [meu], () {}));
+    expect(distancia(t), greaterThan(20));
   });
 }
