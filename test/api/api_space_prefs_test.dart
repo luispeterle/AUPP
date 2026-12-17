@@ -4,7 +4,9 @@ import 'dart:io';
 
 import 'package:aupp/api/api-sql.dart';
 import 'package:aupp/people/space-prefs.dart';
+import 'package:aupp/services/service-config.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_server.dart';
 
@@ -35,5 +37,13 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
     }
     expect(SpacePrefs.getString('k'), 'depois');
+  });
+
+  test('o que o espaço não tem não vem do aparelho', () async {
+    // A device from before the server still keeps its own copy.
+    SharedPreferences.setMockInitialValues({'empresas': 'do aparelho'});
+    ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    await SpacePrefs.load();
+    expect(SpacePrefs.getString('empresas'), isNull);
   });
 }

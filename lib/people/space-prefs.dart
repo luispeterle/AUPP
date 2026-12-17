@@ -105,6 +105,9 @@ class SpacePrefs {
     final db = spaceOpenHandle;
     final values = db == null ? null : _cache[db];
     if (values != null && values.containsKey(key)) return values[key];
+    // With the home server the space is all there is: what a device kept
+    // from before would bring back what was deleted on the server.
+    if (ApiClient.instance != null) return null;
     return _onHome ? _fromPreferences(key) : null;
   }
 
