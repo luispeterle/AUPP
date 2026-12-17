@@ -32,12 +32,20 @@ class UpcomingBill {
 }
 
 class ActiveSubscription {
+  /// The Dinzo's id of the subscription.
+  final String id;
   final String name;
   final double amount;
   final int? chargeDay;
   final String cadence;
 
-  ActiveSubscription(this.name, this.amount, this.chargeDay, this.cadence);
+  ActiveSubscription(
+    this.id,
+    this.name,
+    this.amount,
+    this.chargeDay,
+    this.cadence,
+  );
 
   /// Next charge from the day of the month (monthly cadence assumed).
   DateTime? nextCharge(DateTime today) {
@@ -128,6 +136,7 @@ class DashboardData {
           .where((s) => _isOf(s['account_id'] as String?, person))
           .map(
             (s) => ActiveSubscription(
+              s['id'] as String? ?? '',
               (s['merchant_name'] as String? ?? '').trim(),
               (s['amount'] as num).toDouble(),
               s['charge_day'] as int?,
