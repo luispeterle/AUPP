@@ -26,8 +26,10 @@ import java.util.Locale
  * saying what, the days something is due: green while far, orange the day
  * before, red on the day (and overdue). Dart sends only the days
  * (`aupp_calendar_due`, HomeWidgetService.saveDueDays); the colors are
- * worked out here, so they change at midnight with the app closed. Drawn
- * as one bitmap at the widget's size: round marks at any shape.
+ * worked out here, so they change at midnight with the app closed. The days
+ * with an open reminder (`aupp_calendar_lembretes`,
+ * HomeWidgetService.refreshReminders) get a blue dot under the number.
+ * Drawn as one bitmap at the widget's size: round marks at any shape.
  */
 class AuppCalendarWidgetProvider : HomeWidgetProvider() {
 
@@ -37,10 +39,8 @@ class AuppCalendarWidgetProvider : HomeWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences,
     ) {
-        val due = (widgetData.getString(KEY_DUE, null) ?: "")
-            .split(',')
-            .mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
-            .toSet()
+        val due = days(widgetData, KEY_DUE)
+        val reminders = days(widgetData, KEY_REMINDERS)
         val background = backgroundColor(widgetData)
         for (id in appWidgetIds) {
             try {
@@ -48,7 +48,7 @@ class AuppCalendarWidgetProvider : HomeWidgetProvider() {
                 val (width, height) = sizeOf(context, appWidgetManager.getAppWidgetOptions(id))
                 views.setImageViewBitmap(
                     R.id.calendar_image,
-                    draw(context, width, height, due, LocalDate.now()),
+                    draw(context, width, height, due, reminders, LocalDate.now()),
                 )
                 if (background != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     views.setColorStateList(
@@ -134,11 +134,18 @@ class AuppCalendarWidgetProvider : HomeWidgetProvider() {
         return Pair((w * density).toInt(), (h * density).toInt())
     }
 
+    private fun days(widgetData: SharedPreferences, key: String): Set<LocalDate> =
+        (widgetData.getString(key, null) ?: "")
+            .split(',')
+            .mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
+            .toSet()
+
     private fun draw(
         context: Context,
         width: Int,
         height: Int,
         due: Set<LocalDate>,
+        reminders: Set<LocalDate>,
         today: LocalDate,
     ): Bitmap {
         val dp = context.resources.displayMetrics.density
@@ -192,6 +199,8 @@ class AuppCalendarWidgetProvider : HomeWidgetProvider() {
             strokeWidth = 1.5f * dp
             color = ON_SURFACE
         }
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BLUE }
+        val dotRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
         for (week in 0 until 6) {
             for (col in 0 until 7) {
                 val day = start.plusDays((week * 7 + col).toLong())
@@ -223,6 +232,13 @@ class AuppCalendarWidgetProvider : HomeWidgetProvider() {
                 }
                 val baseline = cy - (text.ascent() + text.descent()) / 2
                 canvas.drawText(day.dayOfMonth.toString(), cx, baseline, text)
+                if (day in reminders) {
+                    // Under the number, inside the bill's circle when there is one.
+                    val dy = cy + radius * 0.68f
+                    if (color != null) canvas.drawCircle(cx, dy, 3.5f * dp, dotRing)
+                    dot.alpha = if (inMonth) 255 else 150
+                    canvas.drawCircle(cx, dy, 2.5f * dp, dot)
+                }
             }
         }
         return bitmap
@@ -236,6 +252,8 @@ class AuppCalendarWidgetProvider : HomeWidgetProvider() {
 
     companion object {
         private const val KEY_DUE = "aupp_calendar_due"
+        private const val KEY_REMINDERS = "aupp_calendar_lembretes"
+        private const val BLUE = 0xFF2196F3.toInt()
         private const val ON_SURFACE = 0xE6FFFFFF.toInt()
         private const val DIM = 0x99FFFFFF.toInt()
         private const val FAINT = 0x4DFFFFFF

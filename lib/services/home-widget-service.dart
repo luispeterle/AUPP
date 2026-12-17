@@ -1,3 +1,5 @@
+import 'package:aupp/api/api-client.dart';
+import 'package:aupp/familia/familia-api.dart';
 import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/accounts/money-accounts.dart';
@@ -81,6 +83,7 @@ class HomeWidgetService {
 
       await _refreshTotals(dark, records);
       await _refreshCalendar();
+      await refreshReminders();
     } catch (e, st) {
       _logger.handle(e, st, 'Failed to refresh home screen widgets');
     }
@@ -127,6 +130,31 @@ class HomeWidgetService {
       _logger.handle(e, st, 'Failed to refresh the calendar widget');
     }
   }
+
+  /// Calendar widget: the days with an open reminder (a blue dot), from a
+  /// week back through the six weeks the calendar shows.
+  static Future<void> refreshReminders() async {
+    if (!isSupported || ApiClient.instance == null) return;
+    try {
+      final now = DateTime.now();
+      final days = await FamiliaApi.diasDeLembrete(
+        DateTime(now.year, now.month, now.day - _overdueDays),
+        DateTime(now.year, now.month, now.day + 42),
+      );
+      await HomeWidget.saveWidgetData(
+        'aupp_calendar_lembretes',
+        reminderDaysValue(days),
+      );
+      await HomeWidget.updateWidget(qualifiedAndroidName: calendarProvider);
+    } catch (e, st) {
+      _logger.handle(e, st, 'Failed to refresh the calendar reminders');
+    }
+  }
+
+  /// `yyyy-MM-dd` days, in order and once each, joined by commas.
+  @visibleForTesting
+  static String reminderDaysValue(List<DateTime> days) =>
+      ({for (final d in days) _day(d)}.toList()..sort()).join(',');
 
   static String _day(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-'
