@@ -154,6 +154,7 @@ class DashboardPageState extends State<DashboardPage> {
     try {
       final f = await FamiliaApi.inicio();
       if (mounted) setState(() => _familia = f);
+      HomeWidgetService.refreshReminders();
     } catch (_) {
       // Offline: keep what is shown.
     }
