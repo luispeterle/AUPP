@@ -105,7 +105,8 @@ mod testes {
     }
 
     fn por(b: &Bancos, espaco: &str, chave: &str, v: &str) {
-        b.com(espaco, |c| Ok(c.execute("INSERT OR REPLACE INTO space_prefs (key, value) VALUES (?1, ?2)", (chave, v))?)).unwrap();
+        b.com(espaco, |c| Ok(c.execute("INSERT OR REPLACE INTO space_prefs (key, value) VALUES (?1, ?2)", (chave, v))?))
+            .unwrap();
     }
 
     #[test]
