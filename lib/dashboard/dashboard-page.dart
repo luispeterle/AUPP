@@ -23,7 +23,6 @@ import 'package:aupp/components/missing-payment-code-icon.dart';
 import 'package:aupp/components/due-date-badge.dart';
 import 'package:aupp/dinzo/payment-launcher.dart';
 import 'package:aupp/records/edit-record-page.dart';
-import 'package:aupp/dinzo/dinzo-api.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
 import 'package:aupp/models/record.dart';
@@ -115,8 +114,6 @@ class DashboardPageState extends State<DashboardPage> {
 
   /// "Próximas faturas" only shows what is due this soon.
   static const _billsDays = 7;
-  bool _refreshing = false;
-  String? _error;
 
   /// The family's things (reminders, mood, shopping list), from the server.
   InicioFamilia? _familia;
@@ -179,42 +176,16 @@ class DashboardPageState extends State<DashboardPage> {
     _reloadTimer = Timer(const Duration(milliseconds: 600), _loadLocal);
   }
 
-  /// Called when the tab is shown: local numbers right away, then Dinzo in
-  /// the background.
+  /// Called when the tab is shown. The Dinzo's part is the copy the server
+  /// keeps (it fetches on its own); the Início never asks the Dinzo.
   Future<void> onTabChange() async {
     _loadFamilia();
-    await _loadLocal();
-    final cached = await DashboardCache.load();
-    if (mounted && cached != null && _data == null) {
-      setState(() => _data = cached);
-    }
-    await _refresh(force: false);
-  }
-
-  Future<void> _refresh({bool force = true}) async {
-    // The Dinzo is optional: without it the Início is the local numbers.
-    if (_refreshing || !DinzoSyncService.connected) return;
-    final last = _data?.fetchedAt;
-    if (!force && DashboardCache.fetchedToday(last)) return;
-    setState(() {
-      _refreshing = true;
-      _error = null;
-    });
-    try {
-      final data = await DashboardCache.refresh();
-      if (mounted) setState(() => _data = data);
-    } on DinzoApiException catch (e) {
-      _error = e.code == 'missing_key'
-          ? 'Entre no servidor ou configure a chave da Dinzo em Ajustes → Servidor e integrações.'
-          : 'Dinzo indisponível agora (${e.code}).';
-    } catch (_) {
-      _error = 'Sem conexão: mostrando os dados salvos.';
-    }
-    if (mounted) setState(() => _refreshing = false);
     await _loadLocal();
   }
 
   Future<void> _loadLocal() async {
+    final copia = await DashboardCache.load();
+    if (mounted) setState(() => _data = copia);
     final db = ServiceConfig.database;
     final now = DateTime.now();
     final records = MoneyAccounts.withoutTransfers(await db.getAllRecords())
@@ -437,16 +408,7 @@ class DashboardPageState extends State<DashboardPage> {
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Center(
-              child: _refreshing
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: overImage ? Colors.white : null,
-                      ),
-                    )
-                  : _data == null
+              child: _data == null
                   ? const SizedBox.shrink()
                   : Text(
                       DateFormat('HH:mm').format(_data!.fetchedAt),
@@ -458,60 +420,48 @@ class DashboardPageState extends State<DashboardPage> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        edgeOffset: MediaQuery.paddingOf(context).top + kToolbarHeight,
-        onRefresh: () => _refresh(),
-        child: NotificationListener<ScrollNotification>(
-          onNotification: (n) {
-            if (n.metrics.axis == Axis.vertical &&
-                (n.metrics.pixels - _offset).abs() > 2) {
-              setState(() => _offset = n.metrics.pixels);
-            }
-            return false;
-          },
-          child: ListView(
-            controller: _scroll,
-            padding: EdgeInsets.zero,
-            children: [
-              _buildHero(),
-              Transform.translate(
-                offset: const Offset(0, -28),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: theme.scaffoldBackgroundColor,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(24),
-                    ),
-                  ),
-                  padding: const EdgeInsets.only(top: 4, bottom: 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                          child: Text(
-                            _error!,
-                            style: TextStyle(color: theme.colorScheme.error),
-                          ),
-                        ),
-                      _buildDueNow(),
-                      ..._buildFamilia(),
-                      AdaptiveColumns(
-                        left: [_buildMonth(), _buildBills()],
-                        right: [if (_plan != null) _buildBudgetPlan(_plan!)],
-                        narrow: [
-                          _buildMonth(),
-                          if (_plan != null) _buildBudgetPlan(_plan!),
-                          _buildBills(),
-                        ],
-                      ),
-                    ],
+      body: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n.metrics.axis == Axis.vertical &&
+              (n.metrics.pixels - _offset).abs() > 2) {
+            setState(() => _offset = n.metrics.pixels);
+          }
+          return false;
+        },
+        child: ListView(
+          controller: _scroll,
+          padding: EdgeInsets.zero,
+          children: [
+            _buildHero(),
+            Transform.translate(
+              offset: const Offset(0, -28),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: theme.scaffoldBackgroundColor,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24),
                   ),
                 ),
+                padding: const EdgeInsets.only(top: 4, bottom: 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildDueNow(),
+                    ..._buildFamilia(),
+                    AdaptiveColumns(
+                      left: [_buildMonth(), _buildBills()],
+                      right: [if (_plan != null) _buildBudgetPlan(_plan!)],
+                      narrow: [
+                        _buildMonth(),
+                        if (_plan != null) _buildBudgetPlan(_plan!),
+                        _buildBills(),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -771,10 +721,7 @@ class DashboardPageState extends State<DashboardPage> {
             ? Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  dinzo && _data == null
-                      ? 'Carregando faturas da Dinzo…'
-                      : 'Nada vencendo neste mês nem nos próximos '
-                            '$_billsDays dias.',
+                  'Nada vencendo neste mês nem nos próximos $_billsDays dias.',
                 ),
               )
             : Column(children: [for (final (_, row) in rows) row]),
