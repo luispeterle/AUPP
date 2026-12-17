@@ -14,6 +14,7 @@ use crate::acesso::Sessao;
 use crate::bancos::Erro;
 
 pub mod compras;
+pub mod lembretes;
 
 /// O escopo da ponte da Dinzo: não é espaço de dados.
 const DINZO: &str = "dinzo";
@@ -129,6 +130,7 @@ pub async fn pedido(estado: &Arc<Estado>, sessao: &Sessao, m: &str, a: &Value) -
 fn chamar(con: &mut Connection, ctx: &Contexto, m: &str, a: &Value) -> Result<(Value, bool), Erro> {
     match m.split('.').next().unwrap_or("") {
         "compras" => compras::chamar(con, ctx, m, a),
+        "lembretes" => lembretes::chamar(con, ctx, m, a),
         _ => match m {
             "familia.pessoas" => Ok((ctx.pessoas_json(), false)),
             _ => Err(Erro::NaoExiste(m.to_string())),
