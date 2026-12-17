@@ -27,10 +27,11 @@ class Ocupado {
   ) async {
     if (Zone.current[_dentro] == true) return acao();
     if (_rodando) return null;
-    _rodando = true;
-    final vez = ++_vez;
+    // Looked up first: a closed page throws here, before the lock is on.
     final overlay = Overlay.of(context, rootOverlay: true);
     final rota = ModalRoute.of(context);
+    _rodando = true;
+    final vez = ++_vez;
     final trava = _Trava();
     rota?.registerPopEntry(trava);
     late final OverlayEntry camada;
