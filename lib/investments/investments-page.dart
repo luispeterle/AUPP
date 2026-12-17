@@ -1,9 +1,8 @@
-import 'package:aupp/components/ocupado.dart';
+import 'package:aupp/dinzo/pergunta-sincronizar.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:aupp/dinzo/dinzo-settings-page.dart';
-import 'package:aupp/dashboard/dashboard-data.dart';
 import 'package:aupp/dinzo/dinzo-api.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
@@ -84,17 +83,14 @@ class InvestmentsPageState extends State<InvestmentsPage>
     await refreshInBackground();
   }
 
-  /// When the tab is shown: fetch once a day (each refresh reads every
-  /// position, one request each, and Dinzo allows 5,000 a day), or finish a
-  /// refresh left halfway. The refresh button always starts over.
-  Future<void> refreshInBackground() async {
-    if (_refreshing) return;
-    if (DashboardCache.fetchedToday(_snapshot?.fetchedAt) &&
-        !await InvestmentsCache.hasPending()) {
-      return;
-    }
-    await _refresh(restart: false);
-  }
+  /// When the tab is shown: the copy the server keeps (it fetches the
+  /// positions on its own every morning); the tab never asks the Dinzo.
+  Future<void> refreshInBackground() => _reload();
+
+  /// Pull or "Atualizar agora": quick reads the positions, complete has the
+  /// server sync everything.
+  Future<void> _perguntarEAtualizar() =>
+      sincronizarPerguntando(context, rapido: _refresh);
 
   Future<void> _refresh({bool restart = true}) async {
     // The Dinzo is optional; without it there is nothing to fetch.
@@ -167,7 +163,7 @@ class InvestmentsPageState extends State<InvestmentsPage>
       portfolio: (portfolio) => PortfolioTab(
         context: portfolio,
         snapshot: _snapshot,
-        onRefresh: _refresh,
+        onRefresh: _perguntarEAtualizar,
         banner: _banner(),
         brazilExtras: _brazilExtras,
       ),
@@ -213,9 +209,7 @@ class InvestmentsPageState extends State<InvestmentsPage>
                 child: const Text('Conectar a Dinzo'),
               )
             : TextButton(
-                onPressed: _refreshing
-                    ? null
-                    : () => Ocupado.rodar(context, _refresh),
+                onPressed: _refreshing ? null : _perguntarEAtualizar,
                 child: const Text('Atualizar agora'),
               ),
       ],
