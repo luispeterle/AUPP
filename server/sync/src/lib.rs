@@ -217,17 +217,8 @@ fn strip_quotes(etag: &str) -> String {
 }
 
 fn bearer(req: &Request) -> Option<String> {
-    if let Some(header) = req.headers().get("Authorization").ok().flatten() {
-        return header.strip_prefix("Bearer ").map(str::to_string).filter(|t| !t.is_empty());
-    }
-    // A WebSocket from the browser cannot set headers: the token comes as
-    // the protocol after "aupp".
-    let protocols = req.headers().get("Sec-WebSocket-Protocol").ok()??;
-    let mut list = protocols.split(',').map(str::trim);
-    if list.next()? != NOTICE_PROTOCOL {
-        return None;
-    }
-    list.next().map(str::to_string).filter(|t| !t.is_empty())
+    let header = req.headers().get("Authorization").ok().flatten()?;
+    header.strip_prefix("Bearer ").map(str::to_string).filter(|t| !t.is_empty())
 }
 
 /// A response rebuilt with [headers] and the same status and streamed body.
@@ -382,10 +373,9 @@ async fn login(mut req: Request, env: &Env) -> Result<Response> {
         )
         .execute()
         .await?;
-    let keys = entry.get("keys").filter(|k| k.is_object()).cloned().unwrap_or(json!({}));
     json_response(
         200,
-        json!({ "token": token, "scopes": scopes, "keys": keys, "expires": iso(exp) }),
+        json!({ "token": token, "scopes": scopes, "expires": iso(exp) }),
     )
 }
 
@@ -431,32 +421,18 @@ async fn files(mut req: Request, env: &Env, space: &str, rest: &[&str]) -> Resul
     let Some(name) = decode_segment(rest[0]) else {
         return error(400, "name");
     };
-    if !valid_name(&name) {
+    // Only the sealed backups live here (the old sync's files are gone).
+    if !valid_name(&name) || backup_age(&name).is_none() {
         return error(400, "name");
     }
     let key = format!("{prefix}{name}");
 
     match req.method() {
         Method::Get => {
-            // The version the app already has: 304 and nothing comes again.
-            let known = req.headers().get("If-None-Match")?;
-            let mut get = bucket.get(&key);
-            if let Some(etag) = &known {
-                get = get.only_if(Conditional {
-                    etag_does_not_match: Some(strip_quotes(etag)),
-                    ..Default::default()
-                });
-            }
-            let Some(object) = get.execute().await? else {
+            let Some(object) = bucket.get(&key).execute().await? else {
                 return error(404, "missing");
             };
             let Some(body) = object.body() else {
-                if known.is_some() {
-                    let headers = Headers::new();
-                    headers.set("ETag", &object.http_etag())?;
-                    headers.set("Cache-Control", "no-store")?;
-                    return Ok(Response::empty()?.with_status(304).with_headers(headers));
-                }
                 return error(404, "missing");
             };
             let headers = Headers::new();
@@ -505,11 +481,6 @@ async fn files(mut req: Request, env: &Env, space: &str, rest: &[&str]) -> Resul
             let Some(written) = bucket.put(&key, body).only_if(condition).execute().await? else {
                 return error(412, "changed");
             };
-            // The main file (not a backup, not one of its pieces, which come
-            // before it): every device open on the space hears now.
-            if backup_age(&name).is_none() && !name.starts_with("c-") {
-                let _ = notify(env, space, &name, &written.http_etag()).await;
-            }
             let mut response = json_response(200, json!({ "etag": written.http_etag() }))?;
             response.headers_mut().set("ETag", &written.http_etag())?;
             Ok(response)
@@ -640,71 +611,6 @@ async fn page(req: Request, env: &Env, host: &str) -> Result<Response> {
 }
 
 // ---------------------------------------------------------------------------
-// Notices: each device open on a space keeps a WebSocket to that space's
-// room; a file written there is told to all of them at once, so they fetch
-// it now instead of at the next check. Only the name and version go out.
-
-const NOTICE_PROTOCOL: &str = "aupp";
-
-async fn notify(env: &Env, space: &str, name: &str, etag: &str) -> Result<()> {
-    let init = RequestInit {
-        method: Method::Post,
-        body: Some(json!({ "name": name, "etag": etag }).to_string().into()),
-        ..Default::default()
-    };
-    let req = Request::new_with_init("https://avisos/aviso", &init)?;
-    env.durable_object("NOTICES")?
-        .id_from_name(space)?
-        .get_stub()?
-        .fetch_with_request(req)
-        .await?;
-    Ok(())
-}
-
-#[durable_object]
-pub struct Notices {
-    state: State,
-}
-
-impl DurableObject for Notices {
-    fn new(state: State, _env: Env) -> Self {
-        // A ping keeps the connection open without waking the room.
-        if let Ok(pair) = worker::worker_sys::WebSocketRequestResponsePair::new("ping", "pong") {
-            state.set_websocket_auto_response(&pair);
-        }
-        Self { state }
-    }
-
-    async fn fetch(&self, mut req: Request) -> Result<Response> {
-        if req.method() == Method::Post {
-            let text = req.text().await?;
-            for ws in self.state.get_websockets() {
-                let _ = ws.send_with_str(&text);
-            }
-            return Ok(Response::empty()?.with_status(204));
-        }
-        let pair = WebSocketPair::new()?;
-        self.state.accept_web_socket(&pair.server);
-        let mut response = Response::from_websocket(pair.client)?;
-        response.headers_mut().set("Sec-WebSocket-Protocol", NOTICE_PROTOCOL)?;
-        Ok(response)
-    }
-
-    async fn websocket_message(&self, _ws: WebSocket, _message: WebSocketIncomingMessage) -> Result<()> {
-        Ok(())
-    }
-
-    async fn websocket_close(&self, ws: WebSocket, code: usize, reason: String, _clean: bool) -> Result<()> {
-        let _ = ws.close(Some(code as u16), Some(reason));
-        Ok(())
-    }
-
-    async fn websocket_error(&self, _ws: WebSocket, _error: Error) -> Result<()> {
-        Ok(())
-    }
-}
-
-// ---------------------------------------------------------------------------
 
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
@@ -730,10 +636,6 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     };
 
     match parts.get(1).copied() {
-        Some("spaces") if parts.len() == 2 && method == Method::Get => {
-            let spaces: Vec<&String> = scopes.iter().filter(|s| *s != DINZO_SCOPE).collect();
-            json_response(200, json!({ "spaces": spaces }))
-        }
         Some("logout") if parts.len() == 2 && method == Method::Post => {
             if let Some(token) = bearer(&req) {
                 env.bucket("FILES")?
@@ -749,24 +651,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             }
             dinzo(req, &env, &parts[2..], &search).await
         }
-        Some("s") if parts.len() == 4 && parts[3] == "avisos" && method == Method::Get => {
-            let space = parts[2];
-            if !valid_name(space) {
-                return error(400, "name");
-            }
-            if space == DINZO_SCOPE || !scopes.iter().any(|s| s == space) {
-                return denied(403);
-            }
-            if req.headers().get("Upgrade")?.as_deref() != Some("websocket") {
-                return error(426, "websocket");
-            }
-            env.durable_object("NOTICES")?
-                .id_from_name(space)?
-                .get_stub()?
-                .fetch_with_request(req)
-                .await
-        }
-                Some("s") if parts.get(3) == Some(&"files") => {
+        Some("s") if parts.get(3) == Some(&"files") => {
             let space = parts[2];
             if !valid_name(space) {
                 return error(400, "name");
