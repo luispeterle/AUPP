@@ -1,4 +1,5 @@
-import 'package:aupp/hybrid_sync/hybrid-sync.dart';
+import 'package:aupp/casa/casa-client.dart';
+import 'package:aupp/casa/casa-trabalhos.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/budget_plan/budget-plan-tab.dart';
@@ -7,7 +8,6 @@ import 'package:aupp/dinzo/dinzo-auto-sync.dart';
 import 'package:aupp/services/sync-extensions.dart';
 import 'package:aupp/dinzo/dinzo-sync-history-page.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
-import 'package:aupp/dinzo/dinzo-sync-page.dart';
 import 'package:aupp/dinzo/estimate-link.dart';
 import 'package:aupp/models/record.dart';
 import 'dart:core';
@@ -28,7 +28,6 @@ import 'components/tab_records_date_picker.dart';
 import 'components/tab_records_search_app_bar.dart';
 import 'components/tab_records_selection_app_bar.dart';
 import 'controllers/tab_records_controller.dart';
-import 'package:aupp/dinzo/daily-money.dart';
 
 class TabRecords extends StatefulWidget {
   /// MovementsPage is the page showing the list of movements grouped per day.
@@ -63,11 +62,10 @@ class TabRecordsState extends State<TabRecords> {
       onStateChange: _handleOnResume,
     );
 
-    DinzoAutoSync.status.addListener(_onDinzoStatus);
+    CasaTrabalhos.status.addListener(_onDinzoStatus);
     for (final e in SyncExtensions.all) {
       e.status.addListener(_onExtensionStatus);
     }
-    HybridSync.transfer.addListener(_onTransfer);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _controller.initialize();
@@ -87,7 +85,8 @@ class TabRecordsState extends State<TabRecords> {
   void _onDinzoStatus() {
     if (!mounted) return;
     setState(() {});
-    if (DinzoAutoSync.status.value?.state == DinzoAutoSyncState.applied) {
+    final job = CasaTrabalhos.status.value;
+    if (job != null && job.state == CasaJobState.done && job.name.startsWith('dinzo')) {
       _controller.updateRecurrentRecordsAndFetchRecords();
     }
   }
@@ -103,15 +102,9 @@ class TabRecordsState extends State<TabRecords> {
     }
   }
 
-  /// The cloud next to the person button follows the sync.
-  void _onTransfer() {
-    if (mounted) setState(() {});
-  }
-
   @override
   void dispose() {
-    HybridSync.transfer.removeListener(_onTransfer);
-    DinzoAutoSync.status.removeListener(_onDinzoStatus);
+    CasaTrabalhos.status.removeListener(_onDinzoStatus);
     for (final e in SyncExtensions.all) {
       e.status.removeListener(_onExtensionStatus);
     }
@@ -657,7 +650,8 @@ class TabRecordsState extends State<TabRecords> {
   /// Nothing when all went fine.
   /// Tapping opens the review or the history and clears it.
   Widget? _syncPill() {
-    final dinzo = DinzoAutoSync.status.value;
+    final job = CasaTrabalhos.status.value;
+    final dinzo = job != null && job.name.startsWith('dinzo') ? job : null;
     bool running(DinzoAutoSyncStatus? s) =>
         s?.state == DinzoAutoSyncState.running;
     bool attention(DinzoAutoSyncStatus? s) =>
@@ -704,35 +698,16 @@ class TabRecordsState extends State<TabRecords> {
             ),
           ),
         );
-    // Sending to or receiving from the server: a cloud, arrow up or down.
-    final moving = HybridSync.transfer.value;
-    if (moving != null) {
-      return Padding(
-        padding: const EdgeInsets.only(left: 2),
-        child: Material(
-          color: Colors.black.withValues(alpha: 0.28),
-          shape: const StadiumBorder(),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            child: Icon(
-              moving == SyncTransfer.up
-                  ? Icons.cloud_upload_rounded
-                  : Icons.cloud_download_rounded,
-              size: 18,
-              color: Colors.white,
-              semanticLabel: moving == SyncTransfer.up
-                  ? 'Enviando ao servidor'
-                  : 'Recebendo do servidor',
-            ),
-          ),
-        ),
-      );
-    }
-    if (running(dinzo)) return pill('Dinzo', busy: true);
+    if (dinzo?.state == CasaJobState.running) return pill('Dinzo', busy: true);
     for (final e in SyncExtensions.all) {
       if (running(e.status.value)) return pill(e.shortName, busy: true);
     }
-    if (attention(dinzo)) return pill('Dinzo', onTap: _openDinzoReview);
+    if (dinzo?.state == CasaJobState.failed) {
+      return pill('Dinzo', onTap: () {
+        CasaTrabalhos.status.value = null;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(dinzo!.text)));
+      });
+    }
     for (final e in SyncExtensions.all) {
       if (attention(e.status.value)) {
         return pill(e.shortName, onTap: () {
@@ -747,54 +722,34 @@ class TabRecordsState extends State<TabRecords> {
     return null;
   }
 
-  /// Pull to refresh: the quick Dinzo and extension syncs right away, with
-  /// the result in the banner. The sync screen only opens when it needs the
-  /// user: the first (full) sync, or a plan waiting for review.
+  /// Pull to refresh: the home server syncs the Dinzo (quick or complete);
+  /// the pill follows it and the list reloads when it ends.
   Future<void> _pullToSync() async {
-    if (DinzoSyncService.apiKey != null &&
-        (DinzoSyncService.lastSync == null ||
-            !await DailyMoney.started())) {
-      if (!mounted) return;
-      await Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const DinzoSyncPage()),
-      );
-    } else {
-      await Future.wait([
-        DinzoAutoSync.run(force: true).then((_) => DinzoAutoSync.whenIdle()),
-        SyncExtensions.runAllForced(),
-      ]);
-    }
-    await _controller.updateRecurrentRecordsAndFetchRecords();
-    if (mounted &&
-        DinzoAutoSync.status.value?.state == DinzoAutoSyncState.needsReview) {
-      await _openDinzoReview();
-    }
+    final full = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.bolt),
+              title: const Text('Rápido'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+            ListTile(
+              leading: const Icon(Icons.history),
+              title: const Text('Completo'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (full == null) return;
+    CasaTrabalhos.runDinzo(Spaces.active, full: full);
+    await SyncExtensions.runAllForced();
   }
 
-  /// Review opens the sync screen with the plan already fetched; anything
-  /// else opens it fresh.
-  Future<void> _openDinzoReview() async {
-    final status = DinzoAutoSync.status.value;
-    if (status?.state == DinzoAutoSyncState.applied) {
-      // Already imported: show what came in.
-      DinzoAutoSync.clear();
-      await Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const DinzoSyncHistoryPage()),
-      );
-      return;
-    }
-    final prepared = status?.state == DinzoAutoSyncState.needsReview
-        ? status!.prepared
-        : null;
-    if (status?.state != DinzoAutoSyncState.needsReview) DinzoAutoSync.clear();
-    await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => DinzoSyncPage(prepared: prepared)),
-    );
-    await _controller.updateRecurrentRecordsAndFetchRecords();
-  }
 
   Widget _buildSummarySection() => SliverToBoxAdapter(child: _buildSummaryBox());
 

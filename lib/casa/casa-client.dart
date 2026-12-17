@@ -41,6 +41,19 @@ class CasaChange {
 
 enum CasaState { connecting, online, offline, signedOut }
 
+enum CasaJobState { running, done, failed }
+
+/// A piece of work of the server ([name]: `dinzo_rapida`, `dinzo_completa`,
+/// `carteira`…) in [space], as it goes.
+class CasaJob {
+  final String space;
+  final String name;
+  final CasaJobState state;
+  final String text;
+
+  const CasaJob(this.space, this.name, this.state, this.text);
+}
+
 typedef CasaConnect = WebSocketChannel Function(
   Uri uri,
   List<String> protocols,
@@ -83,6 +96,10 @@ class CasaClient {
   /// before there is one).
   static final _changes = StreamController<CasaChange>.broadcast();
   static Stream<CasaChange> get changes => _changes.stream;
+
+  /// The server's work as it goes (a Dinzo sync, the portfolio).
+  static final _jobs = StreamController<CasaJob>.broadcast();
+  static Stream<CasaJob> get jobs => _jobs.stream;
 
   /// Sets up [instance] from the build (`AUPP_CASA`) or the preferences
   /// (`casaServidor`, `casaToken`). Without both, the app keeps its local
@@ -184,6 +201,21 @@ class CasaClient {
         CasaChange(message['s'] as String, {
           for (final t in message['t'] as List) t as String,
         }),
+      );
+      return;
+    }
+    if (message['ev'] == 'trabalho') {
+      _jobs.add(
+        CasaJob(
+          message['s'] as String,
+          message['nome'] as String,
+          switch (message['estado']) {
+            'rodando' => CasaJobState.running,
+            'feito' => CasaJobState.done,
+            _ => CasaJobState.failed,
+          },
+          message['texto'] as String? ?? '',
+        ),
       );
       return;
     }

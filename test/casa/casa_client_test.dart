@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart' show GZipEncoder;
 import 'package:async/async.dart' show StreamQueue;
 import 'package:aupp/casa/casa-client.dart';
+import 'package:aupp/casa/casa-trabalhos.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stream_channel/stream_channel.dart' show StreamChannelMixin;
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -178,5 +179,37 @@ void main() {
     final c = await change;
     expect(c.space, 'eu');
     expect(c.tables, {'records', 'wallets'});
+  });
+
+  test('aviso_de_trabalho_chega_no_stream', () async {
+    final job = CasaClient.jobs.first;
+    await client.connect();
+    channels.single.push({
+      'ev': 'trabalho',
+      's': 'eu',
+      'nome': 'dinzo_rapida',
+      'estado': 'feito',
+      'texto': '3 novos',
+    });
+    final j = await job;
+    expect(
+      (j.space, j.name, j.state, j.text),
+      ('eu', 'dinzo_rapida', CasaJobState.done, '3 novos'),
+    );
+  });
+
+  test('puxar_pede_ao_servidor', () async {
+    CasaClient.instance = client;
+    addTearDown(() => CasaClient.instance = null);
+    await client.connect();
+    final sent = StreamQueue(channels.single.sent.stream);
+    CasaTrabalhos.runDinzo('eu', full: true);
+    final request = jsonDecode(await sent.next as String) as Map;
+    expect(
+      (request['s'], request['m'], (request['a'] as Map)['modo']),
+      ('eu', 'trabalho.dinzo', 'completa'),
+    );
+    // Until the server says, it is running.
+    expect(CasaTrabalhos.status.value?.state, CasaJobState.running);
   });
 }
