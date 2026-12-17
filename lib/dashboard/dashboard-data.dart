@@ -76,20 +76,6 @@ class DashboardData {
     required this.fetchedAt,
   });
 
-  /// First name for the greeting: the person shown, when it is not the
-  /// main one, else the Dinzo profile's.
-  String? get firstName {
-    final person = People.mainPerson;
-    final profile = me['profile'] as Map<String, dynamic>? ?? me;
-    final name =
-        (person != People.mainId && People.several
-                ? People.nameOf(person)
-                : profile['name'] as String?)
-            ?.trim();
-    if (name == null || name.isEmpty) return null;
-    return name.split(RegExp(r'\s+')).first;
-  }
-
   bool _isOf(String? accountId, String? person) =>
       person == null || People.ownerOfAccount(accountId) == person;
 

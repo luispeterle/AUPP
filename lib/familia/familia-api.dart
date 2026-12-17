@@ -149,12 +149,16 @@ class Humor {
 /// What the Início shows of the family, in one request.
 class InicioFamilia {
   const InicioFamilia({
+    required this.nome,
     required this.outros,
     required this.lembretes,
     required this.humor,
     required this.compras,
     required this.comprasAbertas,
   });
+
+  /// The name of who is logged in (`usuarios.json`), for the greeting.
+  final String nome;
 
   /// The other people of the family (empty: nobody to share with).
   final List<Pessoa> outros;
@@ -170,11 +174,10 @@ class InicioFamilia {
       for (final e in (v as List? ?? const [])) f(e as Map<String, dynamic>),
     ];
     final compras = j['compras'] as Map<String, dynamic>? ?? const {};
+    final pessoas = j['pessoas'] as Map<String, dynamic>? ?? const {};
     return InicioFamilia(
-      outros: list(
-        (j['pessoas'] as Map<String, dynamic>?)?['outros'],
-        Pessoa.fromJson,
-      ),
+      nome: pessoas['nome'] as String? ?? '',
+      outros: list(pessoas['outros'], Pessoa.fromJson),
       lembretes: list(j['lembretes'], Lembrete.fromJson),
       humor: list(j['humor'], Humor.fromJson),
       compras: list(compras['itens'], ItemCompra.fromJson),

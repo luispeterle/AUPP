@@ -386,8 +386,10 @@ class DashboardPageState extends State<DashboardPage> {
         : h < 18
         ? 'Boa tarde'
         : 'Boa noite';
-    final name = _data?.firstName;
-    return name == null ? hello : '$hello, $name';
+    // Whoever is logged in (the server knows), never the Dinzo profile's:
+    // the subscription is one person's.
+    final name = _familia?.nome.trim().split(RegExp(r'\s+')).first ?? '';
+    return name.isEmpty ? hello : '$hello, $name';
   }
 
   String get _todayLabel {

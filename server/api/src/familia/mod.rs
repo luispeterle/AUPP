@@ -101,7 +101,7 @@ impl Contexto {
     }
 
     fn pessoas_json(&self) -> Value {
-        json!({"eu": self.usuario, "outros": self.pessoas.iter().filter(|p| p.usuario != self.usuario).collect::<Vec<_>>()})
+        json!({"eu": self.usuario, "nome": self.nome_de(&self.usuario), "outros": self.pessoas.iter().filter(|p| p.usuario != self.usuario).collect::<Vec<_>>()})
     }
 }
 
@@ -236,6 +236,8 @@ mod testes {
         assert_eq!(v["compras"]["itens"].as_array().unwrap().len(), 5);
         assert_eq!(v["compras"]["abertas"], 7);
         assert_eq!(v["pessoas"]["outros"][0]["usuario"], "bia");
+        // O nome de quem pede, para o "Bom dia".
+        assert_eq!(v["pessoas"]["nome"], "Ana");
     }
 
     #[test]
