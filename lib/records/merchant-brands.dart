@@ -34,6 +34,7 @@ class MerchantBrands {
   /// their payments).
   static final List<MerchantBrand> _all = [
     MerchantBrand('shopee', '$_dir/shopee.png', RegExp(r'SHOPEE|\bSHPP\b|MAREE INSTITUICAO'), name: RegExp(r'SHOPEE')),
+    MerchantBrand('tiktok', '$_dir/tiktok.png', RegExp(r'TIKTOK|BYTEDANCE'), name: RegExp(r'TIKTOK ?SHOP|TIKTOK')),
     MerchantBrand('mercadolivre', '$_dir/mercadolivre.png', RegExp(r'MERCADO ?LIVRE|MERCADO ?LIBRE|MELIMAIS|\bMELI\+'), name: RegExp(r'MERCADO ?LIVRE|MERCADO ?LIBRE')),
     MerchantBrand('aliexpress', '$_dir/aliexpress.png', RegExp(r'ALIEXPRESS'), name: RegExp(r'ALIEXPRESS')),
     MerchantBrand('amazon', '$_dir/amazon.png', RegExp(r'AMAZON'), name: RegExp(r'AMAZON')),

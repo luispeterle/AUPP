@@ -343,6 +343,17 @@ static BOLETO: LazyLock<Regex> = LazyLock::new(|| rx(r"boleto|pagamento de conta
 static TRANSFERENCIA: LazyLock<Regex> = LazyLock::new(|| rx(r"transfer[eê]ncia|\bted\b|\bdoc\b"));
 static DESCRITOR_DE_CARTAO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s{2,}[a-z]{3}$").unwrap());
 static C6_TAG: LazyLock<Regex> = LazyLock::new(|| rx(r"^(c6tag\b|[a-z]{3}\d[a-z\d]\d{2}-)"));
+// A parcela no fim do nome ("VIDRACARIA 1/2"): a compra parcelada chega aqui inteira, num lançamento só.
+static PARCELA_NO_FIM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+\d{1,2}/\d{1,2}$").unwrap());
+// Quem processou o pagamento na frente da loja ("MP *NUVEMSHOP", "Jim.Com* Loja").
+static PROCESSADORA: LazyLock<Regex> =
+    LazyLock::new(|| rx(r"(?i)^(mp|ec|pg|jim\.com|infpay|paygo|kiwify|hbl|asa|ebn|ebw|dl|htm|zp|pag|sumup|iz|amazonmktplc)\s?\*\s*"));
+// Cada anúncio do Facebook vem com um código diferente ("FACEBK *1A2B3C4D82").
+static ANUNCIO_FACEBOOK: LazyLock<Regex> = LazyLock::new(|| rx(r"(?i)^facebk\s?\*"));
+// Um documento na frente do nome ("12.345.678 FULANA", MEI): seis números ou mais, para "99 Taxi" ficar.
+static DOCUMENTO_NO_NOME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\d[\d.\-/]*\s+").unwrap());
+// Um código colado no nome ("LOJA01234").
+static CODIGO_COLADO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(\p{L})\d{3,}\b").unwrap());
 static C6_INVESTIMENTO: LazyLock<Regex> = LazyLock::new(|| rx(r"\bcdb\b"));
 
 /// Os textos da transação: o que a Dinzo mostra e o que o banco escreveu (`_texts`).
@@ -473,9 +484,28 @@ pub fn notas_com_banco(notas: Option<&str>, tx: &Transacao, comprador: Option<&s
     if linhas.is_empty() { notas.map(str::to_string) } else { Some(linhas.join("\n")) }
 }
 
-/// `tidyTitle`: com maiúsculas de título e sem a loja que o logo já diz.
+/// O nome sem o que o banco põe em volta da loja: a processadora do pagamento, a loja repetida ("CLARO
+/// FLEX*CLARO FLEX") e códigos colados.
+fn sem_sujeira(titulo: &str) -> String {
+    if ANUNCIO_FACEBOOK.is_match(titulo) {
+        return "Anúncio Facebook".into();
+    }
+    let t = PROCESSADORA.replacen(titulo.trim(), 1, "");
+    let t = match t.split_once('*') {
+        Some((a, b)) if a.trim().eq_ignore_ascii_case(b.trim()) => a.trim().to_string(),
+        _ => t.into_owned(),
+    };
+    let t = CODIGO_COLADO.replace_all(&t, "$1").trim().to_string();
+    let t = match DOCUMENTO_NO_NOME.find(&t) {
+        Some(m) if m.as_str().chars().filter(char::is_ascii_digit).count() >= 6 && m.end() < t.len() => t[m.end()..].to_string(),
+        _ => t,
+    };
+    if t.is_empty() { titulo.to_string() } else { t }
+}
+
+/// `tidyTitle`: com maiúsculas de título e sem a loja que o logo já diz nem o que o banco põe em volta.
 pub fn titulo_arrumado(titulo: &str, texto_do_banco: Option<&str>) -> String {
-    titulo_pt_br(&marcas::sem_marca(titulo, texto_do_banco))
+    titulo_pt_br(&marcas::sem_marca(&sem_sujeira(titulo), texto_do_banco))
 }
 
 /// O nome curto do banco de uma conta (`_bankName`).
@@ -1000,7 +1030,9 @@ impl Motor {
 
     /// `titleFor`.
     pub fn titulo_de(&self, tx: &Transacao) -> String {
-        titulo_arrumado(&self.titulo_cru(tx), nome_no_banco(tx).as_deref())
+        let cru = self.titulo_cru(tx);
+        let cru = if tx.parcelas.is_some() { PARCELA_NO_FIM.replace(&cru, "").into_owned() } else { cru };
+        titulo_arrumado(&cru, nome_no_banco(tx).as_deref())
     }
 
     fn titulo_cru(&self, tx: &Transacao) -> String {

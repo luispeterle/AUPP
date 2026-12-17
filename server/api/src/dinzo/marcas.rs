@@ -16,6 +16,7 @@ pub struct Marca {
 /// (id, padrão, nome) das públicas, na ordem do app.
 const PUBLICAS: &[(&str, &str, Option<&str>)] = &[
     ("shopee", r#"SHOPEE|\bSHPP\b|MAREE INSTITUICAO"#, Some(r#"SHOPEE"#)),
+    ("tiktok", r#"TIKTOK|BYTEDANCE"#, Some(r#"TIKTOK ?SHOP|TIKTOK"#)),
     ("mercadolivre", r#"MERCADO ?LIVRE|MERCADO ?LIBRE|MELIMAIS|\bMELI\+"#, Some(r#"MERCADO ?LIVRE|MERCADO ?LIBRE"#)),
     ("aliexpress", r#"ALIEXPRESS"#, Some(r#"ALIEXPRESS"#)),
     ("amazon", r#"AMAZON"#, Some(r#"AMAZON"#)),
@@ -44,6 +45,9 @@ const PUBLICAS: &[(&str, &str, Option<&str>)] = &[
     ("receita", r#"MINISTERIO DA FAZENDA|RECEITA FEDERAL"#, None),
     ("mercadopago", r#"MERCADO ?PAGO"#, None),
 ];
+
+/// Como a loja se chama quando o título, sem ela, não diz nada ("DL*TIKTOK SHOP H").
+const NOMES: &[(&str, &str)] = &[("tiktok", "TikTok Shop")];
 
 /// O `\\b` do Dart só conta letras ASCII como palavra: o mesmo aqui.
 fn ascii(padrao: &str) -> String {
@@ -74,11 +78,15 @@ fn do_texto(texto: &str) -> Option<&'static Marca> {
 
 /// O título sem o nome da loja que o texto do banco cita (`withoutBrand`); vazio sobrando, o título como estava.
 pub fn sem_marca(titulo: &str, texto_do_banco: Option<&str>) -> String {
-    let Some(n) = texto_do_banco.and_then(do_texto).and_then(|m| m.nome_texto.as_deref()) else { return titulo.to_string() };
+    let Some(marca) = texto_do_banco.and_then(do_texto) else { return titulo.to_string() };
+    let Some(n) = marca.nome_texto.as_deref() else { return titulo.to_string() };
     let inicio = Regex::new(&format!(r"(?i)^\s*(?:{n})(?-u:\b)\s*[-–:|*]?\s*")).expect("padrão");
     let fim = Regex::new(&format!(r"(?i)\s*[-–]?\s*(?-u:\b)(?:{n})\s*$")).expect("padrão");
     let sobra = fim.replacen(&inicio.replacen(titulo, 1, ""), 1, "").trim().to_string();
-    if sobra.is_empty() { titulo.to_string() } else { sobra }
+    if sobra.chars().filter(|c| c.is_alphabetic()).count() >= 3 {
+        return sobra;
+    }
+    NOMES.iter().find(|(id, _)| *id == marca.id).map_or_else(|| titulo.to_string(), |(_, nome)| (*nome).to_string())
 }
 
 #[cfg(test)]
