@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/calculators/calculators-page.dart';
 import 'package:aupp/dashboard/dashboard-page.dart';
@@ -9,14 +10,13 @@ import 'package:aupp/desktop/asset-workspaces.dart';
 import 'package:aupp/investments/asset-sheet-page.dart';
 import 'package:aupp/dinzo/dinzo-auto-sync.dart';
 import 'package:aupp/dinzo/welcome-page.dart';
-import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync-page.dart';
 import 'package:aupp/hybrid_sync/hybrid-sync.dart';
-import 'package:aupp/hybrid_sync/sync-notices.dart';
 import 'package:aupp/investments/investments-cache.dart';
 import 'package:aupp/services/sync-notifications.dart';
 import 'package:aupp/services/sync-extensions.dart';
 import 'package:aupp/investments/investments-page.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -38,13 +38,15 @@ class Shell extends StatefulWidget {
 }
 
 class ShellState extends State<Shell> {
-  static const MethodChannel _widgetActionChannel =
-      MethodChannel('aupp/widget_action');
+  static const MethodChannel _widgetActionChannel = MethodChannel(
+    'aupp/widget_action',
+  );
 
   /// A PDF or picture shared from another app (Android), to read its Pix /
   /// boleto ([SharedCodePage]).
-  static const MethodChannel _sharedFileChannel =
-      MethodChannel('aupp/shared_file');
+  static const MethodChannel _sharedFileChannel = MethodChannel(
+    'aupp/shared_file',
+  );
   bool _sharedFilesHooked = false;
   DateTime? _sharedFileOpened;
 
@@ -97,11 +99,6 @@ class ShellState extends State<Shell> {
         if (_dinzoAutoSyncStarted && !DemoMode.active) _syncInOrder();
         CryptoQuoteService.refresh();
       }),
-      onHide: () {
-        HybridSync.flush();
-        // Out of sight: no connection held; back on screen it reconnects.
-        SyncNotices.stop();
-      },
     );
     HybridSync.conflict.addListener(_showHybridConflict);
     HybridSync.incoming.addListener(_showHybridIncoming);
@@ -206,7 +203,6 @@ class ShellState extends State<Shell> {
     AssetSheetPage.openInTab = null;
     AssetWorkspaces.instance.removeListener(_workspacesChanged);
     _lifecycleListener?.dispose();
-    _poll?.cancel();
     if (_instance == this) _instance = null;
     super.dispose();
   }
@@ -227,8 +223,9 @@ class ShellState extends State<Shell> {
       if (!mounted) return;
       String? action;
       try {
-        action =
-            await _widgetActionChannel.invokeMethod<String>('getInitialAction');
+        action = await _widgetActionChannel.invokeMethod<String>(
+          'getInitialAction',
+        );
       } catch (_) {
         return;
       }
@@ -269,9 +266,9 @@ class ShellState extends State<Shell> {
       return;
     }
     _sharedFileOpened = now;
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => SharedCodePage(path: path)),
-    );
+    final saved = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => SharedCodePage(path: path)));
     // The bill changed: the home and the Extrato read again.
     if (saved == true) _onHybridDataArrived();
   }
@@ -307,8 +304,10 @@ class ShellState extends State<Shell> {
   }
 
   /// Maps a visual NavigationBar index to the logical tab index.
-  int _logicalIndex(int visualIndex) => _visibleLogicalIndexes[
-      visualIndex.clamp(0, _visibleLogicalIndexes.length - 1).toInt()];
+  int _logicalIndex(int visualIndex) =>
+      _visibleLogicalIndexes[visualIndex
+          .clamp(0, _visibleLogicalIndexes.length - 1)
+          .toInt()];
 
   List<Widget> _buildDestinations() {
     Widget navigationIcon({
@@ -412,7 +411,6 @@ class ShellState extends State<Shell> {
             CryptoQuoteService.refresh();
             WidgetsBinding.instance.addPostFrameCallback((_) {
               _syncInOrder();
-              _startPolling();
               // The funds' reports, so the Ficha has them when it opens; each
               // screen then only checks for news.
               InvestmentData.preload();
@@ -425,31 +423,12 @@ class ShellState extends State<Shell> {
     );
   }
 
-  Timer? _poll;
-
-  /// With the app open on screen, a fallback for a missed notice: the
-  /// server is asked every 30 minutes (with nothing new, a short answer).
-  void _startPolling() {
-    _poll?.cancel();
-    _poll = Timer.periodic(const Duration(minutes: 30), (_) {
-      final state = WidgetsBinding.instance.lifecycleState;
-      if (state != null && state != AppLifecycleState.resumed) return;
-      if (DemoMode.active) return;
-      HybridSync.check();
-    });
-  }
-
   /// The syncs, one after the other and with the screen already up: the
   /// database with the server first; only when it ends the Dinzo (optional:
   /// without a key there is nothing to sync), then the extensions.
   static Future<void> _syncInOrder() async {
     try {
-      await HybridSync.check();
-      // From now on another device's send arrives at once.
-      SyncNotices.start();
-      // Once a month on each device: everything again, compared.
-      await HybridSync.monthlyCheck();
-      if (DinzoSyncService.apiKey != null) await DinzoAutoSync.run();
+      // The data, the Dinzo and the recurrences are the home server's work.
       SyncExtensions.runAll();
       await SyncExtensions.whenIdle();
       InvestmentsCache.resumePending();
@@ -778,17 +757,18 @@ class ShellState extends State<Shell> {
                             child: wide && AssetWorkspaces.instance.supported
                                 ? CalculatorsArea(visible: _currentIndex == 5)
                                 : _tabContent(
-                              wide,
-                              900,
-                              Navigator(
-                                key: _calculatorsNavigatorKey,
-                                onGenerateRoute: (settings) {
-                                  return MaterialPageRoute(
-                                    builder: (_) => const CalculatorsPage(),
-                                  );
-                                },
-                              ),
-                            ),
+                                    wide,
+                                    900,
+                                    Navigator(
+                                      key: _calculatorsNavigatorKey,
+                                      onGenerateRoute: (settings) {
+                                        return MaterialPageRoute(
+                                          builder: (_) =>
+                                              const CalculatorsPage(),
+                                        );
+                                      },
+                                    ),
+                                  ),
                           ),
                         ),
                       ],
@@ -808,9 +788,8 @@ class ShellState extends State<Shell> {
                 // One point smaller than labelSmall (11sp) so the labels
                 // don't wrap.
                 labelTextStyle: WidgetStatePropertyAll<TextStyle?>(
-                  Theme.of(context).textTheme.labelSmall?.copyWith(
-                    fontSize: 10,
-                  ),
+                  Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(fontSize: 10),
                 ),
                 onDestinationSelected: _onDestinationSelected,
                 destinations: _buildDestinations(),
@@ -901,7 +880,6 @@ class _AnimatedNavigationIconState extends State<_AnimatedNavigationIcon>
 
   @override
   Widget build(BuildContext context) {
-
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
