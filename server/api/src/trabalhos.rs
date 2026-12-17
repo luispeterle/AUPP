@@ -361,6 +361,8 @@ pub async fn carteira(estado: &Arc<Estado>, espaco: &str) -> Result<(), String> 
             .bancos
             .com(espaco, |con| {
                 copias::guardar(con, copias::CARTEIRA, &carteira)?;
+                let mut painel = painel.clone();
+                copias::com_nomes(con, &mut painel)?;
                 copias::guardar(con, copias::PAINEL, &painel)?;
                 copias::guardar(con, copias::CONEXOES, &copias::conexoes_json(&conexoes))
             })

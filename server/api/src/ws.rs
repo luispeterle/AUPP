@@ -382,6 +382,8 @@ mod testes {
         assert_eq!(resposta(&mut eu, 2).await["e"]["code"], "negado");
         pedir(&mut eu, 3, "p-outro", "dinzo.renomear", json!({"id": "tx", "titulo": "x"})).await;
         assert_eq!(resposta(&mut eu, 3).await["e"]["code"], "negado");
+        pedir(&mut eu, 6, "p-outro", "dinzo.assinatura", json!({"id": "s1", "nome": "x"})).await;
+        assert_eq!(resposta(&mut eu, 6).await["e"]["code"], "negado");
         // Ler pode, e no próprio grava.
         pedir(&mut eu, 4, "p-outro", "sql.consultar", json!({"sql": "SELECT count(*) AS n FROM space_prefs", "args": []})).await;
         assert!(resposta(&mut eu, 4).await["e"].is_null());

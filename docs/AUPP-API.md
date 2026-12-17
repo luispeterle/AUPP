@@ -54,7 +54,8 @@ O servidor sincroniza cada espaço com as escolhas dele (`dinzoConfig`, `dailyBa
 |---|---|
 | `dinzo.renomear` (`id`, `titulo`), `dinzo.categoria` (`id`, `nome`, `pai`) | muda a transação na Dinzo; só a de um lançamento do espaço |
 | `dinzo.categorias` | as categorias da Dinzo |
-| `trabalho.carteira` | busca painel, posições e conexões e guarda no espaço |
+| `dinzo.assinatura` (`id`, `nome`; vazio volta ao da Dinzo) | o nome dado a uma assinatura do painel do espaço (`dinzo:assinaturas:nomes`); vale também depois da próxima busca |
+| `trabalho.carteira` | busca painel, posições e conexões e guarda no espaço; o painel só com as contas da pessoa do espaço |
 
 ## Família
 

@@ -17,6 +17,7 @@ pub async fn pedido(estado: &Arc<Estado>, espaco: &str, m: &str, a: &Value) -> O
     match m {
         "dinzo.renomear" | "dinzo.categoria" => Some(editar(estado, espaco, m, a).await),
         "dinzo.categorias" => Some(categorias(estado).await),
+        "dinzo.assinatura" => Some(estado.bancos.com(espaco, |con| super::assinaturas::renomear(con, a))),
         _ => None,
     }
 }

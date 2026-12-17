@@ -18,6 +18,8 @@ use crate::bancos::Erro;
 pub const CARTEIRA: &str = "dinzo:carteira";
 pub const PAINEL: &str = "dinzo:painel";
 pub const CONEXOES: &str = "dinzo:conexoes";
+/// O nome dado a cada assinatura (`{id: nome}`; `dinzo.assinatura`).
+pub const NOMES: &str = "dinzo:assinaturas:nomes";
 
 /// Dias de faturas que o painel lê (`DashboardData.billsDays`).
 const DIAS_DE_FATURAS: i64 = 30;
@@ -32,6 +34,27 @@ pub fn guardar(con: &Connection, chave: &str, valor: &Value) -> Result<(), Erro>
 pub fn ler(con: &Connection, chave: &str) -> Result<Option<Value>, Erro> {
     let texto: Option<String> = con.query_row("SELECT value FROM space_prefs WHERE key = ?1", [chave], |r| r.get(0)).ok().flatten();
     Ok(texto.and_then(|t| serde_json::from_str(&t).ok()))
+}
+
+/// Troca o nome da Dinzo pelo dado em cada assinatura de [painel] (o da Dinzo fica em `merchant_name_dinzo`).
+pub fn com_nomes(con: &Connection, painel: &mut Value) -> Result<(), Erro> {
+    let nomes = ler(con, NOMES)?.unwrap_or_else(|| json!({}));
+    for s in painel["subscriptions"].as_array_mut().into_iter().flatten() {
+        let dinzo = s.get("merchant_name_dinzo").or_else(|| s.get("merchant_name")).cloned().unwrap_or(Value::Null);
+        let Some(o) = s.as_object_mut() else { continue };
+        o.remove("merchant_name_dinzo");
+        match o.get("id").and_then(Value::as_str).and_then(|id| nomes[id].as_str()) {
+            Some(nome) => {
+                let nome = nome.to_string();
+                o.insert("merchant_name_dinzo".into(), dinzo);
+                o.insert("merchant_name".into(), nome.into());
+            }
+            None => {
+                o.insert("merchant_name".into(), dinzo);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// `DinzoConnection.toJson` de cada uma.
