@@ -43,6 +43,19 @@ void main() {
     servidor = await startApiServer({'eu': localFile});
     serverFile = servidor.fileOf('eu');
     local = await databaseFactory.openDatabase(localFile);
+    // The server adds what every space has (wallets, the paper money one):
+    // the local one starts the same.
+    final there = await databaseFactory.openDatabase(
+      serverFile,
+      options: OpenDatabaseOptions(readOnly: true),
+    );
+    for (final t in ['wallets', 'space_prefs', 'categories']) {
+      await local.delete(t);
+      for (final row in await there.query(t)) {
+        await local.insert(t, row);
+      }
+    }
+    await there.close();
     SqliteDatabase.setDatabaseForTesting(local);
   });
 
