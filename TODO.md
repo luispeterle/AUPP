@@ -17,6 +17,6 @@ Desenho: `docs/superpowers/specs/2026-12-16-servidor-casa-design.md`.
 
 Desenho: `docs/superpowers/specs/2026-12-16-familia-design.md`. Plano: `docs/superpowers/plans/2026-12-16-familia.md`.
 
-- [ ] **Lembretes:** cada um é de quem criou, que pode compartilhar com a outra pessoa (aí ela vê, edita e marca como feito). Dia, título e repetição (nenhuma, mensal ou anual). Aparecem no Início junto com as contas a pagar (atrasados e até 7 dias) e como bolinha azul no widget do calendário. Sem notificação.
-- [ ] **Lista de compras:** uma lista do casal. Cada item só tem nome e se já foi comprado; limpar os comprados de uma vez.
-- [ ] **Humor do dia:** cada pessoa escolhe uma de 5 carinhas e, se quiser, uma frase; o Início mostra o humor de hoje de cada um, e no dia seguinte some. Pedido de quem vai usar.
+- [x] **Lembretes:** cada um é de quem criou, que pode compartilhar com a outra pessoa (aí ela vê, edita e marca como feito). Dia, título e repetição (nenhuma, mensal ou anual). Aparecem no Início junto com as contas a pagar (atrasados e até 7 dias) e como bolinha azul no widget do calendário. Sem notificação.
+- [x] **Lista de compras:** uma lista do casal. Cada item só tem nome e se já foi comprado; limpar os comprados de uma vez.
+- [x] **Humor do dia:** cada pessoa escolhe uma de 5 carinhas e, se quiser, uma frase; o Início mostra o humor de hoje de cada um, e no dia seguinte some. Pedido de quem vai usar.

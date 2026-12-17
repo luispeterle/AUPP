@@ -42,6 +42,17 @@ Compila, instala o binário e reinicia o serviço. Não mexe nos bancos.
 
 As compilações (`scripts/deploy-linux.sh`, `scripts/build-apk.sh`, `server/sync/deploy.sh`) levam `AUPP_API` e `AUPP_SERVER` de `private/sync.env`. O app pede usuário e senha na primeira vez.
 
+## Família
+
+Quem divide um espaço (fora `dinzo`) em `usuarios.json` é família; o espaço da família é o primeiro que a pessoa divide com alguém (sozinha, o primeiro dela). O nome que aparece no app é o `nome` do usuário no arquivo (sem ele, o usuário com maiúscula). Os métodos não usam o espaço do pedido: tudo fica nas `space_prefs` do espaço da família (`familia:lembretes`, `familia:compras`, `familia:humor`), e cada mudança avisa os aparelhos com a tabela `familia`. Código em `server/api/src/familia/`.
+
+| Método | O quê |
+|---|---|
+| `familia.pessoas`, `familia.inicio` | quem é a família; tudo o que o Início mostra num pedido |
+| `lembretes.listar`, `salvar`, `feito`, `apagar`, `dias` | os do usuário e os compartilhados com ele; `feito` devolve como era, para desfazer com `salvar`; `dias` é para o widget do calendário |
+| `compras.listar`, `adicionar`, `marcar`, `apagar`, `limpar` | a lista do casal |
+| `humor.definir`, `humor.hoje` | o de hoje (dia de São Paulo) de cada um |
+
 ## Backups
 
 Um por dia, de madrugada, por espaço, cifrado com a chave do espaço, no R2 pelo Worker (`aupp_backup_<dia>_servidor.enc`). O Worker não deixa apagar um backup com menos de 90 dias. Para abrir: PBKDF2-SHA256 da chave com o `salt` e `iter` do arquivo, AES-256-GCM com o `header` como dado associado, gzip; dentro, 4 bytes com o tamanho das preferências, elas e o banco.
