@@ -42,6 +42,16 @@ Compila, instala o binário e reinicia o serviço. Não mexe nos bancos.
 
 As compilações (`scripts/deploy-linux.sh`, `scripts/build-apk.sh`, `server/sync/deploy.sh`) levam `AUPP_API` e `AUPP_SERVER` de `private/sync.env`. O app pede usuário e senha na primeira vez.
 
+## Dinzo
+
+O servidor sincroniza cada espaço com as escolhas dele (`dinzoConfig`, `dailyBanks`, `dailyProducts`); quem é quem (`pessoas`) vem do espaço principal. Tudo o que o app pede da Dinzo passa pelo servidor, com a chave dele: quem entra sem a ponte edita igual.
+
+| Método | Faz |
+|---|---|
+| `dinzo.renomear` (`id`, `titulo`), `dinzo.categoria` (`id`, `nome`, `pai`) | muda a transação na Dinzo; só a de um lançamento do espaço |
+| `dinzo.categorias` | as categorias da Dinzo |
+| `trabalho.carteira` | busca painel, posições e conexões e guarda no espaço |
+
 ## Família
 
 Quem divide um espaço (fora `dinzo`) em `usuarios.json` é família; o espaço da família é o primeiro que a pessoa divide com alguém (sozinha, o primeiro dela). O nome que aparece no app é o `nome` do usuário no arquivo (sem ele, o usuário com maiúscula). Os métodos não usam o espaço do pedido: tudo fica nas `space_prefs` do espaço da família (`familia:lembretes`, `familia:compras`, `familia:humor`), e cada mudança avisa os aparelhos com a tabela `familia`. Código em `server/api/src/familia/`.

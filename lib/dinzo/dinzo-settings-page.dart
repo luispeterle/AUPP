@@ -1,3 +1,6 @@
+import 'package:aupp/people/spaces.dart';
+import 'package:aupp/api/api-trabalhos.dart';
+import 'package:aupp/api/api-client.dart';
 import 'package:aupp/api/worker.dart';
 
 import 'dart:async';
@@ -248,7 +251,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
         body: ListView(
           children: [
             // Connected to the server: the keys live there, nothing to type.
-            if (RelayClient.relaying)
+            if (RelayClient.relaying || ApiClient.instance != null)
               SettingsItem(
                 icon: const Icon(
                   Icons.cloud_done_outlined,
@@ -278,7 +281,10 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
                 subtitle: hasKey ? 'Configurada' : 'Não configurada',
                 onPressed: _editKey,
               ),
-            if (!RelayClient.relaying && !_bridgeOn && Worker.server != null)
+            if (!RelayClient.relaying &&
+                ApiClient.instance == null &&
+                !_bridgeOn &&
+                Worker.server != null)
               SettingsItem(
                 icon: const Icon(Icons.cloud_outlined, color: Colors.white),
                 iconBackgroundColor: Colors.deepPurple.shade200,
@@ -286,7 +292,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
                 subtitle: 'Tira a chave da Dinzo deste aparelho',
                 onPressed: () => _setBridge(true),
               ),
-            if (!RelayClient.relaying)
+            if (!RelayClient.relaying && ApiClient.instance == null)
               SettingsItem(
                 icon: const Icon(Icons.show_chart, color: Colors.white),
                 iconBackgroundColor: Colors.green.shade600,
@@ -363,7 +369,18 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
               subtitle:
                   'Busca todo o histórico e os investimentos; você '
                   'confere antes de gravar',
-              onPressed: DinzoSyncService.apiKey == null
+              onPressed: ApiClient.instance != null
+                  ? () async {
+                      await _save();
+                      ApiTrabalhos.runDinzo(Spaces.active, full: true);
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('O servidor está sincronizando tudo'),
+                        ),
+                      );
+                    }
+                  : DinzoSyncService.apiKey == null
                   ? null
                   : () async {
                       await _save();
@@ -454,15 +471,39 @@ class _DinzoCategoryMapPageState extends State<DinzoCategoryMapPage> {
     _load();
   }
 
-  Future<void> _load() async {
+  /// The Dinzo's categories: from the home server, or with the key.
+  static Future<List<DinzoCategory>> _dinzoCategories() async {
+    final client = ApiClient.instance;
+    if (client != null) {
+      final raw = await client.call(
+        Spaces.current,
+        'dinzo.categorias',
+        const {},
+      );
+      return [
+        for (final c in (raw as List).cast<Map>())
+          DinzoCategory.fromJson(Map<String, dynamic>.from(c)),
+      ];
+    }
     final key = DinzoSyncService.apiKey;
     if (key == null) {
-      setState(() => _error = 'Configure a chave da API primeiro.');
-      return;
+      throw DinzoApiException(
+        null,
+        'missing_key',
+        'Configure a chave da API primeiro.',
+      );
     }
     final api = DinzoApi(key);
     try {
-      final dinzo = await api.categories();
+      return await api.categories();
+    } finally {
+      api.close();
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final dinzo = await _dinzoCategories();
       final aupp = await ServiceConfig.database.getAllCategories();
       if (!mounted) return;
       setState(() {
@@ -472,8 +513,6 @@ class _DinzoCategoryMapPageState extends State<DinzoCategoryMapPage> {
       });
     } catch (e) {
       if (mounted) setState(() => _error = 'Erro ao buscar categorias: $e');
-    } finally {
-      api.close();
     }
   }
 

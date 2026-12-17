@@ -1,3 +1,6 @@
+import 'package:aupp/people/space-prefs.dart';
+import 'package:aupp/api/api-client.dart';
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/api/worker.dart';
 import 'package:aupp/api/portable-prefs.dart';
 import 'package:aupp/api/api-database.dart';
@@ -292,6 +295,20 @@ class DinzoSyncService {
       return DinzoApi.bridgeKey;
     }
     return Secrets.cached(Secrets.dinzoKey);
+  }
+
+  /// The Dinzo's data reaches this install: the home server brings it (to
+  /// whoever is logged in), or there is a key.
+  static bool get connected => ApiClient.instance != null || apiKey != null;
+
+  /// Asks the home server to fetch the Dinzo's panel, positions and
+  /// connections of the current space now, and reads them again.
+  static Future<void> refreshOnServer() async {
+    final space = Spaces.current;
+    await _onServer(
+      () => ApiClient.instance!.call(space, 'trabalho.carteira', const {}),
+    );
+    await SpacePrefs.fill(ApiSql.forSpace(space));
   }
 
   /// Why there is no key: a login whose session is not on this device asks
@@ -959,14 +976,22 @@ class DinzoSyncService {
   }
 
   /// Renames the record's transaction in Dinzo, so its panel shows the same
-  /// name, and records that both sides now agree on it.
+  /// name, and records that both sides now agree on it. With the home
+  /// server, the server does it with its key (whoever is logged in).
   static Future<void> pushTitle(Record record) async {
-    final key = apiKey;
-    if (key == null) {
-      throw DinzoApiException(null, 'missing_key', missingKeyMessage);
-    }
-    // Demo: the rename stays local (Dinzo is never called).
-    if (true) {
+    final client = ApiClient.instance;
+    if (client != null) {
+      await _onServer(
+        () => client.call(Spaces.current, 'dinzo.renomear', {
+          'id': record.dinzoId,
+          'titulo': record.title,
+        }),
+      );
+    } else {
+      final key = apiKey;
+      if (key == null) {
+        throw DinzoApiException(null, 'missing_key', missingKeyMessage);
+      }
       final api = DinzoApi(key);
       try {
         await api.renameTransaction(record.dinzoId!, record.title!);
@@ -990,13 +1015,21 @@ class DinzoSyncService {
   /// the same name, the one under the same parent wins. "Sem categoria"
   /// clears it.
   static Future<void> pushCategory(Record record) async {
-    final key = apiKey;
-    if (key == null) {
-      throw DinzoApiException(null, 'missing_key', missingKeyMessage);
-    }
     final name = record.category?.name;
-    // Demo: the change stays local (Dinzo is never called).
-    if (true) {
+    final client = ApiClient.instance;
+    if (client != null) {
+      await _onServer(
+        () => client.call(Spaces.current, 'dinzo.categoria', {
+          'id': record.dinzoId,
+          'nome': name,
+          'pai': record.category?.parentName,
+        }),
+      );
+    } else {
+      final key = apiKey;
+      if (key == null) {
+        throw DinzoApiException(null, 'missing_key', missingKeyMessage);
+      }
       final api = DinzoApi(key);
       try {
         String? categoryId;
@@ -1031,6 +1064,15 @@ class DinzoSyncService {
         link.applied.withCategory(name),
       ).toJsonString();
       await ServiceConfig.database.updateRecordById(record.id, record);
+    }
+  }
+
+  /// A Dinzo edit through the home server; its refusal reads as Dinzo's.
+  static Future<void> _onServer(Future<Object?> Function() call) async {
+    try {
+      await call();
+    } on ApiError catch (e) {
+      throw DinzoApiException(null, e.code, e.message);
     }
   }
 

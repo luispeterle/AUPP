@@ -15,6 +15,7 @@ import 'investments-analytics.dart';
 import 'investments-cache.dart';
 import 'freedom.dart';
 import 'portfolio-tab.dart';
+
 import 'package:aupp/dinzo/daily-money.dart';
 
 /// Investments tab (pt-BR): positions, split, flows, history and
@@ -96,7 +97,7 @@ class InvestmentsPageState extends State<InvestmentsPage>
 
   Future<void> _refresh({bool restart = true}) async {
     // The Dinzo is optional; without it there is nothing to fetch.
-    if (DinzoSyncService.apiKey == null) {
+    if (!DinzoSyncService.connected) {
       if (mounted) setState(() {});
       return;
     }
@@ -191,13 +192,13 @@ class InvestmentsPageState extends State<InvestmentsPage>
     if (_overview != null) return null;
     return MaterialBanner(
       content: Text(
-        DinzoSyncService.apiKey == null
+        !DinzoSyncService.connected
             ? 'Ações, FIIs e renda fixa vêm da Dinzo (opcional). Conecte a sua '
                   'conta para vê-los aqui.'
             : 'Sincronize com a Dinzo ou atualize para ver as posições daqui.',
       ),
       actions: [
-        DinzoSyncService.apiKey == null
+        !DinzoSyncService.connected
             ? TextButton(
                 onPressed: () async {
                   await Navigator.push(

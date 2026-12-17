@@ -53,8 +53,7 @@ class _EditWalletPageState extends State<EditWalletPage> {
   /// With the bank sync, the wallet to invest is what the others leave: it
   /// always exists, and stays that wallet.
   bool get _managed =>
-      passedWallet?.isInvestmentReserve == true &&
-      DinzoSyncService.apiKey != null;
+      passedWallet?.isInvestmentReserve == true && DinzoSyncService.connected;
 
   /// There is one wallet to invest.
   bool _otherToInvest = false;
@@ -92,7 +91,8 @@ class _EditWalletPageState extends State<EditWalletPage> {
       );
     } else {
       wallet = Wallet.fromMap(
-          passedWallet!.toMap()..['balance'] = passedWallet!.balance);
+        passedWallet!.toMap()..['balance'] = passedWallet!.balance,
+      );
       walletName = passedWallet!.name;
       _isCash = CashWallet.isCash(passedWallet!);
     }
@@ -108,8 +108,10 @@ class _EditWalletPageState extends State<EditWalletPage> {
     } else {
       // Existing wallet: load current balance with grouping separators
       final displayBalance = wallet.balance ?? wallet.initialAmount;
-      _balanceController.text =
-          getCurrencyValueString(displayBalance, turnOffGrouping: false);
+      _balanceController.text = getCurrencyValueString(
+        displayBalance,
+        turnOffGrouping: false,
+      );
     }
 
     _balanceController.addListener(() {
@@ -173,7 +175,9 @@ class _EditWalletPageState extends State<EditWalletPage> {
           },
           initialValue: walletName,
           style: TextStyle(
-              fontSize: 22.0, color: Theme.of(context).colorScheme.onSurface),
+            fontSize: 22.0,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
           decoration: InputDecoration(
             hintText: 'Nome da carteira',
             errorStyle: TextStyle(fontSize: 16.0),
@@ -245,8 +249,7 @@ class _EditWalletPageState extends State<EditWalletPage> {
 
   AppBar _getAppBar() {
     return AppBar(
-      title:
-          Text(passedWallet == null ? 'Nova caixinha' : 'Editar carteira'),
+      title: Text(passedWallet == null ? 'Nova caixinha' : 'Editar carteira'),
       leading: BackButton(onPressed: () => Navigator.pop(context)),
       actions: [
         if (passedWallet != null && !_managed)
@@ -254,8 +257,7 @@ class _EditWalletPageState extends State<EditWalletPage> {
             icon: passedWallet!.isArchived
                 ? const Icon(Icons.unarchive)
                 : const Icon(Icons.archive),
-            tooltip:
-                passedWallet!.isArchived ? 'Desarquivar' : 'Arquivar',
+            tooltip: passedWallet!.isArchived ? 'Desarquivar' : 'Arquivar',
             onPressed: () async {
               bool isCurrentlyArchived = passedWallet!.isArchived;
               String message = isCurrentlyArchived
@@ -273,18 +275,19 @@ class _EditWalletPageState extends State<EditWalletPage> {
 
               if (confirmed == true) {
                 await database.archiveWallet(
-                    passedWallet!.id!, !isCurrentlyArchived);
+                  passedWallet!.id!,
+                  !isCurrentlyArchived,
+                );
                 Navigator.of(context).pop();
               }
             },
           ),
-        if (passedWallet != null &&
-            !passedWallet!.isDefault &&
-            !_managed)
+        if (passedWallet != null && !passedWallet!.isDefault && !_managed)
           PopupMenuButton<int>(
             icon: Icon(Icons.more_vert),
             shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.all(Radius.circular(10.0))),
+              borderRadius: BorderRadius.all(Radius.circular(10.0)),
+            ),
             onSelected: (index) async {
               if (index == 1) {
                 await _showDeleteDialog();
@@ -308,21 +311,28 @@ class _EditWalletPageState extends State<EditWalletPage> {
       builder: (ctx) => AlertDialog(
         title: Text('Excluir carteira'),
         content: Text(
-            'O que deveria acontecer com os registros nesta carteira? Os registros de transferência envolvendo esta carteira sempre serão excluídos.'),
+          'O que deveria acontecer com os registros nesta carteira? Os registros de transferência envolvendo esta carteira sempre serão excluídos.',
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx, rootNavigator: true)
-                .pop(_WalletDeletionChoice.deleteAll),
+            onPressed: () => Navigator.of(
+              ctx,
+              rootNavigator: true,
+            ).pop(_WalletDeletionChoice.deleteAll),
             child: Text('Excluir todos os registros'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(ctx, rootNavigator: true)
-                .pop(_WalletDeletionChoice.moveToWallet),
+            onPressed: () => Navigator.of(
+              ctx,
+              rootNavigator: true,
+            ).pop(_WalletDeletionChoice.moveToWallet),
             child: Text('Mover registros para outra carteira'),
           ),
           TextButton(
-            onPressed: () => Navigator.of(ctx, rootNavigator: true)
-                .pop(_WalletDeletionChoice.keepInDefault),
+            onPressed: () => Navigator.of(
+              ctx,
+              rootNavigator: true,
+            ).pop(_WalletDeletionChoice.keepInDefault),
             child: Text('Manter registros na carteira padrão'),
           ),
           TextButton(
@@ -335,7 +345,9 @@ class _EditWalletPageState extends State<EditWalletPage> {
 
     if (choice == null) return;
 
-    _logger.info('Deleting wallet "${passedWallet!.name}" (ID ${passedWallet!.id}), choice: ${choice.name}');
+    _logger.info(
+      'Deleting wallet "${passedWallet!.name}" (ID ${passedWallet!.id}), choice: ${choice.name}',
+    );
 
     if (choice == _WalletDeletionChoice.moveToWallet) {
       final targetWallet = await Navigator.push<Wallet>(
@@ -345,14 +357,18 @@ class _EditWalletPageState extends State<EditWalletPage> {
         ),
       );
       if (targetWallet == null || !mounted) return;
-      _logger.debug('Moving records to wallet "${targetWallet.name}" (ID ${targetWallet.id})');
+      _logger.debug(
+        'Moving records to wallet "${targetWallet.name}" (ID ${targetWallet.id})',
+      );
       await database.moveRecordsToWallet(passedWallet!.id!, targetWallet.id!);
     } else if (choice == _WalletDeletionChoice.keepInDefault) {
       final defaultWallet = await database.getDefaultWallet(
         person: passedWallet!.person,
       );
       if (!mounted) return;
-      _logger.debug('Moving records to default wallet (ID ${defaultWallet!.id})');
+      _logger.debug(
+        'Moving records to default wallet (ID ${defaultWallet!.id})',
+      );
       await database.moveRecordsToWallet(passedWallet!.id!, defaultWallet.id!);
     }
 
@@ -367,7 +383,8 @@ class _EditWalletPageState extends State<EditWalletPage> {
 
     // Calculate initial_amount from the entered balance
     final enteredBalanceText = _balanceController.text;
-    final enteredBalance = tryParseSignedCurrencyString(enteredBalanceText) ??
+    final enteredBalance =
+        tryParseSignedCurrencyString(enteredBalanceText) ??
         double.tryParse(enteredBalanceText) ??
         0.0;
 
@@ -378,10 +395,14 @@ class _EditWalletPageState extends State<EditWalletPage> {
     wallet.initialAmount = enteredBalance - sumOfRecords;
 
     if (passedWallet == null) {
-      _logger.info('Creating new wallet "${wallet.name}" (initialAmount: ${wallet.initialAmount})');
+      _logger.info(
+        'Creating new wallet "${wallet.name}" (initialAmount: ${wallet.initialAmount})',
+      );
       await database.addWallet(wallet);
     } else {
-      _logger.info('Updating wallet "${wallet.name}" (ID ${passedWallet!.id}, initialAmount: ${wallet.initialAmount})');
+      _logger.info(
+        'Updating wallet "${wallet.name}" (ID ${passedWallet!.id}, initialAmount: ${wallet.initialAmount})',
+      );
       await database.updateWallet(passedWallet!.id!, wallet);
       await TotalWallets.rename(passedWallet!.name, wallet.name);
       if (_isCash) {
@@ -407,12 +428,7 @@ class _EditWalletPageState extends State<EditWalletPage> {
               // Name + preview
               _getPageSeparatorLabel('Nome'),
               Divider(thickness: 0.5),
-              Row(
-                children: [
-                  _getWalletCirclePreview(),
-                  _getNameField(),
-                ],
-              ),
+              Row(children: [_getWalletCirclePreview(), _getNameField()]),
               // Balance
               _getPageSeparatorLabel('Saldo'),
               Divider(thickness: 0.5),

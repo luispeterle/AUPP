@@ -192,7 +192,7 @@ class DashboardPageState extends State<DashboardPage> {
 
   Future<void> _refresh({bool force = true}) async {
     // The Dinzo is optional: without it the Início is the local numbers.
-    if (_refreshing || DinzoSyncService.apiKey == null) return;
+    if (_refreshing || !DinzoSyncService.connected) return;
     final last = _data?.fetchedAt;
     if (!force && DashboardCache.fetchedToday(last)) return;
     setState(() {
@@ -727,7 +727,7 @@ class DashboardPageState extends State<DashboardPage> {
   /// (from the recurrent records), the company's taxes, the subscriptions
   /// and the family's reminders, by date.
   Widget _buildBills() {
-    final dinzo = DinzoSyncService.apiKey != null;
+    final dinzo = DinzoSyncService.connected;
     final familia = _familia;
     final today = DateTime.now();
     final subs =

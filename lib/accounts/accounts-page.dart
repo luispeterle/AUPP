@@ -1,3 +1,4 @@
+import 'package:aupp/api/api-client.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/accounts/extrato-accounts.dart';
@@ -76,6 +77,19 @@ class _AccountsPageState extends State<AccountsPage>
   }
 
   Future<void> _refresh() async {
+    if (ApiClient.instance != null) {
+      setState(() => _refreshing = true);
+      try {
+        await DashboardCache.refresh();
+        await _load();
+      } catch (e, st) {
+        _logger.handle(e, st, 'Failed to refresh the connections');
+        _say('Não consegui buscar na Dinzo: $e');
+      } finally {
+        if (mounted) setState(() => _refreshing = false);
+      }
+      return;
+    }
     final key = DinzoSyncService.apiKey;
     if (key == null) return;
     setState(() => _refreshing = true);
@@ -108,15 +122,11 @@ class _AccountsPageState extends State<AccountsPage>
   String _ownerOf(DinzoConnection c) =>
       People.connectionOwner(c.id) ?? People.all.first.id;
 
-  Set<String> get _connected => {
-    for (final c in _connections) ...c.accountIds,
-  };
+  Set<String> get _connected => {for (final c in _connections) ...c.accountIds};
 
   Future<void> _moved(Future<int> change) async {
     final moved = await change;
-    _say(
-      moved == 1 ? '1 lançamento movido' : '$moved lançamentos movidos',
-    );
+    _say(moved == 1 ? '1 lançamento movido' : '$moved lançamentos movidos');
     _changed();
   }
 
@@ -156,10 +166,7 @@ class _AccountsPageState extends State<AccountsPage>
 
   Future<void> _personMenu(Person person, String choice) async {
     if (choice == 'rename') {
-      final name = (await _askName(
-        'Renomear',
-        initial: person.name,
-      ))?.trim();
+      final name = (await _askName('Renomear', initial: person.name))?.trim();
       if (name == null || name.isEmpty) return;
       await People.rename(person.id, name);
     } else if (choice == 'remove') {
@@ -296,7 +303,10 @@ class _AccountsPageState extends State<AccountsPage>
                 itemBuilder: (_) => [
                   const PopupMenuItem(value: 'rename', child: Text('Renomear')),
                   if (person.id != People.mainId)
-                    const PopupMenuItem(value: 'remove', child: Text('Excluir')),
+                    const PopupMenuItem(
+                      value: 'remove',
+                      child: Text('Excluir'),
+                    ),
                 ],
               ),
       ),
@@ -421,9 +431,7 @@ class _AccountsPageState extends State<AccountsPage>
               ),
           ],
         ),
-        subtitle: Text(
-          [?status, _summary(key, products.keys)].join(' · '),
-        ),
+        subtitle: Text([?status, _summary(key, products.keys)].join(' · ')),
         // An install of one person has no one to give it to.
         trailing: !_owner
             ? null
@@ -452,9 +460,8 @@ class _AccountsPageState extends State<AccountsPage>
               subtitle: Text(getCurrencyValueString(total)),
               trailing: _side(
                 DailyBanks.holdsProduct(key, product),
-                (daily) => _daily(
-                  () => DailyBanks.chooseProduct(key, product, daily),
-                ),
+                (daily) =>
+                    _daily(() => DailyBanks.chooseProduct(key, product, daily)),
               ),
             ),
           if (products.keys.any((p) => DailyBanks.isException(key, p)))
@@ -501,14 +508,14 @@ class _AccountsPageState extends State<AccountsPage>
           trailing: !_owner
               ? null
               : _peopleMenu(
-            tooltip: 'Quem usa',
-            icon: Icons.person_search_outlined,
-            current: People.userOfCard(id, last),
-            onPick: (person) async {
-              await People.setCardUser(id, last, person);
-              _changed();
-            },
-          ),
+                  tooltip: 'Quem usa',
+                  icon: Icons.person_search_outlined,
+                  current: People.userOfCard(id, last),
+                  onPick: (person) async {
+                    await People.setCardUser(id, last, person);
+                    _changed();
+                  },
+                ),
         ),
     ];
   }

@@ -298,6 +298,7 @@ class InvestmentsCache {
 
   /// On app open/resume: finishes a refresh left halfway today.
   static Future<void> resumePending() async {
+    if (ApiClient.instance != null) return;
     if (DinzoSyncService.apiKey == null || !await hasPending()) return;
     try {
       await refresh();
@@ -309,6 +310,18 @@ class InvestmentsCache {
   /// Fetches investments, history, income and balances from Dinzo.
   /// [restart] drops a refresh left halfway instead of continuing it.
   static Future<InvestmentsSnapshot> refresh({bool restart = false}) async {
+    if (ApiClient.instance != null) {
+      await DinzoSyncService.refreshOnServer();
+      final snapshot = await load();
+      if (snapshot == null) {
+        throw DinzoApiException(
+          null,
+          'empty',
+          'O servidor não trouxe as posições',
+        );
+      }
+      return snapshot;
+    }
     final key = DinzoSyncService.apiKey;
     if (key == null) {
       throw DinzoApiException(

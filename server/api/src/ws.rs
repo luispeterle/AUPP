@@ -83,9 +83,13 @@ pub async fn conectar(State(estado): State<Arc<Estado>>, cabecalhos: HeaderMap, 
     upgrade.protocols(["aupp"]).on_upgrade(move |socket| atender(socket, estado, token, sessao))
 }
 
-/// Os pedidos que não são do banco: a família, os trabalhos (que esperam a Dinzo) e as pendências.
+/// Os pedidos que não são do banco: a família, as edições na Dinzo, os trabalhos (que esperam a Dinzo) e as
+/// pendências.
 async fn especiais(estado: &Arc<Estado>, sessao: &Sessao, p: &Pedido) -> Option<Result<Value, crate::bancos::Erro>> {
     if let Some(r) = crate::familia::pedido(estado, sessao, &p.m, &p.a).await {
+        return Some(r);
+    }
+    if let Some(r) = crate::dinzo::editar::pedido(estado, &p.s, &p.m, &p.a).await {
         return Some(r);
     }
     if p.m.starts_with("trabalho.") {
@@ -351,6 +355,14 @@ mod testes {
         assert_eq!(antes.headers()["access-control-allow-origin"], "*");
         let saude = cliente.get(format!("{base}/v1/health")).header("Origin", "https://app.exemplo").send().await.unwrap();
         assert_eq!(saude.headers()["access-control-allow-origin"], "*");
+    }
+
+    #[tokio::test]
+    async fn editar_na_dinzo_so_transacao_do_espaco() {
+        let f = subir_familia().await;
+        let mut ela = conectar(&f.url, &f.outra).await.unwrap();
+        pedir(&mut ela, 1, "p-outro", "dinzo.renomear", json!({"id": "tx-de-outro", "titulo": "Mercado"})).await;
+        assert_eq!(resposta(&mut ela, 1).await["e"]["code"], "negado");
     }
 
     #[tokio::test]
