@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
 
 import 'dart:async';
@@ -167,12 +168,15 @@ class WalletsTabPageState extends State<WalletsTabPage>
         ...?_pendingOrder[section] ?? sections[section],
     ];
     // Only persist the non-archived wallets order; archived stay unchanged.
-    await database.resetWalletOrderIndexes(ordered);
-    setState(() {
-      _inCustomOrderMode = false;
-      _pendingOrder.clear();
+    await Ocupado.rodar(context, () async {
+      await database.resetWalletOrderIndexes(ordered);
+      if (!mounted) return;
+      setState(() {
+        _inCustomOrderMode = false;
+        _pendingOrder.clear();
+      });
+      await _loadWallets();
     });
-    await _loadWallets();
   }
 
   void _showSortOptions() {

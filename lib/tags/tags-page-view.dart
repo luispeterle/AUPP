@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/services/database/database-interface.dart';
@@ -88,13 +89,13 @@ class TagsPageViewState extends State<TagsPageView>
     );
   }
 
-  void _performDelete() async {
+  void _performDelete() => Ocupado.rodar(context, () async {
     for (String tag in selectedTags) {
       await database.deleteTag(tag);
     }
     await fetchTagsFromDatabase();
     _clearSelection();
-  }
+  });
 
   void _showEditTagDialog(String currentTag) {
     TextEditingController controller = TextEditingController(text: currentTag);
@@ -133,11 +134,12 @@ class TagsPageViewState extends State<TagsPageView>
     );
   }
 
-  void _performEdit(String oldTag, String newTag) async {
-    await database.renameTag(oldTag, newTag);
-    await fetchTagsFromDatabase();
-    _clearSelection();
-  }
+  void _performEdit(String oldTag, String newTag) =>
+      Ocupado.rodar(context, () async {
+        await database.renameTag(oldTag, newTag);
+        await fetchTagsFromDatabase();
+        _clearSelection();
+      });
 
   final _biggerFont = const TextStyle(fontSize: 18.0);
 
