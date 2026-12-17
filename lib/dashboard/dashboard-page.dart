@@ -677,7 +677,7 @@ class DashboardPageState extends State<DashboardPage> {
     final f = _familia;
     if (f == null) return const [];
     return [
-      HumorCard(humor: f.humor, onChanged: _loadFamilia),
+      HumorCard(humor: f.humor, opcoes: f.humores, onChanged: _loadFamilia),
       ComprasCard(
         itens: f.compras,
         abertas: f.comprasAbertas,

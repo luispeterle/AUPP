@@ -33,16 +33,23 @@ void main() {
     await dir.delete(recursive: true);
   });
 
+  late List<OpcaoHumor> opcoes;
+
+  setUpAll(() async {
+    opcoes = (await FamiliaApi.inicio()).humores;
+  });
+
   Widget app(List<Humor> humor, VoidCallback onChanged) => MaterialApp(
     home: Scaffold(
-      body: HumorCard(humor: humor, onChanged: onChanged),
+      body: HumorCard(humor: humor, opcoes: opcoes, onChanged: onChanged),
     ),
   );
 
-  testWidgets('tocar na 4ª carinha grava o meu humor', (t) async {
+  testWidgets('tocar em Dengosinho grava o meu humor', (t) async {
     var mudou = false;
     await t.pumpWidget(app(const [], () => mudou = true));
-    await t.tap(find.text('🙂'));
+    expect(find.text('Transante'), findsOneWidget);
+    await t.tap(find.text('🥰'));
     for (var i = 0; i < 100 && !mudou; i++) {
       await t.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
       await t.pump();
@@ -50,18 +57,26 @@ void main() {
     expect(mudou, isTrue);
     final humor = (await t.runAsync(FamiliaApi.inicio))!.humor;
     expect(humor.single.carinha, 4);
+    expect(humor.single.como, 'Dengosinho');
     expect(humor.single.nota, isNull);
   });
 
   testWidgets('mostra o humor da outra pessoa', (t) async {
     await t.pumpWidget(
       app(const [
-        Humor(nome: 'Bia', carinha: 5, nota: 'feliz', meu: false),
+        Humor(
+          nome: 'Bia',
+          carinha: 6,
+          emoji: '🤩',
+          como: 'Muito feliz',
+          nota: 'feliz',
+          meu: false,
+        ),
       ], () {}),
     );
-    expect(find.text('Bia'), findsOneWidget);
+    expect(find.text('Bia · Muito feliz'), findsOneWidget);
     expect(find.text('feliz'), findsOneWidget);
-    // The 5 to choose from, and Bia's.
-    expect(find.text('😄'), findsNWidgets(2));
+    // The 6 to choose from, and Bia's.
+    expect(find.text('🤩'), findsNWidgets(2));
   });
 }

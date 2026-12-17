@@ -1,4 +1,4 @@
-//! O humor do dia (`familia:humor`): uma de 5 carinhas e uma frase opcional por pessoa; só o de hoje fica.
+//! O humor do dia (`familia:humor`): um dos 6 humores e uma frase opcional por pessoa; só o de hoje fica.
 
 use chrono::NaiveDate;
 use rusqlite::Connection;
@@ -12,19 +12,32 @@ pub(crate) const CHAVE: &str = "familia:humor";
 
 const NOTA_MAX: usize = 140;
 
+/// Os humores, na ordem do Início: o número (`carinha`) é a posição, de 1.
+const HUMORES: [(&str, &str); 6] =
+    [("😡", "Estressado"), ("🙁", "Chateado"), ("😫", "Cansado"), ("🥰", "Dengosinho"), ("😏", "Transante"), ("🤩", "Muito feliz")];
+
+fn humor_de(carinha: u8) -> Option<(&'static str, &'static str)> {
+    HUMORES.get(usize::from(carinha).checked_sub(1)?).copied()
+}
+
+/// Os humores para escolher.
+pub fn opcoes_json() -> Value {
+    HUMORES.iter().enumerate().map(|(i, (emoji, nome))| json!({"carinha": i + 1, "emoji": emoji, "nome": nome})).collect()
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Humor {
     pub usuario: String,
     /// O dia em São Paulo (`YYYY-MM-DD`).
     pub dia: String,
-    /// De 1 (triste) a 5 (feliz).
+    /// Qual dos [HUMORES], de 1.
     pub carinha: u8,
     pub nota: Option<String>,
 }
 
 /// O de hoje de quem pede, no lugar do que havia; os de outros dias saem.
 pub fn definir(con: &Connection, ctx: &Contexto, carinha: u8, nota: Option<&str>) -> Result<(), Erro> {
-    if !(1..=5).contains(&carinha) {
+    if humor_de(carinha).is_none() {
         return Err(Erro::Argumento("carinha".into()));
     }
     let nota = nota.map(str::trim).filter(|n| !n.is_empty()).map(|n| n.chars().take(NOTA_MAX).collect::<String>());
@@ -53,7 +66,11 @@ pub fn hoje_json(con: &Connection, ctx: &Contexto) -> Result<Vec<Value>, Erro> {
     vistos.sort_by_key(|h| h.usuario != ctx.usuario);
     Ok(vistos
         .into_iter()
-        .map(|h| json!({"usuario": h.usuario, "nome": ctx.nome_de(&h.usuario), "carinha": h.carinha, "nota": h.nota, "meu": h.usuario == ctx.usuario}))
+        .map(|h| {
+            let (emoji, como) = humor_de(h.carinha).unwrap_or(("", ""));
+            json!({"usuario": h.usuario, "nome": ctx.nome_de(&h.usuario), "carinha": h.carinha, "emoji": emoji, "como": como,
+                   "nota": h.nota, "meu": h.usuario == ctx.usuario})
+        })
         .collect())
 }
 
@@ -64,7 +81,7 @@ pub fn chamar(con: &Connection, ctx: &Contexto, m: &str, a: &Value) -> Result<(V
             let carinha = a["carinha"].as_u64().unwrap_or(0).min(255) as u8;
             definir(con, ctx, carinha, a["nota"].as_str()).map(|_| (Value::Null, true))
         }
-        "humor.hoje" => Ok((json!({"humor": hoje_json(con, ctx)?}), false)),
+        "humor.hoje" => Ok((json!({"humor": hoje_json(con, ctx)?, "humores": opcoes_json()}), false)),
         _ => Err(Erro::NaoExiste(m.to_string())),
     }
 }
@@ -102,10 +119,30 @@ mod testes {
     }
 
     #[test]
-    fn carinha_fora_de_1_a_5_e_erro() {
+    fn carinha_fora_das_6_e_erro() {
         let con = banco();
         assert_eq!(definir(&con, &ctx("ana"), 0, None).unwrap_err().to_string(), "carinha");
-        assert_eq!(definir(&con, &ctx("ana"), 6, None).unwrap_err().to_string(), "carinha");
+        assert_eq!(definir(&con, &ctx("ana"), 7, None).unwrap_err().to_string(), "carinha");
+        definir(&con, &ctx("ana"), 6, None).unwrap();
+    }
+
+    #[test]
+    fn os_6_humores_com_emoji_e_nome() {
+        assert_eq!(
+            opcoes_json(),
+            json!([
+                {"carinha": 1, "emoji": "😡", "nome": "Estressado"},
+                {"carinha": 2, "emoji": "🙁", "nome": "Chateado"},
+                {"carinha": 3, "emoji": "😫", "nome": "Cansado"},
+                {"carinha": 4, "emoji": "🥰", "nome": "Dengosinho"},
+                {"carinha": 5, "emoji": "😏", "nome": "Transante"},
+                {"carinha": 6, "emoji": "🤩", "nome": "Muito feliz"},
+            ])
+        );
+        let con = banco();
+        definir(&con, &ctx("ana"), 4, None).unwrap();
+        let v = hoje_json(&con, &ctx("ana")).unwrap();
+        assert_eq!((v[0]["emoji"].as_str(), v[0]["como"].as_str()), (Some("🥰"), Some("Dengosinho")));
     }
 
     #[test]

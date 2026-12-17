@@ -129,20 +129,49 @@ class Humor {
   const Humor({
     required this.nome,
     required this.carinha,
+    required this.emoji,
+    required this.como,
     this.nota,
     required this.meu,
   });
 
   final String nome;
+
+  /// Which of the [OpcaoHumor]s.
   final int carinha;
+  final String emoji;
+
+  /// The mood's name ("Dengosinho").
+  final String como;
   final String? nota;
   final bool meu;
 
   factory Humor.fromJson(Map<String, dynamic> j) => Humor(
     nome: j['nome'] as String,
     carinha: (j['carinha'] as num).toInt(),
+    emoji: j['emoji'] as String? ?? '',
+    como: j['como'] as String? ?? '',
     nota: j['nota'] as String?,
     meu: j['meu'] as bool,
+  );
+}
+
+/// A mood to pick, as the server lists them.
+class OpcaoHumor {
+  const OpcaoHumor({
+    required this.carinha,
+    required this.emoji,
+    required this.nome,
+  });
+
+  final int carinha;
+  final String emoji;
+  final String nome;
+
+  factory OpcaoHumor.fromJson(Map<String, dynamic> j) => OpcaoHumor(
+    carinha: (j['carinha'] as num).toInt(),
+    emoji: j['emoji'] as String,
+    nome: j['nome'] as String,
   );
 }
 
@@ -153,6 +182,7 @@ class InicioFamilia {
     required this.outros,
     required this.lembretes,
     required this.humor,
+    required this.humores,
     required this.compras,
     required this.comprasAbertas,
   });
@@ -164,6 +194,9 @@ class InicioFamilia {
   final List<Pessoa> outros;
   final List<Lembrete> lembretes;
   final List<Humor> humor;
+
+  /// The moods to pick from.
+  final List<OpcaoHumor> humores;
 
   /// The first open items of the shopping list.
   final List<ItemCompra> compras;
@@ -180,6 +213,7 @@ class InicioFamilia {
       outros: list(pessoas['outros'], Pessoa.fromJson),
       lembretes: list(j['lembretes'], Lembrete.fromJson),
       humor: list(j['humor'], Humor.fromJson),
+      humores: list(j['humores'], OpcaoHumor.fromJson),
       compras: list(compras['itens'], ItemCompra.fromJson),
       comprasAbertas: (compras['abertas'] as num?)?.toInt() ?? 0,
     );
