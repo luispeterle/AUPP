@@ -453,13 +453,14 @@ pub fn iniciar(estado: Arc<Estado>) {
     });
 }
 
-/// Os pedidos de trabalho do app: `trabalho.dinzo {modo}`, `trabalho.carteira`, `trabalho.estado`, `trabalho.registro`.
+/// Os pedidos de trabalho do app: `trabalho.dinzo {modo}`, `trabalho.recorrentes`, `trabalho.carteira`, `trabalho.estado`, `trabalho.registro`.
 pub async fn pedido(estado: &Arc<Estado>, espaco: &str, m: &str, a: &Value) -> Option<Result<Value, Erro>> {
     Some(match m {
         "trabalho.dinzo" => {
             let completa = a["modo"] == "completa";
             sincronizar(estado, espaco, completa, "manual").await.map(|r| json!({"resumo": r.resumo(), "avisos": r.avisos})).map_err(Erro::Argumento)
         }
+        "trabalho.recorrentes" => recorrentes(estado, espaco).map(|n| json!(n)),
         "trabalho.carteira" => carteira(estado, espaco).await.map(|_| Value::Null).map_err(Erro::Argumento),
         "trabalho.estado" => estado.trabalhos.con.lock().prepare("SELECT nome, ultimo, estado, texto FROM trabalhos WHERE espaco = ?1").map_err(Erro::from).and_then(|mut st| {
             let lista: Vec<Value> = st
