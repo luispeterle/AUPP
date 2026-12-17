@@ -1,3 +1,4 @@
+import 'package:aupp/dinzo/pergunta-sincronizar.dart';
 import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
@@ -542,7 +543,9 @@ class _AccountsPageState extends State<AccountsPage>
         actions: [
           IconButton(
             tooltip: 'Buscar na Dinzo',
-            onPressed: _refreshing ? null : _refresh,
+            onPressed: _refreshing
+                ? null
+                : () => sincronizarPerguntando(context, rapido: _refresh),
             icon: _refreshing
                 ? const SizedBox(
                     width: 20,

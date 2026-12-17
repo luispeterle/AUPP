@@ -185,16 +185,6 @@ class DashboardCache {
   static final _logger = Logger.withClass(DashboardCache);
   static const _fileName = 'dinzo_dashboard.json';
 
-  /// Automatic refreshes happen once a day (Dinzo allows 5,000 requests a
-  /// day); the refresh button always fetches.
-  static bool fetchedToday(DateTime? last) {
-    if (last == null) return false;
-    final now = DateTime.now();
-    return last.year == now.year &&
-        last.month == now.month &&
-        last.day == now.day;
-  }
-
   static Future<BlobFile> _file() async => const BlobFile(_fileName);
 
   /// The copy last read or stored, for screens that must not wait for the

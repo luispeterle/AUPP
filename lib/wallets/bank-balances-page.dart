@@ -1,3 +1,4 @@
+import 'package:aupp/dinzo/pergunta-sincronizar.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/people/person-view.dart';
@@ -191,7 +192,9 @@ class _BankBalancesPageState extends State<BankBalancesPage>
         actions: [
           IconButton(
             tooltip: 'Buscar na Dinzo',
-            onPressed: _refreshing ? null : _refresh,
+            onPressed: _refreshing
+                ? null
+                : () => sincronizarPerguntando(context, rapido: _refresh),
             icon: _refreshing
                 ? const SizedBox(
                     width: 20,
@@ -253,7 +256,9 @@ class _BankBalancesPageState extends State<BankBalancesPage>
           ),
           const SizedBox(height: 12),
           FilledButton(
-            onPressed: _refreshing ? null : _refresh,
+            onPressed: _refreshing
+                ? null
+                : () => sincronizarPerguntando(context, rapido: _refresh),
             child: const Text('Buscar agora'),
           ),
         ],

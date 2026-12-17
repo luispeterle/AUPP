@@ -1,3 +1,4 @@
+import 'package:aupp/dinzo/pergunta-sincronizar.dart';
 import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/api/api-trabalhos.dart';
@@ -749,26 +750,7 @@ class TabRecordsState extends State<TabRecords> {
   /// Pull to refresh: the home server syncs the Dinzo (quick or complete);
   /// the pill follows it and the list reloads when it ends.
   Future<void> _pullToSync() async {
-    final full = await showModalBottomSheet<bool>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.bolt),
-              title: const Text('Rápido'),
-              onTap: () => Navigator.pop(context, false),
-            ),
-            ListTile(
-              leading: const Icon(Icons.history),
-              title: const Text('Completo'),
-              onTap: () => Navigator.pop(context, true),
-            ),
-          ],
-        ),
-      ),
-    );
+    final full = await perguntarSincronizar(context);
     if (full == null) return;
     ApiTrabalhos.runDinzo(Spaces.active, full: full);
     await SyncExtensions.runAllForced();
