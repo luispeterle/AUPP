@@ -1,7 +1,7 @@
-
 import 'package:aupp/people/other-cards.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/records/refund-link.dart';
+import 'package:aupp/records/iof-link.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
@@ -24,6 +24,7 @@ import '../../settings/constants/overview-time-interval.dart';
 import '../../settings/constants/preferences-keys.dart';
 import '../components/filter_modal_content.dart';
 import '../components/tab_records_date_picker.dart' show shownPeriodOf;
+
 import 'package:aupp/dashboard/dashboard-data.dart';
 import 'package:aupp/dinzo/estimate-link.dart';
 
@@ -71,8 +72,10 @@ class TabRecordsController {
   List<Record?> _beforeWalletFilter = [];
 
   /// Whether the list also shows records tagged [Record.hiddenTag].
-  bool showHidden = ServiceConfig.sharedPreferences
-          ?.getBool(PreferencesKeys.extratoShowHidden) ??
+  bool showHidden =
+      ServiceConfig.sharedPreferences?.getBool(
+        PreferencesKeys.extratoShowHidden,
+      ) ??
       false;
 
   /// Whether the list shows the occurrences not stored yet (recurrences,
@@ -83,8 +86,10 @@ class TabRecordsController {
   static bool showUpcoming = false;
 
   /// Whether each row's Orçamento stripe is wide, with the group's icon.
-  static bool showBudgetGroups = ServiceConfig.sharedPreferences
-          ?.getBool(PreferencesKeys.extratoShowBudgetGroups) ??
+  static bool showBudgetGroups =
+      ServiceConfig.sharedPreferences?.getBool(
+        PreferencesKeys.extratoShowBudgetGroups,
+      ) ??
       false;
 
   /// The list before hidden records are dropped: hiding only takes them off
@@ -168,7 +173,8 @@ class TabRecordsController {
       tempRecords = records.where((record) {
         bool matchesSearch = !hasSearch;
         if (hasSearch) {
-          matchesSearch = matchesSmartSearch(record?.title, query) ||
+          matchesSearch =
+              matchesSmartSearch(record?.title, query) ||
               matchesSmartSearch(record?.description, query) ||
               matchesSmartSearch(record?.category?.name, query) ||
               matchesSmartSearch(record?.tags.join(" "), query);
@@ -186,8 +192,9 @@ class TabRecordsController {
             matchesTags = selectedTags.any((tag) => record!.tags.contains(tag));
           } else {
             // AND logic: all tags must match
-            matchesTags =
-                selectedTags.every((tag) => record!.tags.contains(tag));
+            matchesTags = selectedTags.every(
+              (tag) => record!.tags.contains(tag),
+            );
           }
         }
 
@@ -219,6 +226,7 @@ class TabRecordsController {
 
     _listedWithHidden = tempRecords;
     if (!showHidden) tempRecords = withoutHidden(tempRecords);
+    tempRecords = IofLink.withoutJoined(tempRecords);
 
     if (!const DeepCollectionEquality().equals(filteredRecords, tempRecords)) {
       filteredRecords = tempRecords;
@@ -235,8 +243,10 @@ class TabRecordsController {
 
   void toggleBudgetGroups() {
     showBudgetGroups = !showBudgetGroups;
-    ServiceConfig.sharedPreferences
-        ?.setBool(PreferencesKeys.extratoShowBudgetGroups, showBudgetGroups);
+    ServiceConfig.sharedPreferences?.setBool(
+      PreferencesKeys.extratoShowBudgetGroups,
+      showBudgetGroups,
+    );
     onStateChanged();
   }
 
@@ -244,13 +254,18 @@ class TabRecordsController {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     // A search or a filter looks for records: no reminders then.
-    final filtering = _searchController.text.isNotEmpty ||
+    final filtering =
+        _searchController.text.isNotEmpty ||
         selectedCategories.isNotEmpty ||
         selectedTags.isNotEmpty;
     listedReminders = filtering
         ? const []
         : _cardBills.where((b) {
-            final due = DateTime(b.dueDate.year, b.dueDate.month, b.dueDate.day);
+            final due = DateTime(
+              b.dueDate.year,
+              b.dueDate.month,
+              b.dueDate.day,
+            );
             return showUpcoming ? !due.isBefore(today) : due == today;
           }).toList();
     if (showUpcoming) {
@@ -264,7 +279,8 @@ class TabRecordsController {
   void _pickCardBills() {
     _cardBills = [
       for (final b
-          in DashboardCache.last?.upcomingBills(person: PersonView.current) ?? const <UpcomingBill>[])
+          in DashboardCache.last?.upcomingBills(person: PersonView.current) ??
+              const <UpcomingBill>[])
         if (!b.dueDate.isBefore(_billsFrom) && !b.dueDate.isAfter(_billsTo)) b,
     ];
   }
@@ -285,9 +301,11 @@ class TabRecordsController {
         if (r != null && r.isHidden && r.dinzoId != null) r.dinzoId,
     };
     return records
-        .where((r) =>
-            r == null ||
-            !(r.isHidden || hiddenDinzoIds.contains(r.splitParentDinzoId)))
+        .where(
+          (r) =>
+              r == null ||
+              !(r.isHidden || hiddenDinzoIds.contains(r.splitParentDinzoId)),
+        )
         .toList();
   }
 
@@ -315,21 +333,26 @@ class TabRecordsController {
     final result = <Record?>[];
     for (final r in records) {
       final matchesSource = selectedWalletIds.contains(r?.walletId);
-      final matchesDest = r?.isTransfer == true &&
+      final matchesDest =
+          r?.isTransfer == true &&
           selectedWalletIds.contains(r?.transferWalletId);
 
       if (matchesSource) {
-        result.add(r?.isTransfer == true
-            ? r!.copyWith(isSingleSideTransferView: !matchesDest)
-            : r);
+        result.add(
+          r?.isTransfer == true
+              ? r!.copyWith(isSingleSideTransferView: !matchesDest)
+              : r,
+        );
       } else if (matchesDest) {
-        result.add(r!.copyWith(
-          value: r.value?.abs(),
-          isDestinationTransferView: true,
-          // matchesDest-only (this branch) means the source wallet was not
-          // selected, so by construction only one side is visible here.
-          isSingleSideTransferView: true,
-        ));
+        result.add(
+          r!.copyWith(
+            value: r.value?.abs(),
+            isDestinationTransferView: true,
+            // matchesDest-only (this branch) means the source wallet was not
+            // selected, so by construction only one side is visible here.
+            isSingleSideTransferView: true,
+          ),
+        );
       }
     }
     return result;
@@ -366,13 +389,13 @@ class TabRecordsController {
     if (words.isEmpty || queryTerms.isEmpty) return false;
 
     // All query terms must match at least one word (AND logic)
-    return queryTerms
-        .every((term) => words.any((word) => word.startsWith(term)));
+    return queryTerms.every(
+      (term) => words.any((word) => word.startsWith(term)),
+    );
   }
 
   Future<void> updateRecurrentRecordsAndFetchRecords() async {
-    var recurrentRecordService =
-        RecurrentRecordService();
+    var recurrentRecordService = RecurrentRecordService();
     final int startDay = getHomepageRecordsMonthStartDay();
     HomepageTimeInterval hti = getHomepageTimeIntervalEnumSetting();
 
@@ -392,8 +415,10 @@ class TabRecordsController {
           "${getShortDateStr(intervalFrom)} - ${getShortDateStr(intervalTo)}";
     } else {
       // Standard logic (Week, Year, or Day 1 Month)
-      var interval =
-          await getTimeIntervalFromHomepageTimeInterval(_database, hti);
+      var interval = await getTimeIntervalFromHomepageTimeInterval(
+        _database,
+        hti,
+      );
       intervalFrom = interval[0];
       intervalTo = interval[1];
       header = getHeaderFromHomepageTimeInterval(hti);
@@ -404,11 +429,15 @@ class TabRecordsController {
     // up to the period end (see _loadWallets).
     _balanceAsOfDate = intervalTo;
 
-    List<Record> futureRecords =
-        await recurrentRecordService.updateRecurrentRecords(intervalTo);
+    List<Record> futureRecords = await recurrentRecordService
+        .updateRecurrentRecords(intervalTo);
 
     List<Record?> newRecords;
-    newRecords = await getRecordsByInterval(_database, intervalFrom, intervalTo);
+    newRecords = await getRecordsByInterval(
+      _database,
+      intervalFrom,
+      intervalTo,
+    );
     backgroundImageIndex = isFullYear(intervalFrom, intervalTo)
         ? DateTime.now().month
         : intervalFrom.month;
@@ -416,8 +445,11 @@ class TabRecordsController {
     // Filter future records to only include those within the current time interval.
     // Use calendar-date comparison in the record's own timezone to avoid cross-timezone
     // bleed (e.g. a Vienna-timezone May 1 record appearing in the April London view).
-    final fromDate =
-        DateTime(intervalFrom.year, intervalFrom.month, intervalFrom.day);
+    final fromDate = DateTime(
+      intervalFrom.year,
+      intervalFrom.month,
+      intervalFrom.day,
+    );
     final toDate = DateTime(intervalTo.year, intervalTo.month, intervalTo.day);
 
     _billsFrom = fromDate;
@@ -436,8 +468,11 @@ class TabRecordsController {
 
     List<Record> filteredFutureRecords = futureRecords.where((record) {
       final recordLocal = record.dateTime;
-      final recordDate =
-          DateTime(recordLocal.year, recordLocal.month, recordLocal.day);
+      final recordDate = DateTime(
+        recordLocal.year,
+        recordLocal.month,
+        recordLocal.day,
+      );
       return !recordDate.isBefore(fromDate) && !recordDate.isAfter(toDate);
     }).toList();
 
@@ -451,6 +486,8 @@ class TabRecordsController {
     // Money in that may be the refund of an expense: only a suggestion.
     await RefundLink.loadAccount();
     RefundLink.markSuggestions(newRecords);
+    // An IOF shows inside its purchase.
+    IofLink.markParts(newRecords);
 
     // Merge future records with database records.
     // Only the accounts switched on (person button).
@@ -480,30 +517,47 @@ class TabRecordsController {
     } else {
       HomepageTimeInterval recordTimeIntervalEnum =
           mapOverviewTimeIntervalToHomepageTimeInterval(
-              overviewTimeIntervalEnum);
+            overviewTimeIntervalEnum,
+          );
       var overviewInterval = await getTimeIntervalFromHomepageTimeInterval(
-          _database, recordTimeIntervalEnum);
+        _database,
+        recordTimeIntervalEnum,
+      );
       var overviewFrom = overviewInterval[0];
       var overviewTo = overviewInterval[1];
       var overviewDbRecords = await getRecordsByInterval(
-          _database, overviewFrom, overviewTo);
+        _database,
+        overviewFrom,
+        overviewTo,
+      );
 
       // Also merge future records
       // that fall within the overview interval, keeping the wallet balance
       // consistent with the income/expenses displayed in the summary card.
       if (futureRecords.isNotEmpty) {
-        final fromDate =
-            DateTime(overviewFrom.year, overviewFrom.month, overviewFrom.day);
-        final toDate =
-            DateTime(overviewTo.year, overviewTo.month, overviewTo.day);
+        final fromDate = DateTime(
+          overviewFrom.year,
+          overviewFrom.month,
+          overviewFrom.day,
+        );
+        final toDate = DateTime(
+          overviewTo.year,
+          overviewTo.month,
+          overviewTo.day,
+        );
         final matchingFuture = futureRecords.where((record) {
           final recordLocal = record.dateTime;
-          final recordDate =
-              DateTime(recordLocal.year, recordLocal.month, recordLocal.day);
+          final recordDate = DateTime(
+            recordLocal.year,
+            recordLocal.month,
+            recordLocal.day,
+          );
           return !recordDate.isBefore(fromDate) && !recordDate.isAfter(toDate);
         }).toList();
-        overviewRecords =
-            MoneyAccounts.shown([...overviewDbRecords, ...matchingFuture]);
+        overviewRecords = MoneyAccounts.shown([
+          ...overviewDbRecords,
+          ...matchingFuture,
+        ]);
       } else {
         overviewRecords = MoneyAccounts.shown(overviewDbRecords);
       }
@@ -554,10 +608,11 @@ class TabRecordsController {
     // only what really happened.
     if (_balanceAsOfDate != null) {
       final asOfWallets = await _database.getWalletsBalanceAsOf(
-          _balanceAsOfDate!);
+        _balanceAsOfDate!,
+      );
       final asOfBalanceById = {
         for (final w in asOfWallets)
-          if (w.id != null) w.id!: w.balance
+          if (w.id != null) w.id!: w.balance,
       };
       for (final wallet in allWallets) {
         if (wallet.id != null && asOfBalanceById.containsKey(wallet.id)) {
@@ -567,9 +622,10 @@ class TabRecordsController {
       if (!isPastPeriodEnd(_balanceAsOfDate!, DateTime.now())) {
         final asOfUtc = _balanceAsOfDate!.toUtc();
         _addFutureRecords(
-            _futureRecords.where(
-              (r) => !r.utcDateTime.isAfter(asOfUtc) && r.estimateMatch == null,
-            ));
+          _futureRecords.where(
+            (r) => !r.utcDateTime.isAfter(asOfUtc) && r.estimateMatch == null,
+          ),
+        );
       }
     }
 
@@ -580,27 +636,30 @@ class TabRecordsController {
     if (selectedWallets.isNotEmpty) {
       // Re-sync selectedWallets so balances stay fresh after external edits
       final selectedIds = selectedWallets.map((w) => w.id).toSet();
-      selectedWallets =
-          allWallets.where((w) => selectedIds.contains(w.id)).toList();
+      selectedWallets = allWallets
+          .where((w) => selectedIds.contains(w.id))
+          .toList();
     } else if (!_walletPrefsLoaded) {
       // First load: restore the saved selection
       _walletPrefsLoaded = true;
       selectedWallets = [];
       final prefs = await SharedPreferences.getInstance();
       totalWallets = TotalWallets.chosenIn(allWallets);
-      final savedIds = prefs
-              .getStringList(PreferencesKeys.homePageWalletFilter) ??
-          [];
+      final savedIds =
+          prefs.getStringList(PreferencesKeys.homePageWalletFilter) ?? [];
       if (savedIds.isNotEmpty) {
         final idSet = savedIds.map(int.tryParse).toSet();
-        selectedWallets =
-            allWallets.where((w) => idSet.contains(w.id)).toList();
+        selectedWallets = allWallets
+            .where((w) => idSet.contains(w.id))
+            .toList();
         // Apply the wallet filter to already-fetched records
         filterRecords();
         // Also filter overview records if they were fetched separately
         if (overviewRecords != null) {
-          overviewRecords =
-              applyTransferAwareWalletFilter(overviewRecords!, idSet);
+          overviewRecords = applyTransferAwareWalletFilter(
+            overviewRecords!,
+            idSet,
+          );
         }
         return;
       }
@@ -633,7 +692,8 @@ class TabRecordsController {
     }
     for (final wallet in allWallets) {
       if (wallet.id != null && futureSumByWallet.containsKey(wallet.id)) {
-        wallet.balance = (wallet.balance ?? 0.0) + futureSumByWallet[wallet.id]!;
+        wallet.balance =
+            (wallet.balance ?? 0.0) + futureSumByWallet[wallet.id]!;
       }
     }
   }
@@ -649,7 +709,7 @@ class TabRecordsController {
           asOfDate: _balanceAsOfDate,
           balances: {
             for (final w in allWallets)
-              if (w.id != null) w.id!: w.balance ?? 0.0
+              if (w.id != null) w.id!: w.balance ?? 0.0,
           },
           initiallyCounted: totalWallets,
           initiallyShowHidden: showHidden,
@@ -660,8 +720,9 @@ class TabRecordsController {
     if (picked != null) {
       final result = picked.listed;
       // The totals choice is a display setting: always kept.
-      totalWallets =
-          picked.counted.length == allWallets.length ? [] : picked.counted;
+      totalWallets = picked.counted.length == allWallets.length
+          ? []
+          : picked.counted;
       final prefs = await SharedPreferences.getInstance();
       showHidden = picked.showHidden;
       await prefs.setBool(PreferencesKeys.extratoShowHidden, showHidden);
@@ -676,8 +737,10 @@ class TabRecordsController {
     }
   }
 
-  Future<void> navigateToAddNewRecord(BuildContext context,
-      {DateTime? initialDate}) async {
+  Future<void> navigateToAddNewRecord(
+    BuildContext context, {
+    DateTime? initialDate,
+  }) async {
     if (_isNavigating) return;
     _isNavigating = true;
     try {
@@ -714,36 +777,45 @@ class TabRecordsController {
     final wallets = walletMap;
     if (customIntervalTo == null) {
       var hti = getHomepageTimeIntervalEnumSetting();
-      getTimeIntervalFromHomepageTimeInterval(_database, hti)
-          .then((userDefinedInterval) => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => StatisticsPage(userDefinedInterval[0],
-                      userDefinedInterval[1], filteredRecords,
-                      walletMap: wallets,
-                      showBudget: true,
-                      navigation: this,
-                      initialTab: tab),
-                ),
-              ));
+      getTimeIntervalFromHomepageTimeInterval(_database, hti).then(
+        (userDefinedInterval) => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => StatisticsPage(
+              userDefinedInterval[0],
+              userDefinedInterval[1],
+              filteredRecords,
+              walletMap: wallets,
+              showBudget: true,
+              navigation: this,
+              initialTab: tab,
+            ),
+          ),
+        ),
+      );
     } else {
       Navigator.push(
         context,
         MaterialPageRoute(
           builder: (context) => StatisticsPage(
-              customIntervalFrom, customIntervalTo, filteredRecords,
-              walletMap: wallets,
-              showBudget: true,
-              navigation: this,
-              initialTab: tab),
+            customIntervalFrom,
+            customIntervalTo,
+            filteredRecords,
+            walletMap: wallets,
+            showBudget: true,
+            navigation: this,
+            initialTab: tab,
+          ),
         ),
       );
     }
   }
 
   Future<void> showFilterModal(BuildContext context) async {
-    List<Category?> usedCategories =
-        records.map((record) => record?.category).toSet().toList();
+    List<Category?> usedCategories = records
+        .map((record) => record?.category)
+        .toSet()
+        .toList();
     List<String> usedTags = records
         .expand((record) => record?.tags ?? {})
         .cast<String>()
@@ -762,12 +834,12 @@ class TabRecordsController {
           currentTagsOrLogic: tagORLogic,
           onApplyFilters:
               (selectedCategories, selectedTags, categoryOR, tagOR) {
-            this.selectedCategories = selectedCategories;
-            this.selectedTags = selectedTags;
-            this.categoryTagOrLogic = categoryOR;
-            this.tagORLogic = tagOR;
-            filterRecords();
-          },
+                this.selectedCategories = selectedCategories;
+                this.selectedTags = selectedTags;
+                this.categoryTagOrLogic = categoryOR;
+                this.tagORLogic = tagOR;
+                filterRecords();
+              },
         );
       },
     );
@@ -809,8 +881,11 @@ class TabRecordsController {
       // Weekly shift - use date-only arithmetic to avoid DST boundary issues.
       // Duration(days: N) adds exactly N*24 hours which can cross DST transitions
       // and land on a different local date than intended.
-      targetRef =
-          DateTime(baseDate.year, baseDate.month, baseDate.day + 7 * shift);
+      targetRef = DateTime(
+        baseDate.year,
+        baseDate.month,
+        baseDate.day + 7 * shift,
+      );
     }
 
     await _showPeriod(hti, targetRef);
@@ -949,9 +1024,9 @@ class TabRecordsController {
   }
 
   Map<int, Wallet> get walletMap => {
-        for (final w in allWallets)
-          if (w.id != null) w.id!: w
-      };
+    for (final w in allWallets)
+      if (w.id != null) w.id!: w,
+  };
 
   /// The end-of-period date wallet balances are currently snapshotted to, or
   /// null when showing the live balance (current/future period).

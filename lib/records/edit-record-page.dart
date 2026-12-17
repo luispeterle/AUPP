@@ -21,6 +21,7 @@ import 'package:auto_size_text/auto_size_text.dart';
 import 'package:collection/collection.dart' show SetEquality;
 import 'package:flutter/material.dart';
 import 'package:aupp/records/refund-link-ui.dart';
+import 'package:aupp/records/iof-link-ui.dart';
 import 'package:aupp/components/info-tip.dart';
 import 'package:flutter_typeahead/flutter_typeahead.dart';
 import 'package:aupp/categories/categories-tab-page-view.dart';
@@ -1885,9 +1886,9 @@ class EditRecordPageState extends State<EditRecordPage> {
     );
   }
 
-  String? _categoryGroup(Category category) => BudgetPlan.decode(
-    SpacePrefs.getString(PreferencesKeys.budgetPlan),
-  )?.groupOfCategory(category.name);
+  String? _categoryGroup(Category category) =>
+      BudgetPlan.decode(SpacePrefs.getString(PreferencesKeys.budgetPlan))
+          ?.groupOfCategory(category.name);
 
   String? _budgetGroupOf(Category category) =>
       _selectedTags.contains(outOfBudgetTag)
@@ -2228,6 +2229,8 @@ class EditRecordPageState extends State<EditRecordPage> {
               RefundLinkTile(record: record!),
               Divider(height: 1),
             ],
+            // An IOF and the purchase it taxes (IofLink).
+            if (!readOnly && record?.id != null) IofLinkTile(record: record!),
             if (_showsDefaultPix) ...[
               _createDefaultPixTile(),
               Divider(height: 1),

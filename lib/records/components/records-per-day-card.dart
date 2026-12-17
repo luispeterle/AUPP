@@ -1,4 +1,5 @@
 import 'package:aupp/services/database/reload-on-data-change.dart';
+
 import 'dart:math' as math;
 
 import 'package:auto_size_text/auto_size_text.dart';
@@ -22,6 +23,8 @@ import 'package:aupp/models/records-per-day.dart';
 import 'package:aupp/models/wallet.dart';
 import 'package:aupp/records/edit-record-page.dart';
 import 'package:aupp/records/refund-link-ui.dart';
+import 'package:aupp/records/iof-link.dart';
+import 'package:aupp/records/iof-link-ui.dart';
 import 'package:aupp/records/investment-look.dart';
 import 'package:aupp/records/merchant-brands.dart';
 import 'package:aupp/records/refund-link.dart';
@@ -61,17 +64,19 @@ class RecordsPerDayCard extends StatefulWidget {
   final void Function(Record target)? onLinkTarget;
   final void Function(Record estimate)? onLinkMatch;
 
-  const RecordsPerDayCard(this._movementDay,
-      {this.onListBackCallback,
-      this.isSelectMode = false,
-      this.selectedRecordIds = const {},
-      this.onRecordLongPressed,
-      this.onRecordTapped,
-      this.onDateTapped,
-      this.linkingEstimate,
-      this.onEstimateLongPressed,
-      this.onLinkTarget,
-      this.onLinkMatch});
+  const RecordsPerDayCard(
+    this._movementDay, {
+    this.onListBackCallback,
+    this.isSelectMode = false,
+    this.selectedRecordIds = const {},
+    this.onRecordLongPressed,
+    this.onRecordTapped,
+    this.onDateTapped,
+    this.linkingEstimate,
+    this.onEstimateLongPressed,
+    this.onLinkTarget,
+    this.onLinkMatch,
+  });
 
   @override
   _RecordsPerDayCardState createState() => _RecordsPerDayCardState();
@@ -85,8 +90,10 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
   // Denser rows (smaller fonts, icon further left, less spacing).
   // The amount leads the row: bigger and bold, tabular figures so amounts
   // line up; the name is plain and smaller.
-  final _titleFontStyle =
-      const TextStyle(fontSize: 15.0, fontWeight: FontWeight.normal);
+  final _titleFontStyle = const TextStyle(
+    fontSize: 15.0,
+    fontWeight: FontWeight.normal,
+  );
   final _currencyFontStyle = const TextStyle(
     fontSize: 18.0,
     fontWeight: FontWeight.w700,
@@ -112,7 +119,7 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
     setState(() {
       _walletsById = {
         for (final w in wallets)
-          if (w.id != null) w.id!: w
+          if (w.id != null) w.id!: w,
       };
     });
   }
@@ -131,11 +138,13 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
     for (final w in _walletsById.values) {
       if (w.isDefault) defaultWalletId = w.id;
     }
-    return budgetGroupById(plan.countedGroupOf(
-      record,
-      walletsById: _walletsById,
-      defaultWalletId: defaultWalletId,
-    ));
+    return budgetGroupById(
+      plan.countedGroupOf(
+        record,
+        walletsById: _walletsById,
+        defaultWalletId: defaultWalletId,
+      ),
+    );
   }
 
   /// The Extrato's Orçamento button swaps the two: the icon is the group's
@@ -150,15 +159,27 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
     final style = color != null
         ? _currencyFontStyle.copyWith(color: color)
         : _currencyFontStyle;
-    return Text(formatMoney(record.value!),
-        style: style, textAlign: TextAlign.right);
+    // A purchase with its IOF shows both together.
+    return Text(
+      formatMoney(IofLink.totalOf(record)),
+      style: style,
+      textAlign: TextAlign.right,
+    );
   }
 
+  /// The day's records, with the IOF shown inside each purchase.
+  List<Record?> get _dayRecords => [
+    for (final r in widget._movementDay.records ?? <Record?>[]) ...[
+      r,
+      ...?r?.iofParts,
+    ],
+  ];
+
   double _dayBalanceNumeric() =>
-      recordsTotal(balanceRelevantRecords(widget._movementDay.records ?? []));
+      recordsTotal(balanceRelevantRecords(_dayRecords));
 
   String _formatDayBalance() {
-    final records = balanceRelevantRecords(widget._movementDay.records ?? []);
+    final records = balanceRelevantRecords(_dayRecords);
     // A day made up entirely of transfers has nothing to sum into a
     // meaningful balance — leave the header blank rather than show 0.
     if (records.isEmpty) return '';
@@ -214,9 +235,8 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
       // The pair's own outline separates it, so no divider next to it.
       separatorBuilder: (context, index) =>
           items[index].length == 2 || items[index + 1].length == 2
-              ? const SizedBox.shrink()
-              : const Divider(
-                  height: 1, thickness: 0.5, endIndent: 10, indent: 10),
+          ? const SizedBox.shrink()
+          : const Divider(height: 1, thickness: 0.5, endIndent: 10, indent: 10),
       padding: const EdgeInsets.symmetric(vertical: 2.0),
       itemBuilder: /*1*/ (context, i) {
         final item = items[i];
@@ -233,7 +253,7 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
   double _trailingWidth(Record r, Map<String, Record> parts) {
     final amount = TextPainter(
       text: TextSpan(
-        text: formatMoney(r.value!),
+        text: formatMoney(IofLink.totalOf(r)),
         style: DefaultTextStyle.of(context).style.merge(_currencyFontStyle),
       ),
       textDirection: TextDirection.ltr,
@@ -242,6 +262,7 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
     final icon = r.markedPaid
         ? 32.0
         : _offersRefund(r) ||
+              IofLink.canLink(r) ||
               r.needsCategory ||
               r.needsPaymentCode ||
               r.paymentCode != null
@@ -350,13 +371,14 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
   /// Color of [movement]'s category icon (the stripe when [_groupFirst]).
   Color? _categoryColor(Record movement) =>
       movement.isTransfer && movement.category == null
-          ? TransferIconService.color
-          : CategoryHierarchy.iconOf(movement.category)?.color;
+      ? TransferIconService.color
+      : CategoryHierarchy.iconOf(movement.category)?.color;
 
   Widget _buildLeading(Record movement, bool isSelected, {Record? splitPart}) {
     final transferIcon = TransferIconService.icon;
     final transferEmoji = TransferIconService.iconEmoji;
-    final isUncategorizedTransfer = movement.isTransfer && movement.category == null;
+    final isUncategorizedTransfer =
+        movement.isTransfer && movement.category == null;
     final look = CategoryHierarchy.iconOf(movement.category);
     final group = _groupFirst ? _groupOf(movement) : null;
     final base = CategoryIconCircle(
@@ -372,45 +394,46 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
           : isUncategorizedTransfer
           ? transferEmoji
           : look?.iconEmoji,
-      iconDataFromDefaultIconSet: group?.icon ??
+      iconDataFromDefaultIconSet:
+          group?.icon ??
           (isUncategorizedTransfer
               ? transferIcon
               : look?.icon ?? Icons.swap_horiz),
-      backgroundColor: group?.color ??
-          (isUncategorizedTransfer
-              ? TransferIconService.color
-              : look?.color),
+      backgroundColor:
+          group?.color ??
+          (isUncategorizedTransfer ? TransferIconService.color : look?.color),
       overlayIcon: movement.recurrencePatternId != null ? Icons.repeat : null,
       topOverlayIcon: splitPart != null
           ? Icons.savings
-          : movement.isTransfer && movement.category != null &&
-                  transferEmoji == null
-              ? transferIcon
-              : null,
+          : movement.isTransfer &&
+                movement.category != null &&
+                transferEmoji == null
+          ? transferIcon
+          : null,
       topOverlayEmoji: movement.isTransfer && movement.category != null
           ? transferEmoji
           : null,
       topOverlayBackgroundColor: splitPart != null
           ? Colors.purple
           : movement.isTransfer && movement.category != null
-              ? TransferIconService.color
-              : null,
+          ? TransferIconService.color
+          : null,
       badgeIcon: movement.refundLink != null
           ? Icons.undo
           : movement.tags.contains(DinzoSyncService.estimateTag)
           ? Icons.query_stats
           : movement.tags.contains(DinzoSyncService.virtualTag)
-              ? Icons.savings
-              : movement.tags.contains(DinzoSyncService.manualTag)
-                  ? Icons.edit
-                  : null,
+          ? Icons.savings
+          : movement.tags.contains(DinzoSyncService.manualTag)
+          ? Icons.edit
+          : null,
       badgeColor: movement.refundLink != null
           ? const Color(0xFF43A047)
           : movement.tags.contains(DinzoSyncService.estimateTag)
           ? const Color(0xFFF9A825)
           : movement.tags.contains(DinzoSyncService.virtualTag)
-              ? Colors.purple
-              : null,
+          ? Colors.purple
+          : null,
     );
     if (!widget.isSelectMode && widget.linkingEstimate == null) return base;
     return Stack(
@@ -425,8 +448,8 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
             height: 38,
             decoration: ShapeDecoration(
               shape: const SquircleBorder(),
-              color:
-                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.88),
+              color: Theme.of(context).colorScheme.primary
+                  .withValues(alpha: 0.88),
             ),
             child: const Icon(Icons.check, color: Colors.white, size: 20),
           ),
@@ -443,24 +466,22 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
     final isSelected = linking
         ? EstimateLink.sameOccurrence(movement, widget.linkingEstimate)
         : widget.isSelectMode &&
-            movement.id != null &&
-            widget.selectedRecordIds.contains(movement.id);
+              movement.id != null &&
+              widget.selectedRecordIds.contains(movement.id);
     // Only looked at: an occurrence not stored yet, or a purchase on someone
     // else's card.
     final viewOnly = movement.isFutureRecord || movement.otherCardView;
     final canSelect = !viewOnly && movement.id != null;
 
-    final VoidCallback? holdAction = !widget.isSelectMode &&
+    final VoidCallback? holdAction =
+        !widget.isSelectMode &&
             !linking &&
             isEstimate &&
             widget.onEstimateLongPressed != null
         ? () => widget.onEstimateLongPressed!(movement)
-        : widget.isSelectMode ||
-                linking ||
-                viewOnly ||
-                movement.id == null
-            ? null
-            : () => widget.onRecordLongPressed?.call(movement.id!);
+        : widget.isSelectMode || linking || viewOnly || movement.id == null
+        ? null
+        : () => widget.onRecordLongPressed?.call(movement.id!);
 
     final listTile = ListTile(
       contentPadding: const EdgeInsets.fromLTRB(8, 0, 12, 0),
@@ -470,33 +491,32 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
       visualDensity: const VisualDensity(vertical: -1),
       onTap: linking
           ? isEstimate
-              ? () => widget.onEstimateLongPressed?.call(movement)
-              : EstimateLink.canBeLinked(movement)
-                  ? () => widget.onLinkTarget?.call(movement)
-                  : null
+                ? () => widget.onEstimateLongPressed?.call(movement)
+                : EstimateLink.canBeLinked(movement)
+                ? () => widget.onLinkTarget?.call(movement)
+                : null
           : widget.isSelectMode && canSelect
           ? () => widget.onRecordTapped?.call(movement.id!)
           : !widget.isSelectMode
-              ? () async {
-                  // Lists may show view copies (destination side of a
-                  // transfer, subcategory rolled up into its parent in the
-                  // statistics) — always edit the canonical DB record.
-                  final recordToEdit = movement.id != null
-                      ? (await _database.getRecordById(movement.id!)) ??
-                          movement
-                      : movement;
-                  if (!mounted) return;
-                  await openRecord(
-                    context,
-                    (context) => EditRecordPage(
-                      passedRecord: recordToEdit,
-                      readOnly: viewOnly,
-                    ),
-                  );
-                  if (widget.onListBackCallback != null)
-                    await widget.onListBackCallback!();
-                }
-              : null,
+          ? () async {
+              // Lists may show view copies (destination side of a
+              // transfer, subcategory rolled up into its parent in the
+              // statistics) — always edit the canonical DB record.
+              final recordToEdit = movement.id != null
+                  ? (await _database.getRecordById(movement.id!)) ?? movement
+                  : movement;
+              if (!mounted) return;
+              await openRecord(
+                context,
+                (context) => EditRecordPage(
+                  passedRecord: recordToEdit,
+                  readOnly: viewOnly,
+                ),
+              );
+              if (widget.onListBackCallback != null)
+                await widget.onListBackCallback!();
+            }
+          : null,
       onLongPress: holdAction,
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -515,9 +535,13 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
           if (movement.isHidden) _buildHiddenNote(),
           if (_partialRefundOf(movement) case final refunded?)
             _buildPartialRefundNote(refunded),
-          if (movement.tags.any((t) => t != Record.hiddenTag))
-            _buildTagChipsRow(
-                movement.tags.where((t) => t != Record.hiddenTag).toSet()),
+          if (movement.tags.any((t) => t != Record.hiddenTag) ||
+              movement.iofParts.isNotEmpty)
+            _buildTagChipsRow({
+              ...movement.tags.where((t) => t != Record.hiddenTag),
+              // The amount has the IOF in it.
+              if (movement.iofParts.isNotEmpty) 'IOF',
+            }),
         ],
       ),
       // Tapping the code copies it to pay; a boleto / Pix
@@ -539,6 +563,15 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
               mainAxisSize: MainAxisSize.min,
               children: [
                 _buildRefundButton(movement),
+                const SizedBox(width: 8),
+                _buildRecordAmountWidget(movement),
+              ],
+            )
+          : IofLink.canLink(movement)
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildIofButton(movement),
                 const SizedBox(width: 8),
                 _buildRecordAmountWidget(movement),
               ],
@@ -604,10 +637,8 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
       onSecondaryTap: holdAction,
       child: Material(
         color: isSelected
-            ? Theme.of(context)
-                .colorScheme
-                .primaryContainer
-                .withValues(alpha: 0.4)
+            ? Theme.of(context).colorScheme.primaryContainer
+                  .withValues(alpha: 0.4)
             : Colors.transparent,
         child: _withStripe(listTile, movement),
       ),
@@ -618,10 +649,7 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
             movement.isHidden ||
             movement.otherCardView) &&
         !isSelected) {
-      return Opacity(
-        opacity: 0.5,
-        child: result,
-      );
+      return Opacity(opacity: 0.5, child: result);
     }
 
     return result;
@@ -720,8 +748,8 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
     final IconData icon = kind == 'Pix'
         ? KnownTag.of('Pix')!.icon!
         : kind == 'Boleto'
-            ? KnownTag.of('Boleto')!.icon!
-            : Icons.qr_code_2;
+        ? KnownTag.of('Boleto')!.icon!
+        : Icons.qr_code_2;
     return Tooltip(
       message: 'Copiar $kind',
       child: Material(
@@ -762,11 +790,7 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
           onTap: widget.isSelectMode || widget.linkingEstimate != null
               ? null
               : () async {
-                  if (await linkRefund(
-                        context,
-                        refund,
-                        suggestion: expense,
-                      ) &&
+                  if (await linkRefund(context, refund, suggestion: expense) &&
                       widget.onListBackCallback != null) {
                     await widget.onListBackCallback!();
                   }
@@ -775,6 +799,34 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
             width: 34,
             height: 34,
             child: Icon(Icons.undo, size: 18, color: Colors.black87),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// An IOF not linked yet: tapping picks the purchase it taxes
+  /// ([IofLink]).
+  Widget _buildIofButton(Record iof) {
+    return Tooltip(
+      message: 'Vincular IOF à compra',
+      child: Material(
+        color: _estimateAmber,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: widget.isSelectMode || widget.linkingEstimate != null
+              ? null
+              : () async {
+                  if (await linkIof(context, iof) &&
+                      widget.onListBackCallback != null) {
+                    await widget.onListBackCallback!();
+                  }
+                },
+          child: const SizedBox(
+            width: 34,
+            height: 34,
+            child: IofLinkIcon(size: 20, color: Colors.black87),
           ),
         ),
       ),
@@ -796,8 +848,11 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: KnownTag.of(tag) != null
-                    ? TagLabel(tag,
-                        size: height, textStyle: const TextStyle(fontSize: 11))
+                    ? TagLabel(
+                        tag,
+                        size: height,
+                        textStyle: const TextStyle(fontSize: 11),
+                      )
                     : Container(
                         height: height,
                         padding: const EdgeInsets.symmetric(horizontal: 7),
@@ -820,8 +875,9 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
   /// amount, so it reads as a note and not as money. It sums nowhere.
   Widget _buildReminderRow(UpcomingBill bill) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final bank =
-        bill.connector == null ? null : KnownTag.bankIn(bill.connector!);
+    final bank = bill.connector == null
+        ? null
+        : KnownTag.bankIn(bill.connector!);
     return Opacity(
       opacity: 0.7,
       child: ListTile(
@@ -904,41 +960,48 @@ class _RecordsPerDayCardState extends State<RecordsPerDayCard>
     return Container(
       margin: const EdgeInsets.fromLTRB(0, 2, 0, 2),
       child: Container(
-          child: Column(
-        children: <Widget>[
-          Padding(
+        child: Column(
+          children: <Widget>[
+            Padding(
               padding: const EdgeInsets.fromLTRB(12, 6, 8, 0),
               child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _buildDateHeader(),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(0, 0, 22, 0),
-                      child: Text(
-                        _formatDayBalance(),
-                        style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color: getAmountColor(_dayBalanceNumeric(),
-                                Theme.of(context).brightness)),
-                        overflow: TextOverflow.ellipsis,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _buildDateHeader(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 0, 22, 0),
+                    child: Text(
+                      _formatDayBalance(),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: getAmountColor(
+                          _dayBalanceNumeric(),
+                          Theme.of(context).brightness,
+                        ),
                       ),
-                    )
-                  ])),
-          const Divider(
-            height: 8,
-            thickness: 0.5,
-          ),
-          _buildMovements(),
-          for (final (i, bill) in widget._movementDay.reminders.indexed) ...[
-            if (i > 0 || widget._movementDay.records!.isNotEmpty)
-              const Divider(
-                  height: 1, thickness: 0.5, endIndent: 10, indent: 10),
-            _buildReminderRow(bill),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 8, thickness: 0.5),
+            _buildMovements(),
+            for (final (i, bill) in widget._movementDay.reminders.indexed) ...[
+              if (i > 0 || widget._movementDay.records!.isNotEmpty)
+                const Divider(
+                  height: 1,
+                  thickness: 0.5,
+                  endIndent: 10,
+                  indent: 10,
+                ),
+              _buildReminderRow(bill),
+            ],
           ],
-        ],
-      )),
+        ),
+      ),
     );
   }
 }

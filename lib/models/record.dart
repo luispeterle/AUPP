@@ -38,6 +38,10 @@ class Record extends Model {
   /// that part off it.
   String? refundLink;
 
+  /// On an IOF charge: the purchase it taxes (JSON, see IofLink). The
+  /// purchase shows the total and the IOF leaves the Extrato.
+  String? iofLink;
+
   /// Budget group of this record only (BudgetPlan group id); null = the
   /// category's group.
   String? budgetGroup;
@@ -45,8 +49,11 @@ class Record extends Model {
   /// Transient: on an income that looks like a refund, an expense of
   /// the same amount it may undo ([RefundLink.markSuggestions]).
   Record? refundSuggestion;
-  int aggregatedValues =
-      1; // internal variables - used to identified an aggregated records (statistics)
+
+  /// Transient: on a purchase, the IOF charges linked to it in the same
+  /// list ([IofLink.markParts]).
+  List<Record> iofParts = const [];
+  int aggregatedValues = 1; // internal variables - used to identified an aggregated records (statistics)
 
   // Flag to indicate if this is a future record (not persisted to database)
   bool isFutureRecord = false;
@@ -144,6 +151,7 @@ class Record extends Model {
     this.dinzoSnapshot,
     this.estimateLink,
     this.refundLink,
+    this.iofLink,
     this.budgetGroup,
   }) {
     if (timeZoneName == null) {
@@ -157,8 +165,10 @@ class Record extends Model {
   /// Deserialize from database
   static Record fromMap(Map<String, dynamic> map) {
     final int? utcMillis = map['datetime'];
-    final utcDateTime =
-        DateTime.fromMillisecondsSinceEpoch(utcMillis!, isUtc: true);
+    final utcDateTime = DateTime.fromMillisecondsSinceEpoch(
+      utcMillis!,
+      isUtc: true,
+    );
 
     String? timezone = map['timezone'];
     if (timezone == null) {
@@ -181,9 +191,11 @@ class Record extends Model {
       dinzoSnapshot: map['dinzo_snapshot'] as String?,
       estimateLink: map['estimate_link'] as String?,
       refundLink: map['refund_link'] as String?,
+      iofLink: map['iof_link'] as String?,
       budgetGroup: map['budget_group'] as String?,
-      tags:
-          map['tags'] != null ? (map['tags'] as String).split(',').toSet() : {},
+      tags: map['tags'] != null
+          ? (map['tags'] as String).split(',').toSet()
+          : {},
     );
   }
 
@@ -206,6 +218,7 @@ class Record extends Model {
       'dinzo_snapshot': dinzoSnapshot,
       'estimate_link': estimateLink,
       'refund_link': refundLink,
+      'iof_link': iofLink,
       'budget_group': budgetGroup,
     };
   }
@@ -339,9 +352,11 @@ class Record extends Model {
       dinzoSnapshot: this.dinzoSnapshot,
       estimateLink: this.estimateLink,
       refundLink: this.refundLink,
+      iofLink: this.iofLink,
       budgetGroup: this.budgetGroup,
     );
     copy.refundSuggestion = refundSuggestion;
+    copy.iofParts = iofParts;
     copy.isDestinationTransferView =
         isDestinationTransferView ?? this.isDestinationTransferView;
     copy.isSingleSideTransferView =
