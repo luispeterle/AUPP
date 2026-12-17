@@ -13,6 +13,8 @@ use crate::Estado;
 use crate::acesso::Sessao;
 use crate::bancos::Erro;
 
+pub mod compras;
+
 /// O escopo da ponte da Dinzo: não é espaço de dados.
 const DINZO: &str = "dinzo";
 
@@ -124,10 +126,42 @@ pub async fn pedido(estado: &Arc<Estado>, sessao: &Sessao, m: &str, a: &Value) -
 }
 
 /// A resposta e se gravou.
-fn chamar(_con: &mut Connection, ctx: &Contexto, m: &str, _a: &Value) -> Result<(Value, bool), Erro> {
-    match m {
-        "familia.pessoas" => Ok((ctx.pessoas_json(), false)),
-        _ => Err(Erro::NaoExiste(m.to_string())),
+fn chamar(con: &mut Connection, ctx: &Contexto, m: &str, a: &Value) -> Result<(Value, bool), Erro> {
+    match m.split('.').next().unwrap_or("") {
+        "compras" => compras::chamar(con, ctx, m, a),
+        _ => match m {
+            "familia.pessoas" => Ok((ctx.pessoas_json(), false)),
+            _ => Err(Erro::NaoExiste(m.to_string())),
+        },
+    }
+}
+
+/// Um id curto e aleatório (16 dígitos hexadecimais).
+pub fn novo_id() -> String {
+    let mut b = [0u8; 8];
+    getrandom::fill(&mut b).expect("getrandom");
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Um banco só com `space_prefs` e o contexto de um usuário da família de teste (`ana` e `bia`).
+#[cfg(test)]
+pub mod teste {
+    use super::*;
+
+    pub fn banco() -> Connection {
+        let con = Connection::open_in_memory().unwrap();
+        con.execute_batch("CREATE TABLE space_prefs (key TEXT PRIMARY KEY, value TEXT)").unwrap();
+        con
+    }
+
+    pub fn ctx(usuario: &str) -> Contexto {
+        let pessoas = ["ana", "bia"].map(|u| Pessoa { usuario: u.into(), nome: nome(&Map::new(), u) });
+        Contexto {
+            usuario: usuario.into(),
+            espaco: "casa-x".into(),
+            pessoas: pessoas.into(),
+            hoje: NaiveDate::from_ymd_opt(2027, 3, 10).unwrap(),
+        }
     }
 }
 
