@@ -15,16 +15,14 @@ describe("login", () => {
   it("the right password gives a session that opens her spaces", async () => {
     const res = await login({ user: "ana", auth: "auth-ana", device: "web" });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { token: string; scopes: string[]; keys: Record<string, string>; expires: string };
+    const body = (await res.json()) as { token: string; scopes: string[]; expires: string };
     expect(body.scopes).toEqual(["eu", "dinzo"]);
-    expect(body.keys).toEqual({ eu: "chave-embrulhada" });
+    expect(body).not.toHaveProperty("keys");
     const days = (Date.parse(body.expires) - Date.now()) / 86400000;
     expect(days).toBeGreaterThan(29);
     expect(days).toBeLessThan(31);
     const files = await SELF.fetch(`${base}/v1/s/eu/files`, { headers: { Authorization: `Bearer ${body.token}` } });
     expect(files.status).toBe(200);
-    const spaces = await SELF.fetch(`${base}/v1/spaces`, { headers: { Authorization: `Bearer ${body.token}` } });
-    expect(await spaces.json()).toEqual({ spaces: ["eu"] });
   });
 
   it("a device keeps its session a year", async () => {
@@ -69,9 +67,11 @@ describe("login", () => {
     await put("de-quem-saiu", { user: "beto", scopes: ["eu"], exp: later, tag });
     await put("senha-trocada", { user: "ana", scopes: ["eu"], exp: later, tag: "0000000000000000" });
     await put("escopo-a-mais", { user: "ana", scopes: ["eu", "outra"], exp: later, tag });
-    const spaces = (token: string) => SELF.fetch(`${base}/v1/spaces`, { headers: { Authorization: `Bearer ${token}` } });
-    expect((await spaces("de-quem-saiu")).status).toBe(401);
-    expect((await spaces("senha-trocada")).status).toBe(401);
-    expect(await (await spaces("escopo-a-mais")).json()).toEqual({ spaces: ["eu"] });
+    const files = (token: string, space = "eu") =>
+      SELF.fetch(`${base}/v1/s/${space}/files`, { headers: { Authorization: `Bearer ${token}` } });
+    expect((await files("de-quem-saiu")).status).toBe(401);
+    expect((await files("senha-trocada")).status).toBe(401);
+    expect((await files("escopo-a-mais")).status).toBe(200);
+    expect((await files("escopo-a-mais", "outra")).status).toBe(403);
   });
 });

@@ -22,7 +22,7 @@ export default defineConfig(async () => ({
           DINZO_KEY: "dz_live_servidor",
           // A made-up user: logs in with "auth-ana" (what her password derives).
           USERS: JSON.stringify({
-            ana: { auth: await sha("auth-ana"), scopes: ["eu", "dinzo"], keys: { eu: "chave-embrulhada" } },
+            ana: { auth: await sha("auth-ana"), scopes: ["eu", "dinzo"] },
           }),
           BRAPI_TOKEN: "brapi-do-servidor",
           SEC_CONTACT: "AUPP contato@exemplo.invalid",
