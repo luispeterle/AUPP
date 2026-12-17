@@ -38,7 +38,7 @@ void main() {
   Future<void> esperar(WidgetTester t, bool Function() pronto) async {
     for (var i = 0; i < 100 && !pronto(); i++) {
       await t.runAsync(() => Future.delayed(const Duration(milliseconds: 50)));
-      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
     }
     expect(pronto(), isTrue);
   }
@@ -89,12 +89,13 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'Pão');
     await t.testTextInput.receiveAction(TextInputAction.done);
-    await t.runAsync(() => Future.delayed(const Duration(milliseconds: 300)));
-    await t.pump();
-    expect(find.widgetWithText(TextField, 'Pão'), findsNothing);
+    await esperar(
+      t,
+      () => find.widgetWithText(TextField, 'Pão').evaluate().isEmpty,
+    );
     await t.enterText(find.byType(TextField), 'Leite');
     await t.tap(find.text('Pronto'));
-    await t.runAsync(() => Future.delayed(const Duration(milliseconds: 300)));
+    await esperar(t, () => find.byType(TextField).evaluate().isEmpty);
     await t.pumpAndSettle();
     final todos = await t.runAsync(FamiliaApi.listarCompras);
     expect(todos!.itens.map((i) => i.nome), containsAll(['Pão', 'Leite']));

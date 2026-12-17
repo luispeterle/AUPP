@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/components/category_icon_circle.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/helpers/datetime-utility-functions.dart';
@@ -125,7 +126,11 @@ Future<bool> linkIof(BuildContext context, Record iof) async {
     );
     if (answer == null) return false;
     if (!answer || !context.mounted) continue;
-    final dinzoOk = await IofLink.link(iof, purchase);
+    final dinzoOk = await Ocupado.rodar(
+      context,
+      () => IofLink.link(iof, purchase),
+    );
+    if (dinzoOk == null) return false;
     messenger?.showSnackBar(
       SnackBar(
         content: Text(
@@ -288,10 +293,13 @@ class _IofLinkTileState extends State<IofLinkTile> {
   }
 
   Future<void> _unlink(List<Record> charges) async {
-    for (final c in charges) {
-      await IofLink.unlink(c);
-    }
-    if (!mounted) return;
+    final feito = await Ocupado.rodar(context, () async {
+      for (final c in charges) {
+        await IofLink.unlink(c);
+      }
+      return true;
+    });
+    if (feito != true || !mounted) return;
     ScaffoldMessenger.maybeOf(context)
         ?.showSnackBar(const SnackBar(content: Text('IOF desvinculado')));
     Navigator.of(context).maybePop();

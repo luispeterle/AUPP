@@ -1,10 +1,15 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// Runs a tap's call to the server with the screen locked: no second tap, no
-/// back, no keys, and only a small spinner in the corner, without darkening
-/// anything. A second [rodar] while one runs does nothing and returns null.
+/// back, and only a small spinner in the corner, without darkening anything.
+/// The lock is a layer on the root overlay, not a route: a `Navigator.pop`
+/// inside the action closes the page as before, and the focus (an open
+/// keyboard) stays where it was. Dialogs go before or after [rodar], never
+/// inside: they would open under the lock. A second [rodar] while one runs
+/// does nothing and returns null.
 class Ocupado {
   static bool _rodando = false;
   static int _vez = 0;
@@ -21,20 +26,23 @@ class Ocupado {
     if (_rodando) return null;
     _rodando = true;
     final vez = ++_vez;
-    final nav = Navigator.of(context, rootNavigator: true);
-    late final RawDialogRoute<void> rota;
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final rota = ModalRoute.of(context);
+    final trava = _Trava();
+    rota?.registerPopEntry(trava);
+    late final OverlayEntry camada;
+    var solto = false;
     void soltar() {
+      if (solto) return;
+      solto = true;
       if (vez == _vez) _rodando = false;
-      if (rota.isActive) nav.removeRoute(rota);
+      if (rota != null && rota.isActive) rota.unregisterPopEntry(trava);
+      camada.remove();
+      camada.dispose();
     }
 
-    rota = RawDialogRoute<void>(
-      barrierColor: Colors.transparent,
-      barrierDismissible: false,
-      transitionDuration: Duration.zero,
-      pageBuilder: (_, _, _) => _Carregando(liberar: soltar),
-    );
-    unawaited(nav.push(rota));
+    camada = OverlayEntry(builder: (_) => _Carregando(liberar: soltar));
+    overlay.insert(camada);
     try {
       await WidgetsBinding.instance.endOfFrame;
       return await acao();
@@ -42,6 +50,12 @@ class Ocupado {
       soltar();
     }
   }
+}
+
+/// Holds the page's back (button, gesture, browser) while the lock is on.
+class _Trava extends PopEntry<Object?> {
+  @override
+  final ValueListenable<bool> canPopNotifier = ValueNotifier(false);
 }
 
 class _Carregando extends StatefulWidget {
@@ -75,52 +89,48 @@ class _CarregandoState extends State<_Carregando> {
   @override
   Widget build(BuildContext context) {
     final cores = Theme.of(context).colorScheme;
-    return PopScope(
-      canPop: false,
-      child: Focus(
-        autofocus: true,
-        onKeyEvent: (_, _) => KeyEventResult.handled,
-        child: Stack(
-          children: [
-            const Positioned.fill(child: AbsorbPointer()),
-            SafeArea(
-              child: Align(
-                alignment: Alignment.topRight,
-                child: Container(
-                  margin: const EdgeInsets.all(12),
-                  width: 36,
-                  height: 36,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: cores.surface.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.2,
-                      color: cores.primary,
-                    ),
+    return Material(
+      type: MaterialType.transparency,
+      child: Stack(
+        children: [
+          const Positioned.fill(child: AbsorbPointer()),
+          SafeArea(
+            child: Align(
+              alignment: Alignment.topRight,
+              child: Container(
+                margin: const EdgeInsets.all(12),
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: cores.surface.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: cores.primary,
                   ),
                 ),
               ),
             ),
-            if (_liberavel)
-              SafeArea(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: TextButton(
-                      onPressed: widget.liberar,
-                      child: const Text('Liberar'),
-                    ),
+          ),
+          if (_liberavel)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: TextButton(
+                    onPressed: widget.liberar,
+                    child: const Text('Liberar'),
                   ),
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
