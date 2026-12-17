@@ -189,15 +189,19 @@ fn preferencia(con: &Connection, chave: &str) -> Option<String> {
     con.query_row("SELECT value FROM space_prefs WHERE key = ?1", [chave], |r| r.get(0)).optional().ok().flatten().flatten()
 }
 
-/// O que a sincronização precisa saber antes: as escolhas gerais (no espaço principal) e as do espaço.
+/// O que a sincronização precisa saber antes: as escolhas do espaço (cada pessoa as suas) e quem é quem na Dinzo
+/// (no espaço principal).
 fn contexto(estado: &Estado, espaco: &str) -> Result<Contexto, Erro> {
     let geral = if estado.bancos.espacos().iter().any(|e| e == PRINCIPAL) { PRINCIPAL.to_string() } else { espaco.to_string() };
-    let (config, pessoas, bancos, produtos) = estado.bancos.com(&geral, |con| {
-        Ok((preferencia(con, "dinzoConfig"), preferencia(con, "pessoas"), preferencia(con, "dailyBanks"), preferencia(con, "dailyProducts")))
+    let pessoas = estado.bancos.com(&geral, |con| Ok(preferencia(con, "pessoas")))?;
+    let (config, bancos, produtos, totais) = estado.bancos.com(espaco, |con| {
+        Ok((
+            preferencia(con, "dinzoConfig"),
+            preferencia(con, "dailyBanks"),
+            preferencia(con, "dailyProducts"),
+            preferencia(con, "totalWallets").and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok()).unwrap_or_default(),
+        ))
     })?;
-    let totais = estado
-        .bancos
-        .com(espaco, |con| Ok(preferencia(con, "totalWallets").and_then(|t| serde_json::from_str::<Vec<String>>(&t).ok()).unwrap_or_default()))?;
     let enviados: Vec<ACaminho> = estado
         .trabalhos
         .ler_estado(espaco, "a_caminho")
@@ -520,6 +524,33 @@ mod testes {
         .collect();
         assert!(devidos(em(2026, 12, 16, 5), &feitos, true).is_empty());
         assert_eq!(devidos(em(2026, 12, 16, 7), &feitos, true), [DINZO_RAPIDA, CARTEIRA]);
+    }
+
+    #[test]
+    fn cada_espaco_sincroniza_com_as_proprias_escolhas() {
+        let dir = tempfile::tempdir().unwrap();
+        crate::bancos::teste::banco_vazio(dir.path(), "eu");
+        crate::bancos::teste::banco_vazio(dir.path(), "p-ana");
+        std::fs::write(dir.path().join("usuarios.json"), "{}").unwrap();
+        let estado = Estado::abrir(dir.path()).unwrap();
+        let por = |espaco: &str, chave: &str, valor: &str| {
+            estado
+                .bancos
+                .com(espaco, |c| Ok(c.execute("INSERT INTO space_prefs (key, value) VALUES (?1, ?2)", (chave, valor))?))
+                .unwrap();
+        };
+        por("eu", "dailyBanks", r#"{"Nubank": false}"#);
+        por("eu", "dinzoConfig", r#"{"selfIdentifiers": ["doc-do-eu"]}"#);
+        por("eu", "pessoas", r#"{"pessoas": [{"id": "eu", "nome": "Eu"}, {"id": "p-ana", "nome": "Ana"}]}"#);
+        por("p-ana", "dailyBanks", r#"{"Nubank": true, "C6": false}"#);
+        let ana = contexto(&estado, "p-ana").unwrap();
+        assert!(ana.bancos.do_dia("Nubank"));
+        assert!(!ana.bancos.do_dia("C6"));
+        assert!(ana.config.meus_documentos.is_empty());
+        assert!(ana.pessoas_json.is_some_and(|p| p.contains("p-ana")));
+        let eu = contexto(&estado, "eu").unwrap();
+        assert!(!eu.bancos.do_dia("Nubank"));
+        assert_eq!(eu.config.meus_documentos, ["doc-do-eu"]);
     }
 
     #[tokio::test]
