@@ -53,6 +53,7 @@ Future<void> createAppDatabase(String path) async {
 Future<StartedApi> startApiServer(
   Map<String, String> databases, {
   String? password,
+  Map<String, Object?> otherUsers = const {},
 }) async {
   final auth = password == null
       ? 'abc'
@@ -74,6 +75,7 @@ Future<StartedApi> startApiServer(
         'auth': sha256.convert(utf8.encode(auth)).toString(),
         'scopes': databases.keys.toList(),
       },
+      ...otherUsers,
     }),
   );
   final socket = await ServerSocket.bind('127.0.0.1', 0);
