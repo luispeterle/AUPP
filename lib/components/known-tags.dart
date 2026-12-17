@@ -385,6 +385,12 @@ class KnownTag {
       icon: Icons.visibility_off,
       color: Color(0xFF78909C),
     ),
+    const KnownTag(
+      'Sumiu da Dinzo',
+      kind: KnownTagKind.origin,
+      icon: Icons.sync_problem,
+      color: Color(0xFFE53935),
+    ),
   ];
 
   static final Map<String, KnownTag> _byName = {

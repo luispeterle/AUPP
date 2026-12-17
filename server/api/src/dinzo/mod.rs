@@ -5,6 +5,7 @@ pub mod aplicar;
 pub mod assinaturas;
 pub mod catalogo;
 pub mod categorias_dinzo;
+pub mod conferencia;
 pub mod config;
 pub mod copias;
 pub mod dinheiro;

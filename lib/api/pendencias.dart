@@ -5,7 +5,8 @@ import 'package:aupp/people/spaces.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:flutter/foundation.dart';
 
-enum PendenciaKind { conflict, gone, noCategory }
+/// [ruleRemove]: edited here, and an app rule takes it out of the Extrato.
+enum PendenciaKind { conflict, ruleRemove, noCategory }
 
 /// One side of a pendência: what the Dinzo says, or what is here.
 class PendenciaSide {
@@ -34,17 +35,21 @@ class Pendencia {
   final PendenciaSide? dinzo;
   final PendenciaSide? here;
 
-  const Pendencia(this.key, this.kind, this.dinzo, this.here);
+  /// Why an app rule takes it out ([PendenciaKind.ruleRemove]).
+  final String? reason;
+
+  const Pendencia(this.key, this.kind, this.dinzo, this.here, [this.reason]);
 
   factory Pendencia.fromJson(Map json) => Pendencia(
     json['chave'] as String,
     switch (json['tipo']) {
       'conflito' => PendenciaKind.conflict,
-      'sumiu' => PendenciaKind.gone,
+      'tirar' => PendenciaKind.ruleRemove,
       _ => PendenciaKind.noCategory,
     },
     PendenciaSide.from(json['dinzo']),
     PendenciaSide.from(json['aqui']),
+    json['motivo'] as String?,
   );
 }
 

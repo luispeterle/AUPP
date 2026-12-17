@@ -130,8 +130,8 @@ class PendenciasPage extends StatelessWidget {
                         ),
                       ],
                     ),
-                    PendenciaKind.gone => (
-                      'Sumiu da Dinzo',
+                    PendenciaKind.ruleRemove => (
+                      'Sai do Extrato: ${p.reason ?? 'regra do app'}',
                       [
                         TextButton(
                           onPressed: () => _choose(context, p, 'manter'),

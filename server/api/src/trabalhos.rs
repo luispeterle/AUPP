@@ -308,6 +308,18 @@ pub async fn sincronizar(estado: &Arc<Estado>, espaco: &str, completa: bool, gat
             })
             .map_err(|e| e.to_string())?;
         r.itens.extend(aplicar::arquivar_aportes(&d, &p).await);
+        // Saldo de cada banco contra as transações: o que não bate vira aviso.
+        let do_espaco = crate::dinzo::pessoas::DoEspaco { pessoas: &p.pessoas, principal: ctx.espaco.clone() };
+        let contas: Vec<_> = p.contas.iter().filter(|c| do_espaco.inclui(Some(&c.id))).collect();
+        let anterior = estado.trabalhos.ler_estado(espaco, crate::dinzo::conferencia::CHAVE);
+        let agora = Local::now().format("%d/%m %H:%M").to_string();
+        let conferencia = crate::dinzo::conferencia::conferir(anterior.as_deref(), &contas, &p.transacoes, p.de, hoje, &agora);
+        estado
+            .trabalhos
+            .gravar_estado(espaco, crate::dinzo::conferencia::CHAVE, &conferencia.estado)
+            .map_err(|e| e.to_string())?;
+        r.itens.extend(conferencia.linhas);
+        r.avisos.extend(conferencia.avisos);
         let a_caminho: Vec<Value> = p
             .a_caminho
             .iter()
@@ -327,7 +339,8 @@ pub async fn sincronizar(estado: &Arc<Estado>, espaco: &str, completa: bool, gat
                 // A completa vale também como a rápida.
                 let _ = estado.trabalhos.marcar(DINZO_RAPIDA, espaco, "feito", &r.resumo(), true);
             }
-            let _ = estado.trabalhos.registrar(espaco, gatilho, if completa { "completo" } else { "rápido" }, "aplicado", r);
+            let situacao = if r.avisos.is_empty() { "aplicado" } else { "avisos" };
+            let _ = estado.trabalhos.registrar(espaco, gatilho, if completa { "completo" } else { "rápido" }, situacao, r);
             estado.avisos.avisar(espaco, &MUDA);
             avisar(estado, espaco, nome, "feito", &r.resumo());
         }

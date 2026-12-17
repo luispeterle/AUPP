@@ -64,8 +64,8 @@ void main() {
   test('ja_resolvida_some_sem_erro', () async {
     await leave([
       {
-        'chave': 'reg:7',
-        'tipo': 'sumiu',
+        'chave': 'tx:aporte',
+        'tipo': 'tirar',
         'dinzo': null,
         'aqui': {
           'titulo': 'Aporte',
@@ -75,12 +75,14 @@ void main() {
           'carteira': 1,
         },
         'registro': 7,
+        'motivo': 'investimento',
       },
     ]);
     await Pendencias.load('eu');
-    expect(Pendencias.items.value.single.kind, PendenciaKind.gone);
-    await Pendencias.resolve('eu', 'reg:7', 'manter');
-    await Pendencias.resolve('eu', 'reg:7', 'apagar');
+    expect(Pendencias.items.value.single.kind, PendenciaKind.ruleRemove);
+    expect(Pendencias.items.value.single.reason, 'investimento');
+    await Pendencias.resolve('eu', 'tx:aporte', 'manter');
+    await Pendencias.resolve('eu', 'tx:aporte', 'apagar');
     expect(Pendencias.items.value, isEmpty);
   });
 }

@@ -148,7 +148,7 @@ pub fn importado(t: &Transacao, aplicado: Option<Retrato>, c: Option<Config>) ->
         carteira: a.carteira,
         tags: a.tags.clone(),
         dinzo_id: Some(t.id.clone()),
-        retrato: Some(Vinculo { origem, aplicado: a, mantido: false }.texto()),
+        retrato: Some(Vinculo { origem, aplicado: a, sumiu: None }.texto()),
         ..Default::default()
     }
 }
@@ -1103,24 +1103,18 @@ fn categorising_in_dinzo_later_updates_the_record() {
 // removals
 
 #[test]
-fn a_linked_transaction_missing_from_the_window_is_removed() {
+fn a_linked_transaction_missing_from_the_window_is_never_deleted() {
     let r = importado(&Tx { id: "v", date: "2026-10-03", ..Default::default() }.t(), None, None);
     let p = plano(&[], &[r], None);
     assert_eq!(p.itens[0].tipo, Tipo::Apagar);
-    assert!(p.itens[0].selecionado);
+    assert!(!p.itens[0].selecionado);
+    assert!(!p.itens[0].precisa_revisao());
 }
 
 #[test]
 fn records_outside_the_fetched_window_are_left_alone() {
     let r = importado(&Tx { id: "w", date: "2026-08-15", ..Default::default() }.t(), None, None);
     assert!(plano(&[], &[r], None).itens.is_empty());
-}
-
-#[test]
-fn a_locally_edited_record_proposed_for_removal_starts_unselected() {
-    let mut r = importado(&tx("x"), None, None);
-    r.titulo = Some("editado".into());
-    assert!(!plano(&[], &[r], None).itens[0].selecionado);
 }
 
 #[test]
@@ -1131,15 +1125,15 @@ fn a_linked_transaction_that_became_hidden_is_removed() {
     assert_eq!(p.itens[0].motivo, Some(Motivo::Escondida));
 }
 
-fn mantido(t: &Transacao) -> Registro {
+fn sumido(t: &Transacao) -> Registro {
     let mut r = importado(t, None, None);
-    r.retrato = Vinculo::manter(r.retrato.as_deref());
+    r.retrato = Vinculo::sumido(r.retrato.as_deref(), "2026-10-20");
     r
 }
 
 #[test]
-fn a_kept_record_whose_transaction_is_gone_is_not_offered_again() {
-    let r = mantido(
+fn a_record_already_marked_gone_is_left_as_it_is() {
+    let r = sumido(
         &Tx {
             id: "sumida",
             date: "2026-10-09",
@@ -1155,8 +1149,8 @@ fn a_kept_record_whose_transaction_is_gone_is_not_offered_again() {
 }
 
 #[test]
-fn a_kept_record_is_relinked_when_the_transaction_comes_back_reissued() {
-    let r = mantido(
+fn a_record_marked_gone_is_relinked_when_the_transaction_comes_back_reissued() {
+    let r = sumido(
         &Tx {
             id: "sumida",
             date: "2026-10-09",
@@ -1191,34 +1185,36 @@ fn the_same_transaction_back_with_its_old_id_is_compared_as_usual() {
         ..Default::default()
     }
     .t();
-    let r = mantido(&t);
+    let r = sumido(&t);
     assert_eq!(plano(&[t], &[r], None).itens[0].tipo, Tipo::Igual);
 }
 
 #[test]
-fn keeping_a_removal_marks_the_record() {
+fn a_vanished_record_is_marked_gone_with_the_day() {
     let r = importado(&tx("z"), None, None);
     let item = Item {
-        tipo: Tipo::Apagar,
-        transacao: None,
-        origem: None,
-        desejado: None,
-        descricao: None,
-        tipo_categoria: None,
         existente: Some(r.clone()),
-        motivo: None,
         selecionado: false,
+        ..Item::novo(Tipo::Apagar)
     };
-    let retrato = retrato_mantido(&item).unwrap();
-    assert!(retrato.contains("\"kept\":true"));
-    assert!(Vinculo::de_texto(Some(&retrato)).unwrap().mantido);
-    assert_eq!(retrato_mantido(&Item { selecionado: true, ..item.clone() }), None);
+    let retrato = retrato_sumido(&item, "2026-12-17").unwrap();
+    assert!(retrato.contains("\"gone\":\"2026-12-17\""));
+    assert_eq!(Vinculo::de_texto(Some(&retrato)).unwrap().sumiu.as_deref(), Some("2026-12-17"));
+    // Já marcado: fica o dia em que sumiu.
+    let mut marcado = r.clone();
+    marcado.retrato = Some(retrato);
+    let de_novo = retrato_sumido(&Item { existente: Some(marcado), ..item.clone() }, "2026-12-20").unwrap();
+    assert!(de_novo.contains("2026-12-17"));
+    // Tirado pela regra do app, com a transação ainda lá: não é sumiço.
     assert_eq!(
-        retrato_mantido(&Item {
-            transacao: Some(Tx { id: "z", hidden: true, ..Default::default() }.t()),
-            motivo: Some(Motivo::Escondida),
-            ..item
-        }),
+        retrato_sumido(
+            &Item {
+                transacao: Some(Tx { id: "z", hidden: true, ..Default::default() }.t()),
+                motivo: Some(Motivo::Escondida),
+                ..item
+            },
+            "2026-12-17"
+        ),
         None
     );
 }

@@ -126,15 +126,15 @@ pub fn mesmas_tags(a: &[String], b: &[String]) -> bool {
 pub struct Vinculo {
     pub origem: Retrato,
     pub aplicado: Retrato,
-    /// Sumiu da Dinzo e a pessoa manteve: não é oferecido para apagar de novo.
-    pub mantido: bool,
+    /// O dia em que a transação sumiu da Dinzo: o lançamento fica, marcado para investigar.
+    pub sumiu: Option<String>,
 }
 
 impl Vinculo {
     pub fn texto(&self) -> String {
         let mut j = json!({"src": self.origem.json(), "app": self.aplicado.json()});
-        if self.mantido {
-            j["kept"] = true.into();
+        if let Some(dia) = &self.sumiu {
+            j["gone"] = dia.as_str().into();
         }
         j.to_string()
     }
@@ -144,13 +144,19 @@ impl Vinculo {
         Some(Vinculo {
             origem: Retrato::de_json(&j["src"])?,
             aplicado: Retrato::de_json(&j["app"])?,
-            mantido: j["kept"] == true,
+            sumiu: j["gone"].as_str().map(str::to_string),
         })
     }
 
-    /// `keep`.
-    pub fn manter(texto: Option<&str>) -> Option<String> {
-        Vinculo::de_texto(texto).map(|v| Vinculo { mantido: true, ..v }.texto())
+    /// Marcado como sumido em [dia]; um já marcado fica com o dia de antes.
+    pub fn sumido(texto: Option<&str>, dia: &str) -> Option<String> {
+        Vinculo::de_texto(texto).map(|v| {
+            Vinculo {
+                sumiu: v.sumiu.clone().or_else(|| Some(dia.to_string())),
+                ..v
+            }
+            .texto()
+        })
     }
 }
 
@@ -210,7 +216,7 @@ pub struct Item {
 }
 
 impl Item {
-    fn novo(tipo: Tipo) -> Item {
+    pub fn novo(tipo: Tipo) -> Item {
         Item {
             tipo,
             transacao: None,
@@ -226,9 +232,12 @@ impl Item {
 
     /// `needsReview`.
     pub fn precisa_revisao(&self) -> bool {
-        self.tipo == Tipo::Conflito
-            || (self.tipo == Tipo::Apagar && (self.motivo.is_none() || !self.selecionado))
-            || (self.selecionado && self.precisa_categoria())
+        self.tipo == Tipo::Conflito || (self.tipo == Tipo::Apagar && !self.sumiu() && !self.selecionado) || (self.selecionado && self.precisa_categoria())
+    }
+
+    /// A transação sumiu da Dinzo: o lançamento nunca é apagado por isso.
+    pub fn sumiu(&self) -> bool {
+        self.tipo == Tipo::Apagar && self.transacao.is_none()
     }
 
     /// `needsCategory`.
@@ -1105,7 +1114,7 @@ impl Motor {
     }
 
     /// `plan`: [transacoes] cobrem toda a janela [de]..[ate]: um lançamento ligado dentro dela cuja transação
-    /// falta é proposto para apagar.
+    /// falta sumiu da Dinzo, e fica (a Dinzo às vezes perde transações que o banco mandou).
     pub fn plano(&mut self, transacoes: &[Transacao], ligados: &[Registro], de: NaiveDate, ate: NaiveDate) -> Plano {
         let inicio = self.config.inicio.format("%Y-%m-%d").to_string();
         let (de, ate) = (de.format("%Y-%m-%d").to_string(), ate.format("%Y-%m-%d").to_string());
@@ -1154,8 +1163,8 @@ impl Motor {
                 Some(r) => itens.push(self.comparar(tx, origem, r)),
             }
         }
-        // Ligados cuja transação sumiu da janela; um que a pessoa manteve ainda pode casar com uma reemitida.
-        let mut mantidos = HashSet::new();
+        // Ligados cuja transação sumiu da janela; um já marcado ainda pode casar com uma reemitida.
+        let mut sumidos = HashSet::new();
         for r in ligados {
             let Some(id) = &r.dinzo_id else { continue };
             if vistas.contains(id) {
@@ -1166,19 +1175,18 @@ impl Motor {
             if data < de || data > ate {
                 continue;
             }
-            let mantido = vinculo.as_ref().is_some_and(|v| v.mantido);
-            if mantido {
-                mantidos.insert(r.id);
+            if vinculo.as_ref().is_some_and(|v| v.sumiu.is_some()) {
+                sumidos.insert(r.id);
             }
             itens.push(Item {
                 existente: Some(r.clone()),
-                selecionado: !mantido && !editado_aqui(r),
+                selecionado: false,
                 ..Item::novo(Tipo::Apagar)
             });
         }
         self.casar_reemitidas(&mut itens);
         for item in itens.iter_mut() {
-            if item.tipo == Tipo::Apagar && item.transacao.is_none() && item.existente.as_ref().is_some_and(|r| mantidos.contains(&r.id)) {
+            if item.tipo == Tipo::Apagar && item.transacao.is_none() && item.existente.as_ref().is_some_and(|r| sumidos.contains(&r.id)) {
                 *item = Item {
                     existente: item.existente.take(),
                     ..Item::novo(Tipo::Igual)
@@ -1290,12 +1298,9 @@ fn meio_no_c6(tx: &Transacao) -> Option<String> {
     Some("Pix".into())
 }
 
-/// `DinzoSyncService.keptSnapshot`: o vínculo marcado como mantido, quando a aplicação deixa sem marcar a remoção de
-/// uma transação que sumiu da Dinzo; nenhum nos outros casos.
-pub fn retrato_mantido(item: &Item) -> Option<String> {
-    (item.tipo == Tipo::Apagar && !item.selecionado && item.motivo.is_none() && item.transacao.is_none())
-        .then(|| Vinculo::manter(item.existente.as_ref()?.retrato.as_deref()))
-        .flatten()
+/// O vínculo marcado como sumido em [dia], quando a transação do lançamento sumiu da Dinzo; nenhum nos outros casos.
+pub fn retrato_sumido(item: &Item, dia: &str) -> Option<String> {
+    item.sumiu().then(|| Vinculo::sumido(item.existente.as_ref()?.retrato.as_deref(), dia)).flatten()
 }
 
 /// `_editedLocally`.
