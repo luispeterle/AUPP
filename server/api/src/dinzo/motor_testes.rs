@@ -817,6 +817,10 @@ fn tiktok_shop_leaves_the_title_like_the_other_stores() {
     assert_eq!(titulo_de(nomeada("Tiktok Shop *Lojinha", "Tiktok Shop *Lojinha")), "Lojinha");
     assert_eq!(titulo_de(nomeada("Dl*Tiktok Shop H", "Dl*Tiktok Shop H")), "TikTok Shop");
     assert_eq!(titulo_de(nomeada("Ebn*Tiktok Sh", "Ebn*Tiktok Sh")), "TikTok Shop");
+    // Um nome dado com TikTok fica inteiro: só a loja "TikTok Shop" sai.
+    let bytedance = "Transferência Recebida|Bytedance Brasil Tecnologia LTDA.";
+    assert_eq!(titulo_de(nomeada("TikTok Comissão", bytedance)), "TikTok Comissão");
+    assert_eq!(titulo_de(nomeada("Shop Pro TikTok", "Htm*Shopprotiktok")), "Shop Pro TikTok");
 }
 
 #[test]
