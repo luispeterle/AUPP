@@ -36,6 +36,9 @@ import 'package:aupp/wallets/wallets-tab-page.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 
 import 'package:aupp/services/home-widget-service.dart';
+import 'package:aupp/api/api-client.dart';
+import 'package:aupp/familia/compras-card.dart';
+import 'package:aupp/familia/familia-api.dart';
 
 import 'dashboard-data.dart';
 import 'due-bills.dart';
@@ -112,6 +115,10 @@ class DashboardPageState extends State<DashboardPage> {
   bool _refreshing = false;
   String? _error;
 
+  /// The family's things (reminders, mood, shopping list), from the server.
+  InicioFamilia? _familia;
+  StreamSubscription<void>? _familiaMudou;
+
   final _dayMonth = DateFormat('dd/MM');
 
   static const _monthNames = [
@@ -135,13 +142,25 @@ class DashboardPageState extends State<DashboardPage> {
     SqliteDatabase.dataChangeNotifier.addListener(_onDataChanged);
     // Another person shown, or an account switched on or off.
     MoneyAccounts.changes.addListener(_onDataChanged);
+    _familiaMudou = FamiliaApi.mudou.listen((_) => _loadFamilia());
     onTabChange();
+  }
+
+  Future<void> _loadFamilia() async {
+    if (ApiClient.instance == null) return;
+    try {
+      final f = await FamiliaApi.inicio();
+      if (mounted) setState(() => _familia = f);
+    } catch (_) {
+      // Offline: keep what is shown.
+    }
   }
 
   @override
   void dispose() {
     SqliteDatabase.dataChangeNotifier.removeListener(_onDataChanged);
     MoneyAccounts.changes.removeListener(_onDataChanged);
+    _familiaMudou?.cancel();
     _reloadTimer?.cancel();
     _scroll.dispose();
     super.dispose();
@@ -159,6 +178,7 @@ class DashboardPageState extends State<DashboardPage> {
   /// Called when the tab is shown: local numbers right away, then Dinzo in
   /// the background.
   Future<void> onTabChange() async {
+    _loadFamilia();
     await _loadLocal();
     final cached = await DashboardCache.load();
     if (mounted && cached != null && _data == null) {
@@ -480,9 +500,13 @@ class DashboardPageState extends State<DashboardPage> {
                           _buildTaxes(),
                           _buildSubscriptions(),
                         ],
-                        right: [if (_plan != null) _buildBudgetPlan(_plan!)],
+                        right: [
+                          ..._buildFamilia(),
+                          if (_plan != null) _buildBudgetPlan(_plan!),
+                        ],
                         narrow: [
                           _buildMonth(),
+                          ..._buildFamilia(),
                           if (_plan != null) _buildBudgetPlan(_plan!),
                           _buildBills(),
                           _buildTaxes(),
@@ -669,6 +693,19 @@ class DashboardPageState extends State<DashboardPage> {
       MaterialPageRoute(builder: (_) => WalletsTabPage()),
     );
     _loadLocal();
+  }
+
+  /// Mood, then the shopping list.
+  List<Widget> _buildFamilia() {
+    final f = _familia;
+    if (f == null) return const [];
+    return [
+      ComprasCard(
+        itens: f.compras,
+        abertas: f.comprasAbertas,
+        onChanged: _loadFamilia,
+      ),
+    ];
   }
 
   Widget _section(String title, Widget child, {Widget? action}) {
