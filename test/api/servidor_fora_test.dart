@@ -20,7 +20,7 @@ void main() {
     await initializeDateFormatting('pt_BR');
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({
-      'hybridSyncServer': 'https://worker.exemplo',
+      'workerServidor': 'https://worker.exemplo',
     });
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
     await Secrets.load();
@@ -62,7 +62,7 @@ void main() {
   });
 
   testWidgets('extrato_lista_e_renomeia', (tester) async {
-    await Secrets.write(Secrets.syncToken, 'sessao-worker');
+    await Secrets.write(Secrets.workerToken, 'sessao-worker');
     final sent = <http.Request>[];
     var description = 'PIX LOJA';
     final client = MockClient((r) async {

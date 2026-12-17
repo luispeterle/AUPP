@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:aupp/api/worker.dart';
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/api/login-crypto.dart';
 import 'package:aupp/people/spaces.dart';
@@ -138,9 +139,9 @@ class ApiSession {
           .timeout(const Duration(seconds: 30));
       if (res.statusCode != 200) return;
       final body = jsonDecode(res.body) as Map<String, dynamic>;
-      await Secrets.write(Secrets.syncToken, body['token'] as String);
+      await Secrets.write(Secrets.workerToken, body['token'] as String);
       final prefs = ServiceConfig.sharedPreferences!;
-      await prefs.setString('hybridSyncServer', address);
+      await prefs.setString(Worker.serverKey, address);
       await prefs.setBool(
         PreferencesKeys.dinzoBridge,
         (body['scopes'] as List).contains('dinzo'),
@@ -155,7 +156,7 @@ class ApiSession {
     await ApiClient.instance?.close();
     ApiClient.instance = null;
     await Secrets.write(Secrets.apiToken, null);
-    await Secrets.write(Secrets.syncToken, null);
+    await Secrets.write(Secrets.workerToken, null);
   }
 }
 

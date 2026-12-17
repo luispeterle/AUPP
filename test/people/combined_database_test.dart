@@ -5,7 +5,6 @@ import 'package:aupp/models/wallet.dart';
 import 'package:aupp/people/view-database.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/people/spaces.dart';
-import 'package:aupp/services/backup-service.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/people/space-prefs.dart';
@@ -142,14 +141,5 @@ void main() {
       'Carteira dela',
     );
     expect(SpacePrefs.getString(PreferencesKeys.cashWallet), isNot('Carteira dela'));
-  });
-
-  test('a backup goes back only into the main database, alone', () async {
-    await PersonView.set(her);
-    expect(BackupService.restoreHere, isFalse);
-    await PersonView.set(null);
-    expect(BackupService.restoreHere, isFalse);
-    await PersonView.set('eu');
-    expect(BackupService.restoreHere, isTrue);
   });
 }

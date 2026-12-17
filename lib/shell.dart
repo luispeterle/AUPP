@@ -13,7 +13,6 @@ import 'package:aupp/investments/asset-sheet-page.dart';
 import 'package:aupp/dinzo/dinzo-auto-sync.dart';
 import 'package:aupp/dinzo/welcome-page.dart';
 import 'package:aupp/investments/investments-cache.dart';
-import 'package:aupp/services/sync-notifications.dart';
 import 'package:aupp/services/sync-extensions.dart';
 import 'package:aupp/investments/investments-page.dart';
 
@@ -330,7 +329,6 @@ class ShellState extends State<Shell> {
           _handleSharedFiles();
           if (!_dinzoAutoSyncStarted) {
             _dinzoAutoSyncStarted = true;
-            SyncNotifications.attach();
             CryptoQuoteService.refresh();
             WidgetsBinding.instance.addPostFrameCallback((_) {
               Pendencias.start();

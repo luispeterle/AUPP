@@ -162,10 +162,8 @@ Future<void> _main() async {
     ServiceConfig.version = packageInfo.version;
 
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
-    // Keys and tokens out of the plain-text preferences, into the vault.
     await Secrets.load();
-    await Secrets.migrateFromPreferences();
-    // The data is all on the home server: without a session, the login;
+    // The data is all on the AUPP API: without a session, the login;
     // with it and the server off, the notice (and the Dinzo's statement).
     ApiClient.configure();
     final server = ApiSession.server;

@@ -26,16 +26,16 @@ void main() {
 
   test('web secrets older than 30 days are gone', () async {
     Secrets.clock = () => DateTime(2026, 12, 1);
-    await Secrets.write(Secrets.syncToken, 'token-do-navegador');
-    await Secrets.write(Secrets.syncKey, 'CHAVEDOESPACOCOMMAISDEVINTECARACTERES');
+    await Secrets.write(Secrets.workerToken, 'token-do-navegador');
+    await Secrets.write(Secrets.apiToken, 'sessao-do-aupp-api');
     Secrets.clock = () => DateTime(2026, 12, 30);
     await Secrets.load();
-    expect(Secrets.cached(Secrets.syncToken), 'token-do-navegador');
+    expect(Secrets.cached(Secrets.workerToken), 'token-do-navegador');
     expect(Secrets.sessionEnded, isFalse);
     Secrets.clock = () => DateTime(2027, 1, 1);
     await Secrets.load();
-    expect(Secrets.cached(Secrets.syncToken), isNull);
-    expect(Secrets.cached(Secrets.syncKey), isNull);
+    expect(Secrets.cached(Secrets.workerToken), isNull);
+    expect(Secrets.cached(Secrets.apiToken), isNull);
     expect(Secrets.sessionEnded, isTrue);
   });
 
@@ -52,9 +52,9 @@ void main() {
   test('outside the browser nothing expires', () async {
     AppPlatform.webForTesting = false;
     Secrets.clock = () => DateTime(2026, 1, 1);
-    await Secrets.write(Secrets.syncToken, 'token-do-computador');
+    await Secrets.write(Secrets.workerToken, 'token-do-computador');
     Secrets.clock = () => DateTime(2027, 6, 1);
     await Secrets.load();
-    expect(Secrets.cached(Secrets.syncToken), 'token-do-computador');
+    expect(Secrets.cached(Secrets.workerToken), 'token-do-computador');
   });
 }

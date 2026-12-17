@@ -27,10 +27,10 @@ void main() {
       await req.response.close();
     });
     FlutterSecureStorage.setMockInitialValues({
-      Secrets.syncToken: 'tok-aparelho',
+      Secrets.workerToken: 'tok-aparelho',
     });
     SharedPreferences.setMockInitialValues({
-      'hybridSyncServer': 'http://${server.address.host}:${server.port}',
+      'workerServidor': 'http://${server.address.host}:${server.port}',
     });
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
     await Secrets.load();

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aupp/api/worker.dart';
 import 'package:aupp/api/app-restart.dart';
 import 'package:aupp/api/api-session.dart';
 import 'package:aupp/api/extrato-dinzo-page.dart';
@@ -33,8 +34,8 @@ class ServidorForaPage extends StatefulWidget {
 
   /// The Worker's login is there: the Dinzo can be seen through it.
   static bool get canConsult =>
-      Secrets.cached(Secrets.syncToken) != null &&
-      (ServiceConfig.sharedPreferences?.getString('hybridSyncServer') ?? '')
+      Secrets.cached(Secrets.workerToken) != null &&
+      (ServiceConfig.sharedPreferences?.getString(Worker.serverKey) ?? '')
           .isNotEmpty;
 
   @override

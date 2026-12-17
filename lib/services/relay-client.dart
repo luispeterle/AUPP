@@ -71,7 +71,7 @@ class RelayClient extends http.BaseClient {
 
   static String? _defaultToken() => ApiClient.instance != null
       ? ApiClient.instance!.token
-      : Secrets.cached(Secrets.syncToken);
+      : Secrets.cached(Secrets.workerToken);
 
   /// With a server, the public APIs go through it.
   static bool get relaying =>

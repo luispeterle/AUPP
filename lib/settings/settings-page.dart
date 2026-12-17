@@ -11,6 +11,7 @@ import 'package:aupp/recurrent_record_patterns/patterns-page-view.dart';
 import 'package:aupp/services/database/database-interface.dart';
 import 'package:aupp/services/home-widget-service.dart';
 import 'package:aupp/services/service-config.dart';
+import 'package:aupp/settings/change-log-page.dart';
 import 'package:aupp/settings/home-widgets-page.dart';
 import 'package:aupp/settings/settings-item.dart';
 import 'package:aupp/tags/tags-page-view.dart';
@@ -105,6 +106,16 @@ class TabSettings extends StatelessWidget {
               title: 'Etiquetas',
               subtitle: 'Gerencie suas tags existentes',
               onPressed: () async => await goToTagsPage(context),
+            ),
+            SettingsItem(
+              icon: Icon(Icons.history, color: Colors.white),
+              iconBackgroundColor: Colors.blueGrey.shade400,
+              title: 'Histórico',
+              subtitle: 'O que mudou, em qualquer aparelho',
+              onPressed: () async => await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ChangeLogPage()),
+              ),
             ),
             Divider(),
             // The browser has no disguise.

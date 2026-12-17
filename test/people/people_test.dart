@@ -1,12 +1,9 @@
 // Who owns each Dinzo connection, account and card (made-up people).
-import 'dart:convert';
 
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/people/people.dart';
-import 'package:aupp/services/preferences-backup-service.dart';
 import 'package:aupp/services/service-config.dart';
-import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -115,19 +112,5 @@ void main() {
           .cardFinals,
       isEmpty,
     );
-  });
-
-  test('pessoas is portable, the lock and the view are not', () async {
-    await Spaces.setHere([ana.id]);
-    await ServiceConfig.sharedPreferences!.setString(
-      PreferencesKeys.personView,
-      ana.id,
-    );
-    final exported = PreferencesBackupService.exportPreferences(
-      ServiceConfig.sharedPreferences!,
-    );
-    expect(exported.containsKey(PreferencesKeys.people), isTrue);
-    expect(jsonEncode(exported), isNot(contains(PreferencesKeys.personView)));
-    expect(exported.containsKey(PreferencesKeys.installationPerson), isFalse);
   });
 }

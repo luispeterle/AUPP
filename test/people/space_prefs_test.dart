@@ -6,7 +6,6 @@ import 'package:aupp/investments/asset-lots.dart';
 import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/services/database/sqlite-migration-service.dart';
-import 'package:aupp/services/preferences-backup-service.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,18 +98,5 @@ void main() {
     expect(SpacePrefs.getString(PreferencesKeys.cashWallet), isNull);
     await SpacePrefs.load();
     expect(SpacePrefs.getString(PreferencesKeys.cashWallet), isNull);
-  });
-
-  test('not in the synced preferences, but in the JSON backup', () async {
-    await SpacePrefs.setString(PreferencesKeys.cashWallet, 'Papel');
-    final synced = PreferencesBackupService.exportPreferences(
-      ServiceConfig.sharedPreferences!,
-    );
-    expect(synced.containsKey(PreferencesKeys.cashWallet), isFalse);
-    final backup = PreferencesBackupService.exportPreferences(
-      ServiceConfig.sharedPreferences!,
-      withSpace: true,
-    );
-    expect(backup[PreferencesKeys.cashWallet], 'Papel');
   });
 }

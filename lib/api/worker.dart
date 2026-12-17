@@ -8,7 +8,7 @@ class Worker {
   Worker._();
 
   /// Where its address is kept (the old sync's key, so an install keeps it).
-  static const serverKey = 'hybridSyncServer';
+  static const serverKey = 'workerServidor';
 
   static String? get server {
     final s = ServiceConfig.sharedPreferences?.getString(serverKey);
@@ -16,5 +16,5 @@ class Worker {
   }
 
   static bool get signedIn =>
-      server != null && Secrets.cached(Secrets.syncToken) != null;
+      server != null && Secrets.cached(Secrets.workerToken) != null;
 }
