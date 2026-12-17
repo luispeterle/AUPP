@@ -48,8 +48,10 @@ fn agora_iso() -> String {
     Local::now().naive_local().format("%Y-%m-%dT%H:%M:%S%.6f").to_string()
 }
 
-/// `DashboardCache.refresh`: faturas dos cartões que este servidor vê, assinaturas e perfil.
-pub async fn painel(dinzo: &Dinzo, aqui_ve: impl Fn(Option<&str>) -> bool) -> Result<Value, ErroDinzo> {
+/// `DashboardCache.refresh`: faturas e assinaturas só das contas da pessoa de [espaco], e o perfil.
+pub async fn painel(dinzo: &Dinzo, pessoas: &Pessoas, espaco: &str) -> Result<Value, ErroDinzo> {
+    let dela = super::pessoas::DoEspaco { pessoas, principal: espaco.into() };
+    let aqui_ve = |conta: Option<&str>| dela.inclui(conta);
     let contas = dinzo.contas_brutas().await?;
     let hoje = Local::now().date_naive();
     let mut faturas = serde_json::Map::new();
@@ -132,5 +134,68 @@ mod testes {
             }])[0]["accounts"][0]["id"],
             "a"
         );
+    }
+
+    use crate::dinzo::limite::Limitador;
+    use axum::routing::get;
+    use std::sync::Arc;
+
+    /// Duas conexões (a do Luís e a da Ana), um cartão em cada e uma assinatura em cada.
+    async fn dinzo_falsa() -> Dinzo {
+        let rotas = axum::Router::new()
+            .route(
+                "/v1/accounts",
+                get(|| async {
+                    axum::Json(json!({"data": [
+                        {"id": "cartao-eu", "type": "CREDIT", "title": "Nu"},
+                        {"id": "cartao-ana", "type": "CREDIT", "title": "Nu da Ana"}
+                    ]}))
+                }),
+            )
+            .route("/v1/cards/{id}/bills", get(|| async { axum::Json(json!({"bills": []})) }))
+            .route(
+                "/v1/subscriptions",
+                get(|| async {
+                    axum::Json(json!({"data": [
+                        {"id": "s-eu", "merchant_name": "Anthropic", "account_id": "cartao-eu"},
+                        {"id": "s-ana", "merchant_name": "Claro", "account_id": "cartao-ana"}
+                    ]}))
+                }),
+            )
+            .route("/v1/me", get(|| async { axum::Json(json!({})) }));
+        let ouvinte = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", ouvinte.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(ouvinte, rotas).await.unwrap() });
+        Dinzo::nova("chave".into(), base, Arc::new(Limitador::default()))
+    }
+
+    fn pessoas() -> Pessoas {
+        let j = r#"{"pessoas":[{"id":"eu","nome":"Luís"},{"id":"p-ana","nome":"Ana"}],"conexoes":{"con2":"p-ana"}}"#;
+        let conexoes = vec![
+            Conexao {
+                id: "con1".into(),
+                contas: vec!["cartao-eu".into()],
+                ..Default::default()
+            },
+            Conexao {
+                id: "con2".into(),
+                contas: vec!["cartao-ana".into()],
+                ..Default::default()
+            },
+        ];
+        Pessoas::de(Some(j), &conexoes)
+    }
+
+    #[tokio::test]
+    async fn painel_de_cada_espaco_so_tem_as_contas_da_pessoa() {
+        let d = dinzo_falsa().await;
+        let p = pessoas();
+        for (espaco, cartao, assinatura) in [("eu", "cartao-eu", "s-eu"), ("p-ana", "cartao-ana", "s-ana")] {
+            let v = painel(&d, &p, espaco).await.unwrap();
+            let faturas: Vec<&String> = v["bills"].as_object().unwrap().keys().collect();
+            assert_eq!(faturas, [cartao], "{espaco}");
+            let assinaturas: Vec<&str> = v["subscriptions"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap()).collect();
+            assert_eq!(assinaturas, [assinatura], "{espaco}");
+        }
     }
 }

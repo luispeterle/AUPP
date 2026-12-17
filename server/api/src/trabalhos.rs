@@ -231,7 +231,6 @@ fn contexto(estado: &Estado, espaco: &str) -> Result<Contexto, Erro> {
         .collect();
     Ok(Contexto {
         espaco: espaco.into(),
-        espacos: estado.bancos.espacos(),
         config: Config::de_json(config.as_deref()),
         pessoas_json: pessoas,
         bancos: BancosDoDia::de_json(bancos.as_deref(), produtos.as_deref()),
@@ -357,16 +356,7 @@ pub async fn carteira(estado: &Arc<Estado>, espaco: &str) -> Result<(), String> 
         let ctx = contexto(estado, espaco).map_err(|e| e.to_string())?;
         let (carteira, _, conexoes) = copias::carteira(&d, &ctx.bancos, ctx.pessoas_json.as_deref()).await.map_err(|e| e.to_string())?;
         let pessoas = crate::dinzo::pessoas::Pessoas::de(ctx.pessoas_json.as_deref(), &conexoes);
-        let espacos = ctx.espacos.clone();
-        let ve = |conta: Option<&str>| {
-            crate::dinzo::pessoas::DoEspaco {
-                pessoas: &pessoas,
-                principal: espaco.into(),
-                espacos: espacos.clone(),
-            }
-            .aqui_ve(conta)
-        };
-        let painel = copias::painel(&d, ve).await.map_err(|e| e.to_string())?;
+        let painel = copias::painel(&d, &pessoas, espaco).await.map_err(|e| e.to_string())?;
         estado
             .bancos
             .com(espaco, |con| {

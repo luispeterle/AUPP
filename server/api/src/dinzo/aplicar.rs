@@ -25,8 +25,6 @@ pub const JANELA_RAPIDA: i64 = 30;
 /// O que a sincronização sabe antes de buscar na Dinzo: lido dos bancos (o do servidor e o do espaço).
 pub struct Contexto {
     pub espaco: String,
-    /// Os espaços deste servidor (`Spaces.here`).
-    pub espacos: Vec<String>,
     pub config: Config,
     pub pessoas_json: Option<String>,
     pub bancos: BancosDoDia,
@@ -155,14 +153,10 @@ pub async fn preparar(
 ) -> Result<Preparado, ErroOuBanco> {
     let conexoes = dinzo.conexoes().await?;
     let pessoas = Pessoas::de(ctx.pessoas_json.as_deref(), &conexoes);
-    let espaco = DoEspaco {
-        pessoas: &pessoas,
-        principal: ctx.espaco.clone(),
-        espacos: ctx.espacos.clone(),
-    };
+    let espaco = DoEspaco { pessoas: &pessoas, principal: ctx.espaco.clone() };
     let mut atencao = Vec::new();
     if atualizar_bancos {
-        atencao = dinzo.atualizar_conexoes(|c| c.contas.iter().any(|a| espaco.aqui_ve(Some(a)))).await?;
+        atencao = dinzo.atualizar_conexoes(|c| c.contas.iter().any(|a| espaco.inclui(Some(a)))).await?;
         dinzo.esperar_conexoes(std::time::Duration::from_secs(if completa { 90 } else { 25 })).await?;
     }
     let contas = dinzo.contas().await?;
@@ -294,14 +288,7 @@ pub fn regras(bancos: &BancosDoDia, pessoas: Pessoas, principal: String) -> moto
             let dona = p1.dona_da_conta(conta);
             (dona != pr1).then_some(dona)
         }),
-        comprador: Box::new(move |conta, cartao| {
-            DoEspaco {
-                pessoas: &p2,
-                principal: pr2.clone(),
-                espacos: vec![],
-            }
-            .compradora(conta, cartao)
-        }),
+        comprador: Box::new(move |conta, cartao| DoEspaco { pessoas: &p2, principal: pr2.clone() }.compradora(conta, cartao)),
         documentos_de: Box::new(move |p| p3.documentos_de(p)),
     }
 }
@@ -415,7 +402,6 @@ pub fn aplicar(tx: &Transaction, a: &ParaAplicar) -> Result<Resultado, Erro> {
     let espaco = DoEspaco {
         pessoas: &p.pessoas,
         principal: a.ctx.espaco.clone(),
-        espacos: a.ctx.espacos.clone(),
     };
     let primeira = !dinheiro::comecou(tx)?;
     let comecaram: HashMap<String, bool> = espaco
@@ -735,7 +721,6 @@ mod testes {
     fn contexto() -> Contexto {
         Contexto {
             espaco: "eu".into(),
-            espacos: vec!["eu".into()],
             config: Config::default(),
             pessoas_json: None,
             bancos: BancosDoDia::default(),
