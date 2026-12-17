@@ -18,7 +18,7 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'api_server.dart';
 
 void main() {
-  late StartedApi casa;
+  late StartedApi servidor;
   late Directory dir;
 
   setUpAll(() async {
@@ -28,13 +28,13 @@ void main() {
       PreferencesKeys.spacesHere: ['eu'],
     });
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
-    dir = await Directory.systemTemp.createTemp('casa-recorrentes');
+    dir = await Directory.systemTemp.createTemp('api-recorrentes');
     await createAppDatabase('${dir.path}/eu.db');
-    casa = await startApiServer({'eu': '${dir.path}/eu.db'});
+    servidor = await startApiServer({'eu': '${dir.path}/eu.db'});
   });
 
   tearDownAll(() async {
-    await casa.stop();
+    await servidor.stop();
     await dir.delete(recursive: true);
   });
 

@@ -28,21 +28,21 @@ void main() {
   });
 
   group('with the server', () {
-    late StartedApi casa;
+    late StartedApi servidor;
     late Directory dir;
 
     setUpAll(() async {
-      dir = await Directory.systemTemp.createTemp('casa-portateis');
+      dir = await Directory.systemTemp.createTemp('api-portateis');
       await createAppDatabase('${dir.path}/eu.db');
       await createAppDatabase('${dir.path}/outra.db');
-      casa = await startApiServer({
+      servidor = await startApiServer({
         'eu': '${dir.path}/eu.db',
         'p-outra': '${dir.path}/outra.db',
       });
     });
 
     tearDownAll(() async {
-      await casa.stop();
+      await servidor.stop();
       await dir.delete(recursive: true);
     });
 
