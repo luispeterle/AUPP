@@ -67,8 +67,10 @@ class _AdicionarState extends State<_Adicionar> {
   );
 }
 
-/// The whole list in a bottom sheet: add on top, the open items, then the
-/// bought ones struck through; swipe deletes.
+/// The lists in a bottom sheet: a tab per list (the Mercado first, "Nova
+/// lista" last; holding a tab renames or deletes it), add on top, the open
+/// items, then the bought ones struck through; swipe deletes, holding an
+/// item moves it to another list.
 Future<void> abrirCompras(BuildContext context) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
@@ -85,7 +87,8 @@ class _Lista extends StatefulWidget {
 
 class _ListaState extends State<_Lista> {
   final _campo = TextEditingController();
-  List<ItemCompra>? _itens;
+  String _lista = FamiliaApi.mercado;
+  Compras? _compras;
   StreamSubscription<void>? _mudou;
 
   @override
@@ -104,11 +107,23 @@ class _ListaState extends State<_Lista> {
 
   Future<void> _carregar() async {
     try {
-      final itens = await FamiliaApi.listarCompras();
-      if (mounted) setState(() => _itens = itens);
+      var compras = await FamiliaApi.listarCompras(lista: _lista);
+      // Deleted on another device: back to the Mercado.
+      if (!compras.listas.any((l) => l.id == _lista)) {
+        _lista = FamiliaApi.mercado;
+        compras = await FamiliaApi.listarCompras();
+      }
+      if (mounted) setState(() => _compras = compras);
     } catch (_) {
-      if (mounted) setState(() => _itens ??= const []);
+      if (mounted) {
+        setState(() => _compras ??= const Compras(itens: [], listas: []));
+      }
     }
+  }
+
+  Future<void> _abrir(String lista) async {
+    setState(() => _lista = lista);
+    await _carregar();
   }
 
   Future<void> _mudar(Future<void> Function() mudar) async {
@@ -119,37 +134,165 @@ class _ListaState extends State<_Lista> {
     final nome = _campo.text.trim();
     if (nome.isEmpty) return;
     _campo.clear();
-    await _mudar(() => FamiliaApi.adicionarCompra(nome));
+    final lista = _lista;
+    await _mudar(() => FamiliaApi.adicionarCompra(nome, lista: lista));
   }
 
-  Future<void> _limpar() async {
-    final n = (_itens ?? const <ItemCompra>[]).where((i) => i.comprado).length;
-    final sim = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Limpar comprados?'),
-        content: Text(
-          n == 1 ? 'Sai 1 item da lista.' : 'Saem $n itens da lista.',
+  Future<bool> _confirmar(String titulo, String texto, String acao) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(titulo),
+          content: Text(texto),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(acao),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Limpar'),
+      ) ==
+      true;
+
+  static String _saem(int n) => n == 1 ? 'Sai 1 item' : 'Saem $n itens';
+
+  Future<void> _limpar() async {
+    final n = (_compras?.itens ?? const []).where((i) => i.comprado).length;
+    if (!await _confirmar(
+      'Limpar comprados?',
+      '${_saem(n)} da lista.',
+      'Limpar',
+    )) {
+      return;
+    }
+    final lista = _lista;
+    await _mudar(() => FamiliaApi.limparComprados(lista: lista));
+  }
+
+  /// Asks a list's name: [atual] to rename, else a new one.
+  Future<String?> _nome({String? atual, bool podeApagar = false}) =>
+      showDialog<String>(
+        context: context,
+        builder: (_) => _NomeDaLista(atual: atual, podeApagar: podeApagar),
+      );
+
+  Future<void> _novaLista() async {
+    final nome = (await _nome())?.trim();
+    if (nome == null || nome.isEmpty || !mounted) return;
+    String? id;
+    if (await mudarNoServidor(
+      context,
+      () async => id = await FamiliaApi.novaLista(nome),
+    )) {
+      await _abrir(id!);
+    }
+  }
+
+  /// Holding a tab: rename it, or delete it with its items (never the
+  /// Mercado).
+  Future<void> _editarLista(ListaCompras l) async {
+    final nome = await _nome(
+      atual: l.nome,
+      podeApagar: l.id != FamiliaApi.mercado,
+    );
+    if (nome == null || !mounted) return;
+    if (nome == _NomeDaLista.apagar) {
+      final itens = await FamiliaApi.listarCompras(lista: l.id)
+          .then((c) => c.itens.length)
+          .catchError((_) => 0);
+      if (!mounted ||
+          !await _confirmar(
+            'Apagar ${l.nome}?',
+            itens == 0 ? 'A lista está vazia.' : '${_saem(itens)} junto.',
+            'Apagar',
+          )) {
+        return;
+      }
+      await _mudar(() => FamiliaApi.apagarLista(l.id));
+      return;
+    }
+    final novo = nome.trim();
+    if (novo.isEmpty || novo == l.nome) return;
+    await _mudar(() => FamiliaApi.renomearLista(l.id, novo));
+  }
+
+  /// Holding an item: to which other list.
+  Future<void> _mover(ItemCompra item) async {
+    final outras = [
+      for (final l in _compras?.listas ?? const <ListaCompras>[])
+        if (l.id != _lista) l,
+    ];
+    if (outras.isEmpty) return;
+    final para = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                'Mover "${item.nome}" para',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            for (final l in outras)
+              ListTile(
+                leading: const Icon(Icons.drive_file_move_outline),
+                title: Text(l.nome),
+                onTap: () => Navigator.pop(context, l.id),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (para == null) return;
+    await _mudar(() => FamiliaApi.moverCompra(item.id, para));
+  }
+
+  Widget _abas() {
+    final listas = _compras?.listas ?? const <ListaCompras>[];
+    return SizedBox(
+      height: 48,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          for (final l in listas)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: GestureDetector(
+                onLongPress: () => _editarLista(l),
+                child: ChoiceChip(
+                  label: Text(
+                    l.abertos == 0 ? l.nome : '${l.nome} · ${l.abertos}',
+                  ),
+                  selected: l.id == _lista,
+                  showCheckmark: false,
+                  onSelected: (_) => _abrir(l.id),
+                ),
+              ),
+            ),
+          ActionChip(
+            avatar: const Icon(Icons.add, size: 18),
+            label: const Text('Nova lista'),
+            onPressed: _novaLista,
           ),
         ],
       ),
     );
-    if (sim == true) await _mudar(FamiliaApi.limparComprados);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final itens = _itens ?? const <ItemCompra>[];
+    final itens = _compras?.itens ?? const <ItemCompra>[];
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: ConstrainedBox(
@@ -174,6 +317,7 @@ class _ListaState extends State<_Lista> {
                 ],
               ),
             ),
+            _abas(),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: TextField(
@@ -202,13 +346,19 @@ class _ListaState extends State<_Lista> {
                         child: const Icon(Icons.delete_outline),
                       ),
                       onDismissed: (_) {
-                        setState(() => _itens = [...itens]..remove(i));
+                        setState(
+                          () => _compras = Compras(
+                            itens: [...itens]..remove(i),
+                            listas: _compras!.listas,
+                          ),
+                        );
                         _mudar(() => FamiliaApi.apagarCompra(i.id));
                       },
                       child: CompraLinha(
                         item: i,
                         onMarcar: (v) =>
                             _mudar(() => FamiliaApi.marcarCompra(i.id, v)),
+                        onSegurar: () => _mover(i),
                       ),
                     ),
                 ],
@@ -221,13 +371,72 @@ class _ListaState extends State<_Lista> {
   }
 }
 
+/// A list's name: new ("Criar") or to rename ("Salvar", and "Apagar" when
+/// [podeApagar], answered as [apagar]).
+class _NomeDaLista extends StatefulWidget {
+  const _NomeDaLista({this.atual, this.podeApagar = false});
+
+  static const apagar = '\u0000apagar';
+
+  final String? atual;
+  final bool podeApagar;
+
+  @override
+  State<_NomeDaLista> createState() => _NomeDaListaState();
+}
+
+class _NomeDaListaState extends State<_NomeDaLista> {
+  late final _campo = TextEditingController(text: widget.atual);
+
+  @override
+  void dispose() {
+    _campo.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.atual == null ? 'Nova lista' : 'Lista'),
+    content: TextField(
+      controller: _campo,
+      autofocus: true,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: const InputDecoration(hintText: 'Nome'),
+      onSubmitted: (v) => Navigator.pop(context, v),
+    ),
+    actions: [
+      if (widget.podeApagar)
+        TextButton(
+          onPressed: () => Navigator.pop(context, _NomeDaLista.apagar),
+          child: const Text('Apagar'),
+        ),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancelar'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context, _campo.text),
+        child: Text(widget.atual == null ? 'Criar' : 'Salvar'),
+      ),
+    ],
+  );
+}
+
 /// One item: only the box marks it, with a target wider than the box but
 /// never the whole row.
 class CompraLinha extends StatelessWidget {
-  const CompraLinha({super.key, required this.item, required this.onMarcar});
+  const CompraLinha({
+    super.key,
+    required this.item,
+    required this.onMarcar,
+    this.onSegurar,
+  });
 
   final ItemCompra item;
   final ValueChanged<bool> onMarcar;
+
+  /// Holding the name (the box only marks).
+  final VoidCallback? onSegurar;
 
   @override
   Widget build(BuildContext context) {
@@ -250,16 +459,20 @@ class CompraLinha extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Text(
-              item.nome,
-              style: item.comprado
-                  ? TextStyle(
-                      decoration: TextDecoration.lineThrough,
-                      color: theme.disabledColor,
-                    )
-                  : null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onLongPress: onSegurar,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(0, 12, 16, 12),
+              child: Text(
+                item.nome,
+                style: item.comprado
+                    ? TextStyle(
+                        decoration: TextDecoration.lineThrough,
+                        color: theme.disabledColor,
+                      )
+                    : null,
+              ),
             ),
           ),
         ),
