@@ -54,6 +54,8 @@ Ao abrir os bancos, o servidor confere cada espaço de pessoa (não o `global`) 
 
 O servidor sincroniza cada espaço com as escolhas dele (`dinzoConfig`, `dailyBanks`, `dailyProducts`); quem é quem (`pessoas`) vem do `global` (sem ele, do espaço principal). Tudo o que o app pede da Dinzo passa pelo servidor, com a chave dele: quem entra sem a ponte edita igual.
 
+A sincronização nunca apaga um lançamento porque a transação sumiu da Dinzo (ela às vezes perde transações que o banco mandou): o lançamento fica, com a tag `Sumiu da Dinzo` e o dia no vínculo (`"gone"`), e vira aviso no registro; se a transação volta, a marca sai. Só sai do Extrato, sem perguntar, o que uma regra do app tira com a transação ainda lá (investimento, pagamento de fatura…); editado aqui, vira pendência. A cada sincronização, cada conta corrente é conferida (`dinzo/conferencia.rs`): o saldo da Dinzo menos as transações desde a base (`estado_espaco`, `conferencia`) não pode mudar; mudou e continuou igual na seguinte, aviso com a diferença. O registro de cada sincronização (`trabalho.registro`) é o Histórico de sincronizações do app; com aviso, o resultado é `avisos`.
+
 | Método | Faz |
 |---|---|
 | `dinzo.renomear` (`id`, `titulo`), `dinzo.categoria` (`id`, `nome`, `pai`) | muda a transação na Dinzo; só a de um lançamento do espaço |

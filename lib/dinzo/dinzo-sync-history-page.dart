@@ -34,6 +34,7 @@ class _DinzoSyncHistoryPageState extends State<DinzoSyncHistoryPage> {
 
   static const _icons = {
     'aplicado': (Icons.check_circle, Colors.green),
+    'avisos': (Icons.warning_amber, Colors.orange),
     'revisar': (Icons.rule, Colors.orange),
     'erro': (Icons.error, Colors.red),
   };

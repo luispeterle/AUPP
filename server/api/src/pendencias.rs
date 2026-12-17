@@ -1,5 +1,6 @@
-//! O que a sincronização da Dinzo deixa para a pessoa decidir (`DinzoAutoSync.reviewReasons` e a tela de revisão):
-//! conflitos com uma edição feita aqui, lançamentos que sumiram da Dinzo e novos sem categoria. A lista fica na
+//! O que a sincronização da Dinzo deixa para a pessoa decidir: conflitos com uma edição feita aqui, lançamentos
+//! editados aqui que uma regra do app tiraria, e novos sem categoria. O que sumiu da Dinzo não espera ninguém: fica,
+//! marcado (`aplicar`). A lista fica na
 //! `space_prefs` do espaço (`dinzo:pendencias`, o app mostra em qualquer tela) e as escolhas em `dinzo:decisoes`;
 //! a próxima sincronização aplica o que foi escolhido.
 
@@ -9,36 +10,26 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use crate::bancos::Erro;
-use crate::dinzo::motor::{Item, Plano, Retrato, Tipo};
+use crate::dinzo::motor::{Item, Motivo, Retrato, Tipo};
 
 pub const PENDENCIAS: &str = "dinzo:pendencias";
 pub const DECISOES: &str = "dinzo:decisoes";
 
-/// `reviewReasons`: o que para a sincronização automática, em palavras.
-pub fn motivos(plano: &Plano) -> Vec<String> {
-    let conflitos = plano.do_tipo(Tipo::Conflito).count();
-    let removidos = plano.do_tipo(Tipo::Apagar).filter(|i| i.motivo.is_none() || !i.selecionado).count();
-    let sem_categoria = plano.itens.iter().filter(|i| i.selecionado && i.precisa_categoria()).count();
-    let mut v = Vec::new();
-    if conflitos > 0 {
-        v.push(format!("{conflitos} {}", if conflitos == 1 { "conflito" } else { "conflitos" }));
-    }
-    if removidos > 0 {
-        v.push(format!("{removidos} {} na Dinzo", if removidos == 1 { "removido" } else { "removidos" }));
-    }
-    if sem_categoria > 0 {
-        v.push(format!("{sem_categoria} sem categoria"));
-    }
-    v
+/// Como uma pendência se chama: a transação da Dinzo.
+pub fn chave(i: &Item) -> String {
+    i.transacao.as_ref().map(|t| format!("tx:{}", t.id)).unwrap_or_default()
 }
 
-/// Como uma pendência se chama: a transação da Dinzo, ou o lançamento quando a transação sumiu.
-pub fn chave(i: &Item) -> String {
-    match (&i.transacao, &i.existente) {
-        (Some(t), _) => format!("tx:{}", t.id),
-        (None, Some(r)) => format!("reg:{}", r.id),
-        _ => String::new(),
-    }
+/// Por que a regra do app tira o lançamento.
+fn motivo(m: Option<Motivo>) -> Option<&'static str> {
+    Some(match m? {
+        Motivo::Escondida => "escondida na Dinzo",
+        Motivo::EntreContas => "pagamento de fatura",
+        Motivo::Investimento => "investimento",
+        Motivo::ParcelaSeguinte => "parcela seguinte",
+        Motivo::IgnoradaPelaPessoa => "ignorada",
+        Motivo::ForaDosBancosDoDia => "fora dos bancos do dia",
+    })
 }
 
 fn retrato(r: Option<&Retrato>) -> Value {
@@ -50,12 +41,12 @@ fn retrato(r: Option<&Retrato>) -> Value {
 pub fn descrever(i: &Item) -> Value {
     let tipo = match i.tipo {
         Tipo::Conflito => "conflito",
-        Tipo::Apagar => "sumiu",
+        Tipo::Apagar => "tirar",
         _ => "sem_categoria",
     };
     let local = i.existente.as_ref().map(|r| Retrato::do_registro(r, None, &[]));
     json!({"chave": chave(i), "tipo": tipo, "dinzo": retrato(i.desejado.as_ref().or(i.origem.as_ref())), "aqui": retrato(local.as_ref()),
-        "registro": i.existente.as_ref().map(|r| r.id)})
+        "registro": i.existente.as_ref().map(|r| r.id), "motivo": motivo(i.motivo)})
 }
 
 /// Guarda a lista do que espera a pessoa (vazia apaga).
@@ -137,7 +128,7 @@ pub fn esquecer(con: &Connection, usadas: &[String]) -> Result<(), Erro> {
 mod testes {
     use super::*;
     use crate::dinzo::modelos::Transacao;
-    use crate::dinzo::motor::{Motivo, Registro};
+    use crate::dinzo::motor::{Plano, Registro};
 
     fn registro(id: &str) -> Registro {
         Registro {
@@ -184,16 +175,17 @@ mod testes {
             motivo: Some(Motivo::Investimento),
             ..item(Tipo::Apagar)
         };
-        assert!(motivos(&Plano { itens: vec![i] }).is_empty());
+        assert!(!i.precisa_revisao());
     }
 
     #[test]
-    fn a_transaction_gone_from_the_dinzo_is_asked() {
+    fn a_transaction_gone_from_the_dinzo_never_waits_for_anyone() {
         let i = Item {
             existente: Some(registro("tx")),
+            selecionado: false,
             ..item(Tipo::Apagar)
         };
-        assert_eq!(motivos(&Plano { itens: vec![i] }), ["1 removido na Dinzo"]);
+        assert!(!i.precisa_revisao());
     }
 
     #[test]
@@ -205,7 +197,9 @@ mod testes {
             selecionado: false,
             ..item(Tipo::Apagar)
         };
-        assert!(!motivos(&Plano { itens: vec![i] }).is_empty());
+        assert!(i.precisa_revisao());
+        assert_eq!(descrever(&i)["tipo"], "tirar");
+        assert_eq!(descrever(&i)["motivo"], "investimento");
     }
 
     fn retrato(categoria: Option<&str>) -> Retrato {
@@ -253,10 +247,20 @@ mod testes {
         }
     }
 
+    fn tirada(selecionado: bool) -> Item {
+        Item {
+            transacao: Some(Transacao { id: "tirada".into(), ..pix() }),
+            existente: sumida().existente,
+            motivo: Some(Motivo::Investimento),
+            selecionado,
+            ..item(Tipo::Apagar)
+        }
+    }
+
     #[test]
     fn what_needs_no_review_is_applied() {
         let pronto = criar(Some("Serviços"));
-        assert_eq!(Plano { itens: vec![pronto.clone(), sumida()] }.sem_revisao().itens, [pronto]);
+        assert_eq!(Plano { itens: vec![pronto.clone(), sumida()] }.sem_revisao().itens, [pronto, sumida()]);
     }
 
     #[test]
@@ -278,12 +282,7 @@ mod testes {
 
     #[test]
     fn a_record_the_app_skips_by_its_own_rule_still_goes() {
-        let pulada = Item {
-            transacao: Some(pix()),
-            existente: sumida().existente,
-            motivo: Some(Motivo::Investimento),
-            ..item(Tipo::Apagar)
-        };
+        let pulada = tirada(true);
         assert_eq!(Plano { itens: vec![pulada.clone()] }.sem_revisao().itens, [pulada]);
     }
 
@@ -291,12 +290,12 @@ mod testes {
     fn decidir_resolver_duas_vezes_da_ja_resolvida_e_a_escolha_entra_no_plano() {
         let (_d, con) = crate::metodos::teste::banco();
         let semcat = criar(None);
-        guardar(&con, &[semcat.clone(), sumida()]).unwrap();
+        guardar(&con, &[semcat.clone(), tirada(false)]).unwrap();
         assert_eq!(listar(&con).unwrap().as_array().unwrap().len(), 2);
         decidir(&con, "tx:pix", "categoria:Mercado").unwrap();
         assert_eq!(decidir(&con, "tx:pix", "categoria:Outra").unwrap_err().to_string(), "ja_resolvida");
         assert_eq!(listar(&con).unwrap().as_array().unwrap().len(), 1);
-        let (decididos, resto, usadas) = com_decisoes(vec![semcat, sumida()], &decisoes(&con).unwrap());
+        let (decididos, resto, usadas) = com_decisoes(vec![semcat, tirada(false)], &decisoes(&con).unwrap());
         assert_eq!(decididos[0].desejado.as_ref().unwrap().categoria.as_deref(), Some("Mercado"));
         assert!(!decididos[0].precisa_revisao());
         assert_eq!(resto.len(), 1);

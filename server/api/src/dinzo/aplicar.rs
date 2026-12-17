@@ -8,6 +8,7 @@ use rusqlite::{Connection, Transaction};
 use serde_json::{Map, Value, json};
 
 use super::api::{Dinzo, ErroDinzo};
+use super::catalogo;
 use super::categorias_dinzo::{Mae, categoria_da_dinzo};
 use super::config::{BancosDoDia, Config};
 use super::dinheiro::{self, DinheiroDoDia, FUSO, Saldos};
@@ -297,7 +298,7 @@ fn linha_de_lancamento(d: &Retrato, origem: &Retrato, tx: &Transacao, categoria:
     json!({"id": null, "title": d.titulo, "value": d.valor, "datetime": meio_dia(&d.data), "timezone": FUSO,
         "category_name": categoria.map(|c| c.0), "category_type": categoria.map(|c| c.1), "description": descricao, "recurrence_id": null,
         "wallet_id": d.carteira, "transfer_wallet_id": null, "dinzo_id": tx.id,
-        "dinzo_snapshot": Vinculo { origem: origem.clone(), aplicado: d.clone(), mantido: false }.texto(),
+        "dinzo_snapshot": Vinculo { origem: origem.clone(), aplicado: d.clone(), sumiu: None }.texto(),
         "estimate_link": null, "refund_link": null, "budget_group": null})
     .as_object()
     .unwrap()
@@ -386,6 +387,21 @@ fn trocar_tags(tx: &Transaction, id: i64, tirar: &[String], por: &[String]) -> R
     Ok(())
 }
 
+fn dia(d: NaiveDate) -> String {
+    d.format("%Y-%m-%d").to_string()
+}
+
+fn linha_do_registro(r: &Registro) -> String {
+    format!(
+        "{} {:.2} {} (dinzo {}, registro {})",
+        Retrato::do_registro(r, None, &[]).data,
+        r.valor.unwrap_or(0.0),
+        r.titulo.as_deref().unwrap_or(""),
+        r.dinzo_id.as_deref().unwrap_or(""),
+        r.id
+    )
+}
+
 /// O que a aplicação precisa além do plano.
 pub struct ParaAplicar<'a> {
     pub preparado: &'a Preparado,
@@ -456,26 +472,34 @@ pub fn aplicar(tx: &Transaction, a: &ParaAplicar) -> Result<Resultado, Erro> {
             Tipo::Atualizar | Tipo::Conflito => atualizar(tx, item, &mut cats, &mut r)?,
             Tipo::Apagar => {
                 let Some(existente) = &item.existente else { continue };
-                if let Some(guardado) = motor::retrato_mantido(item).filter(|g| Some(g) != existente.retrato.as_ref()) {
-                    // Sumiu da Dinzo e a pessoa manteve: não pergunta de novo, em nenhum aparelho.
-                    tx.execute("UPDATE records SET dinzo_snapshot = ?1 WHERE id = ?2", (&guardado, existente.id))?;
-                    r.itens
-                        .push(format!("= {} mantido (sumiu da Dinzo, registro {})", existente.titulo.as_deref().unwrap_or(""), existente.id));
+                if let Some(marcado) = motor::retrato_sumido(item, &dia(a.hoje)).filter(|g| Some(g) != existente.retrato.as_ref()) {
+                    // A transação sumiu da Dinzo: o lançamento fica, marcado para investigar, em todo aparelho.
+                    tx.execute("UPDATE records SET dinzo_snapshot = ?1 WHERE id = ?2", (&marcado, existente.id))?;
+                    tx.execute("INSERT OR IGNORE INTO fork_tags (name) VALUES (?1)", [catalogo::SUMIU])?;
+                    trocar_tags(tx, existente.id, &[], &[catalogo::SUMIU.to_string()])?;
+                    r.itens.push(format!("! sumiu da Dinzo: {}", linha_do_registro(existente)));
+                    r.avisos.push(format!("Sumiu da Dinzo e ficou aqui, marcado para investigar: {}", linha_do_registro(existente)));
                 }
                 if item.selecionado {
-                    r.itens.push(format!(
-                        "− {} {:.2} {} (dinzo {}, registro {})",
-                        Retrato::do_registro(existente, None, &[]).data,
-                        existente.valor.unwrap_or(0.0),
-                        existente.titulo.as_deref().unwrap_or(""),
-                        existente.dinzo_id.as_deref().unwrap_or(""),
-                        existente.id
-                    ));
+                    r.itens.push(format!("− {}", linha_do_registro(existente)));
                     apagar.push(existente.id);
                 }
             }
             _ => {}
         }
+    }
+    // O que tinha sumido e voltou (com o mesmo id ou reemitido) perde a marca.
+    for item in &p.plano.itens {
+        let (Some(_), Some(existente)) = (&item.transacao, &item.existente) else { continue };
+        let Some(v) = Vinculo::de_texto(existente.retrato.as_deref()).filter(|v| v.sumiu.is_some()) else { continue };
+        if item.tipo == Tipo::Apagar {
+            continue;
+        }
+        trocar_tags(tx, existente.id, &[catalogo::SUMIU.to_string()], &[])?;
+        if item.tipo == Tipo::Igual {
+            tx.execute("UPDATE records SET dinzo_snapshot = ?1 WHERE id = ?2", (Vinculo { sumiu: None, ..v }.texto(), existente.id))?;
+        }
+        r.itens.push(format!("= voltou à Dinzo: {}", linha_do_registro(existente)));
     }
     for id in &apagar {
         // A parte paga com caixinha vai junto.
@@ -500,7 +524,7 @@ fn atualizar(tx: &Transaction, item: &Item, cats: &mut Categorias, r: &mut Resul
             let novo = Vinculo {
                 origem: item.origem.clone().unwrap(),
                 aplicado: v.aplicado.clone(),
-                mantido: false,
+                sumiu: None,
             };
             tx.execute("UPDATE records SET dinzo_snapshot = ?1 WHERE id = ?2", (novo.texto(), existente.id))?;
         }
@@ -528,7 +552,7 @@ fn atualizar(tx: &Transaction, item: &Item, cats: &mut Categorias, r: &mut Resul
     let retrato = Vinculo {
         origem: item.origem.clone().unwrap(),
         aplicado: d.clone(),
-        mantido: false,
+        sumiu: None,
     }
     .texto();
     tx.execute(
@@ -681,8 +705,9 @@ mod testes {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    /// Uma Dinzo falsa: duas contas, um cartão, três transações; [cair] faz as transações darem erro.
-    async fn dinzo_falsa(cair: Arc<AtomicBool>) -> Dinzo {
+    /// Uma Dinzo falsa: duas contas, um cartão, três transações; [cair] faz as transações darem erro e [sumir]
+    /// deixa a conta de luz de fora.
+    async fn dinzo_falsa(cair: Arc<AtomicBool>, sumir: Arc<AtomicBool>) -> Dinzo {
         let rotas = axum::Router::new()
             .route("/v1/open-finance/connections", get(|| async { axum::Json(json!({"data": [{"id": "con1", "connector_name": "Nubank", "status": "UPDATED", "accounts": [{"id": "nu"}, {"id": "card"}]}]})) }))
             .route("/v1/accounts", get(|| async {
@@ -697,18 +722,21 @@ mod testes {
             .route(
                 "/v1/transactions",
                 get(move || {
-                    let cair = cair.clone();
+                    let (cair, sumir) = (cair.clone(), sumir.clone());
                     async move {
                         if cair.load(Ordering::SeqCst) {
                             return (StatusCode::INTERNAL_SERVER_ERROR, "fora").into_response();
                         }
                         let hoje = Local::now().date_naive().format("%Y-%m-%d").to_string();
-                        axum::Json(json!({"data": [
-                            {"id": "t1", "date": hoje, "type": "DEBIT", "amount": 50.0, "description": "MERCADO CENTRAL", "account_id": "card", "category_id": "super"},
-                            {"id": "t2", "date": hoje, "type": "DEBIT", "amount": 120.0, "description": "Conta de luz", "account_id": "nu", "category_id": "luz"},
-                            {"id": "t3", "date": hoje, "type": "CREDIT", "amount": 9.99, "description": "Estorno", "account_id": "card"}
-                        ], "has_more": false}))
-                        .into_response()
+                        let mut data = vec![
+                            json!({"id": "t1", "date": hoje, "type": "DEBIT", "amount": 50.0, "description": "MERCADO CENTRAL", "account_id": "card", "category_id": "super"}),
+                            json!({"id": "t2", "date": hoje, "type": "DEBIT", "amount": 120.0, "description": "Conta de luz", "account_id": "nu", "category_id": "luz"}),
+                            json!({"id": "t3", "date": hoje, "type": "CREDIT", "amount": 9.99, "description": "Estorno", "account_id": "card"}),
+                        ];
+                        if sumir.load(Ordering::SeqCst) {
+                            data.remove(1);
+                        }
+                        axum::Json(json!({"data": data, "has_more": false})).into_response()
                     }
                 }),
             );
@@ -764,7 +792,7 @@ mod testes {
     #[tokio::test]
     async fn primeira_sincronizacao_cria_e_a_segunda_nao_muda_nada() {
         let (_d, mut con) = banco();
-        let d = dinzo_falsa(Arc::new(AtomicBool::new(false))).await;
+        let d = dinzo_falsa(Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false))).await;
         let r = sincronizar(&mut con, &d).await.unwrap();
         assert_eq!(r.criados, 3, "{r:?}");
         let (titulo, valor, categoria): (String, f64, String) = con
@@ -792,10 +820,43 @@ mod testes {
     async fn dinzo_fora_no_meio_nao_deixa_nada_pela_metade() {
         let (_d, mut con) = banco();
         let cair = Arc::new(AtomicBool::new(true));
-        let d = dinzo_falsa(cair).await;
+        let d = dinzo_falsa(cair, Arc::new(AtomicBool::new(false))).await;
         let antes: i64 = con.query_row("SELECT count(*) FROM records", [], |x| x.get(0)).unwrap();
         assert!(sincronizar(&mut con, &d).await.is_err());
         let depois: i64 = con.query_row("SELECT count(*) FROM records", [], |x| x.get(0)).unwrap();
         assert_eq!(antes, depois);
+    }
+
+    fn luz(con: &Connection) -> (Option<String>, Vec<String>) {
+        let (id, retrato): (i64, Option<String>) = con
+            .query_row("SELECT id, dinzo_snapshot FROM records WHERE dinzo_id = 't2'", [], |x| Ok((x.get(0)?, x.get(1)?)))
+            .unwrap();
+        let mut st = con.prepare("SELECT tag_name FROM records_tags WHERE record_id = ?1 ORDER BY tag_name").unwrap();
+        let tags = st.query_map([id], |x| x.get(0)).unwrap().map(Result::unwrap).collect();
+        (Vinculo::de_texto(retrato.as_deref()).unwrap().sumiu, tags)
+    }
+
+    #[tokio::test]
+    async fn o_que_some_da_dinzo_fica_marcado_e_desmarca_quando_volta() {
+        let (_d, mut con) = banco();
+        let sumir = Arc::new(AtomicBool::new(false));
+        let d = dinzo_falsa(Arc::new(AtomicBool::new(false)), sumir.clone()).await;
+        sincronizar(&mut con, &d).await.unwrap();
+        sumir.store(true, Ordering::SeqCst);
+        let r = sincronizar(&mut con, &d).await.unwrap();
+        assert_eq!(r.removidos, 0);
+        assert!(r.avisos.iter().any(|a| a.contains("Sumiu da Dinzo") && a.contains("Conta de Luz")), "{r:?}");
+        let hoje = Local::now().date_naive().format("%Y-%m-%d").to_string();
+        let (sumiu, tags) = luz(&con);
+        assert_eq!(sumiu.as_deref(), Some(hoje.as_str()));
+        assert!(tags.contains(&catalogo::SUMIU.to_string()), "{tags:?}");
+        // Na seguinte não avisa de novo: já está marcado.
+        let de_novo = sincronizar(&mut con, &d).await.unwrap();
+        assert!(!de_novo.avisos.iter().any(|a| a.contains("Sumiu da Dinzo")), "{de_novo:?}");
+        sumir.store(false, Ordering::SeqCst);
+        sincronizar(&mut con, &d).await.unwrap();
+        let (sumiu, tags) = luz(&con);
+        assert_eq!(sumiu, None);
+        assert!(!tags.contains(&catalogo::SUMIU.to_string()), "{tags:?}");
     }
 }

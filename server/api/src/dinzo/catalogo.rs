@@ -230,7 +230,11 @@ pub const TAGS: &[Tag] = &[
         palavras: &[],
     },
     Tag { nome: "Oculto", tipo: Tipo::Origem, palavras: &[] },
+    Tag { nome: SUMIU, tipo: Tipo::Origem, palavras: &[] },
 ];
+
+/// A tag do lançamento cuja transação sumiu da Dinzo.
+pub const SUMIU: &str = "Sumiu da Dinzo";
 
 /// Outras grafias (como os conectores dos bancos se chamam).
 const APELIDOS: &[(&str, &str)] = &[

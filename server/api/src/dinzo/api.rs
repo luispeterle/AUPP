@@ -142,16 +142,19 @@ impl Dinzo {
         Ok(lista(&self.ler("/v1/categories", &[]).await?, "data").iter().map(Categoria::de).collect())
     }
 
-    /// As transações de [de] a [ate], em janelas de um ano, página por página.
+    /// As transações de [de] a [ate], em janelas de um ano, página por página. A Dinzo deixa de fora parte das
+    /// transações do dia pedido em `from`: cada janela começa um dia antes, e fica só o que é de [de] a [ate], uma vez.
     pub async fn transacoes(&self, de: NaiveDate, ate: NaiveDate) -> Result<Vec<Transacao>, ErroDinzo> {
-        let mut todas = Vec::new();
+        let mut todas: Vec<Transacao> = Vec::new();
+        let mut vistas = std::collections::HashSet::new();
+        let (primeiro, ultimo) = (dia(de), dia(ate));
         let mut inicio = de;
         while inicio <= ate {
             let fim = (inicio + chrono::Duration::days(365)).min(ate);
             let mut cursor: Option<String> = None;
             loop {
                 let mut q = vec![
-                    ("from", dia(inicio)),
+                    ("from", dia(inicio - chrono::Duration::days(1))),
                     ("to", dia(fim)),
                     ("view", "ledger".to_string()),
                     ("limit", "100".to_string()),
@@ -160,7 +163,12 @@ impl Dinzo {
                     q.push(("cursor", c.clone()));
                 }
                 let j = self.ler("/v1/transactions", &q).await?;
-                todas.extend(lista(&j, "data").iter().map(Transacao::de));
+                todas.extend(
+                    lista(&j, "data")
+                        .iter()
+                        .map(Transacao::de)
+                        .filter(|t| t.data >= primeiro && t.data <= ultimo && vistas.insert(t.id.clone())),
+                );
                 cursor = if j["has_more"] == true { j["next_cursor"].as_str().map(str::to_string) } else { None };
                 if cursor.is_none() {
                     break;
@@ -342,10 +350,39 @@ mod testes {
             }),
         );
         let d = dinzo(falsa(rotas).await);
-        let dia = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let dia = NaiveDate::from_ymd_opt(2026, 1, 2).unwrap();
         let lista = d.transacoes(dia, dia).await.unwrap();
         assert_eq!(lista.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), vec!["a", "b"]);
         assert_eq!(lista[0].valor, 10.5);
+    }
+
+    /// A Dinzo de verdade deixa de fora parte das transações do dia pedido em `from`.
+    #[tokio::test]
+    async fn o_primeiro_dia_vem_inteiro_e_cada_transacao_uma_vez() {
+        let rotas = axum::Router::new().route(
+            "/v1/transactions",
+            get(|Query(q): Query<HashMap<String, String>>| async move {
+                let (de, ate) = (q["from"].clone(), q["to"].clone());
+                let todas = [
+                    ("antes", "2025-12-31"),
+                    ("primeiro", "2026-01-01"),
+                    ("meio", "2026-06-30"),
+                    ("fim", "2027-01-01"),
+                    ("virada", "2027-01-02"),
+                ];
+                let data: Vec<Value> = todas
+                    .iter()
+                    .filter(|(id, d)| *d >= de.as_str() && *d <= ate.as_str() && !(*d == de && *id != "antes"))
+                    .map(|(id, d)| json!({"id": id, "date": d, "type": "DEBIT", "amount": 1.0, "account_id": "c1"}))
+                    .collect();
+                axum::Json(json!({"data": data, "has_more": false}))
+            }),
+        );
+        let d = dinzo(falsa(rotas).await);
+        let lista = d.transacoes(NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(), NaiveDate::from_ymd_opt(2027, 1, 2).unwrap()).await.unwrap();
+        let mut ids: Vec<&str> = lista.iter().map(|t| t.id.as_str()).collect();
+        ids.sort();
+        assert_eq!(ids, ["fim", "meio", "primeiro", "virada"]);
     }
 
     #[tokio::test]

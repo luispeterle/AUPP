@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:aupp/api/api-client.dart';
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/services/local-blobs.dart';
 import 'package:aupp/services/logger.dart';
 
@@ -14,8 +16,8 @@ class DinzoSyncLogEntry {
   /// "rápido" or "completo".
   final String mode;
 
-  /// What happened: "aplicado", "revisar" (auto sync left it to the user)
-  /// or "erro".
+  /// What happened: "aplicado", "avisos" (applied, with something to look
+  /// at), "revisar" (auto sync left it to the user) or "erro".
   final String outcome;
   final String summary;
   final List<String> warnings;
@@ -53,6 +55,22 @@ class DinzoSyncLogEntry {
         warnings: (json['warnings'] as List?)?.cast<String>() ?? const [],
         items: (json['items'] as List?)?.cast<String>() ?? const [],
       );
+
+  /// A row of the home server's `trabalho.registro`.
+  factory DinzoSyncLogEntry.fromServer(Map row) {
+    List<String> lines(Object? text) => text is String && text.isNotEmpty
+        ? (jsonDecode(text) as List).cast<String>()
+        : const [];
+    return DinzoSyncLogEntry(
+      at: DateTime.parse(row['em'] as String),
+      trigger: row['gatilho'] as String? ?? '',
+      mode: row['modo'] as String? ?? '',
+      outcome: row['resultado'] as String? ?? '',
+      summary: row['resumo'] as String? ?? '',
+      warnings: lines(row['avisos']),
+      items: lines(row['itens']),
+    );
+  }
 }
 
 /// History of Dinzo syncs in a JSON-lines file that survives restarts
@@ -100,8 +118,25 @@ class DinzoSyncLog {
     }
   }
 
-  /// Newest first.
+  /// Newest first: with the home server, its syncs.
   static Future<List<DinzoSyncLogEntry>> read() async {
+    final client = ApiClient.instance;
+    if (client != null) {
+      try {
+        final rows = await client.call(
+          Spaces.active,
+          'trabalho.registro',
+          const {'quantos': 100},
+        );
+        return [
+          for (final r in rows as List? ?? const [])
+            if (r is Map) DinzoSyncLogEntry.fromServer(r),
+        ];
+      } catch (e, st) {
+        _logger.handle(e, st, 'Could not read the server sync history');
+        return [];
+      }
+    }
     try {
       final file = await _file();
       if (!await file.exists()) return [];
@@ -126,6 +161,9 @@ class DinzoSyncLog {
   }
 
   static Future<String> rawText() async {
+    if (ApiClient.instance != null) {
+      return [for (final e in await read()) jsonEncode(e.toJson())].join('\n');
+    }
     final file = await _file();
     return await file.exists() ? file.readAsString() : '';
   }
