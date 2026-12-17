@@ -9,10 +9,12 @@ import 'package:flutter/material.dart';
 /// inside the action closes the page as before, and the focus (an open
 /// keyboard) stays where it was. Dialogs go before or after [rodar], never
 /// inside: they would open under the lock. A second [rodar] while one runs
-/// does nothing and returns null.
+/// does nothing and returns null; called from inside the action, it just
+/// runs.
 class Ocupado {
   static bool _rodando = false;
   static int _vez = 0;
+  static final _dentro = Object();
 
   /// Whether an action is running and the screen is locked.
   static bool get rodando => _rodando;
@@ -23,6 +25,7 @@ class Ocupado {
     BuildContext context,
     Future<T> Function() acao,
   ) async {
+    if (Zone.current[_dentro] == true) return acao();
     if (_rodando) return null;
     _rodando = true;
     final vez = ++_vez;
@@ -45,7 +48,7 @@ class Ocupado {
     overlay.insert(camada);
     try {
       await WidgetsBinding.instance.endOfFrame;
-      return await acao();
+      return await runZoned(acao, zoneValues: {_dentro: true});
     } finally {
       soltar();
     }

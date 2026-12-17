@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:flutter/material.dart';
 
@@ -34,8 +35,11 @@ class _FiscalSetupPageState extends State<FiscalSetupPage> {
   FiscalData get _data => _session!.data;
 
   Future<void> _save() async {
-    await _session!.save();
-    await _load();
+    if (!mounted) return;
+    await Ocupado.rodar(context, () async {
+      await _session!.save();
+      await _load();
+    });
   }
 
   @override
@@ -468,8 +472,10 @@ class _FiscalSetupPageState extends State<FiscalSetupPage> {
               onChanged: (d) async {
                 if (d == null) return;
                 _data.accountantDay = d;
-                await _moveTo(_data.feePattern, d);
-                await _save();
+                await Ocupado.rodar(context, () async {
+                  await _moveTo(_data.feePattern, d);
+                  await _save();
+                });
               },
             ),
           ],

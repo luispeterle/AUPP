@@ -66,6 +66,19 @@ void main() {
     await t.pumpAndSettle();
   });
 
+  testWidgets('dentro de uma ação, outro rodar roda direto', (t) async {
+    await t.pumpWidget(app());
+    final r = Ocupado.rodar(ctx, () async {
+      final dentro = await Ocupado.rodar(ctx, () async => 2);
+      return dentro! + 1;
+    });
+    await t.pump();
+    await t.pump();
+    expect(await r, 3);
+    await t.pumpAndSettle();
+    expect(Ocupado.rodando, isFalse);
+  });
+
   testWidgets('não escurece', (t) async {
     await t.pumpWidget(app());
     final acao = Completer<void>();
