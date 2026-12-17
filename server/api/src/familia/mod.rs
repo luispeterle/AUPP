@@ -14,6 +14,7 @@ use crate::acesso::Sessao;
 use crate::bancos::Erro;
 
 pub mod compras;
+pub mod humor;
 pub mod lembretes;
 
 /// O escopo da ponte da Dinzo: não é espaço de dados.
@@ -131,11 +132,28 @@ fn chamar(con: &mut Connection, ctx: &Contexto, m: &str, a: &Value) -> Result<(V
     match m.split('.').next().unwrap_or("") {
         "compras" => compras::chamar(con, ctx, m, a),
         "lembretes" => lembretes::chamar(con, ctx, m, a),
+        "humor" => humor::chamar(con, ctx, m, a),
         _ => match m {
             "familia.pessoas" => Ok((ctx.pessoas_json(), false)),
+            "familia.inicio" => Ok((inicio(con, ctx)?, false)),
             _ => Err(Erro::NaoExiste(m.to_string())),
         },
     }
+}
+
+/// Quantos itens da lista de compras o Início mostra.
+const COMPRAS_NO_INICIO: usize = 5;
+
+/// Tudo da família que o Início mostra, num pedido só.
+pub fn inicio(con: &Connection, ctx: &Contexto) -> Result<Value, Erro> {
+    let todos: Vec<lembretes::Lembrete> = ler(con, lembretes::CHAVE)?;
+    let (itens, abertas) = compras::abertos(con, COMPRAS_NO_INICIO)?;
+    Ok(json!({
+        "pessoas": ctx.pessoas_json(),
+        "lembretes": lembretes::proximos(&todos, ctx),
+        "humor": humor::hoje_json(con, ctx)?,
+        "compras": {"itens": itens, "abertas": abertas},
+    }))
 }
 
 /// Um id curto e aleatório (16 dígitos hexadecimais).
@@ -198,6 +216,26 @@ mod testes {
     fn nome_do_arquivo_ou_o_usuario_com_maiuscula() {
         assert_eq!(nome(&usuarios(), "ana"), "Ana");
         assert_eq!(nome(&usuarios(), "bia"), "Bia");
+    }
+
+    #[test]
+    fn inicio_junta_tudo() {
+        let con = teste::banco();
+        let c = teste::ctx("ana");
+        lembretes::salvar(&con, &c, &json!({"titulo": "Pagar a escola", "dia": "2027-03-12", "repetir": "nunca"})).unwrap();
+        humor::definir(&con, &teste::ctx("bia"), 5, Some("feliz")).unwrap();
+        for n in ["a", "b", "c", "d", "e", "f", "g", "h"] {
+            compras::adicionar(&con, &c, n).unwrap();
+        }
+        let id = compras::listar(&con).unwrap().last().unwrap().id.clone();
+        compras::marcar(&con, &id, true).unwrap();
+        let v = inicio(&con, &c).unwrap();
+        assert_eq!(v["lembretes"][0]["titulo"], "Pagar a escola");
+        assert_eq!(v["lembretes"][0]["dias"], 2);
+        assert_eq!(v["humor"], json!([{"usuario": "bia", "nome": "Bia", "carinha": 5, "nota": "feliz", "meu": false}]));
+        assert_eq!(v["compras"]["itens"].as_array().unwrap().len(), 5);
+        assert_eq!(v["compras"]["abertas"], 7);
+        assert_eq!(v["pessoas"]["outros"][0]["usuario"], "bia");
     }
 
     #[test]
