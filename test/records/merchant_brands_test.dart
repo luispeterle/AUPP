@@ -58,6 +58,19 @@ void main() {
         'petrobras');
   });
 
+  test('Cloudflare, a Receita pelos impostos e o nome de uma assinatura', () {
+    expect(brand(record('Coisa', bank: 'CLOUDFLARE SAN FRANCISCO USA')),
+        'cloudflare');
+    expect(brand(record('DAS')), 'receita');
+    expect(brand(record('DAS MEI')), 'receita');
+    expect(brand(record('DARF IRPF')), 'receita');
+    expect(brand(record('DCTFWeb')), 'receita');
+    expect(brand(record('Das mãos')), isNot('receita'));
+    expect(MerchantBrands.ofText('Anthropic')?.id, 'claude');
+    expect(MerchantBrands.ofText('Cloudflare')?.id, 'cloudflare');
+    expect(MerchantBrands.ofText(''), isNull);
+  });
+
   test('a plain word is no brand', () {
     expect(brand(record('Mercado', bank: 'MERCADO PROGRESSO TURVO BRA')),
         isNull);

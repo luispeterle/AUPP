@@ -1,5 +1,5 @@
+import 'package:aupp/records/components/record-icon.dart';
 import 'package:aupp/components/ocupado.dart';
-import 'package:aupp/components/category_icon_circle.dart';
 import 'package:aupp/components/info-tip.dart';
 import 'package:aupp/helpers/datetime-utility-functions.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
@@ -165,7 +165,7 @@ Future<Record?> pickRefundExpense(
                             ((e.value ?? 0) + (refund.value ?? 0)).abs() <
                             0.005;
                         return ListTile(
-                          leading: _icon(e),
+                          leading: RecordIcon(e),
                           title: Text(
                             e.title ?? e.category?.name ?? '',
                             maxLines: 1,
@@ -214,15 +214,6 @@ Future<Record?> pickRefundExpense(
       },
     ),
   ),
-);
-
-Widget _icon(Record r) => CategoryIconCircle(
-  circleSize: 36,
-  mainIconSize: 18,
-  overlayIconSize: 13,
-  iconEmoji: r.category?.iconEmoji,
-  iconDataFromDefaultIconSet: r.category?.icon ?? Icons.swap_horiz,
-  backgroundColor: r.category?.color,
 );
 
 enum _Answer { link, other }
@@ -286,7 +277,7 @@ class _RefundLinkDialog extends StatelessWidget {
       ),
       child: Row(
         children: [
-          _icon(r),
+          RecordIcon(r),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

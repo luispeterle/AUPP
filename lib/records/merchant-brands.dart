@@ -43,6 +43,7 @@ class MerchantBrands {
     MerchantBrand('claude', '$_dir/claude.png', RegExp(r'ANTHROPIC|\bCLAUDE\b')),
     MerchantBrand('nubank', '$_banks/nubank.png', RegExp(r'NUBANK|\bNU SEGURO|\bNU PAGAMENTOS')),
     MerchantBrand('c6', '$_banks/c6.png', RegExp(r'\bC6 ?TAG|\bC6 ?BANK')),
+    MerchantBrand('cloudflare', '$_dir/cloudflare.png', RegExp(r'CLOUDFLARE')),
     MerchantBrand('wise', '$_dir/wise.png', RegExp(r'\bWISE\b')),
     MerchantBrand('okx', '$_dir/okx.png', RegExp(r'\bOKX\b')),
     MerchantBrand('tuta', '$_dir/tuta.png', RegExp(r'TUTANOTA|\bTUTA\b')),
@@ -60,7 +61,7 @@ class MerchantBrands {
     MerchantBrand('panvel', '$_dir/panvel.png', RegExp(r'PANVEL')),
     MerchantBrand('growth', '$_dir/growth.png', RegExp(r'GROWTH SUPPLEMENTS|^GROWTH\b|\|GROWTH\b')),
     MerchantBrand('brunx', '$_dir/brunx.png', RegExp(r'BRUNX')),
-    MerchantBrand('receita', '$_dir/receita.png', RegExp(r'MINISTERIO DA FAZENDA|RECEITA FEDERAL')),
+    MerchantBrand('receita', '$_dir/receita.png', RegExp(r'MINISTERIO DA FAZENDA|RECEITA FEDERAL|^DAS$|^DAS \d|\bDAS (MEI|SIMPLES)|\bDARF\b|DCTF ?WEB')),
     MerchantBrand('mercadopago', '$_banks/mercadopago.png', RegExp(r'MERCADO ?PAGO')),
   ];
 
