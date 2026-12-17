@@ -39,7 +39,7 @@
 
 ---
 
-### Tarefa 1: Orçamento sem título, com o Ajustar na linha da receita (Início, aba e Extrato no computador)
+### Task 1: Orçamento sem título, com o Ajustar na linha da receita (Início, aba e Extrato no computador)
 
 **Arquivos:**
 - Modificar: `lib/budget_plan/budget-plan-groups.dart`. Novo parâmetro `acao` no canto direito da linha "100% = …".
@@ -65,7 +65,7 @@
 - [ ] **Passo 4:** o mesmo teste. Esperado: PASSA. `dart analyze lib/budget_plan lib/dashboard` sem erro.
 - [ ] **Passo 5: Commit** `feat(orçamento): sem títulos; Ajustar na linha da receita no Início, na aba e no Extrato`.
 
-### Tarefa 2: compra marcada fica riscada no Início até limpar
+### Task 2: compra marcada fica riscada no Início até limpar
 
 Hoje o servidor manda ao Início só as abertas (`compras::abertos`), e o card marca sempre `true`.
 
@@ -91,7 +91,7 @@ Hoje o servidor manda ao Início só as abertas (`compras::abertos`), e o card m
 - [ ] **Passo 4:** os mesmos testes. Esperado: PASSA.
 - [ ] **Passo 5: Commit** `feat(compras): a marcada fica riscada no Início até limpar`. Precisa `scripts/api-install.sh` no deploy.
 
-### Tarefa 3: `Ocupado.rodar`, o carregando discreto
+### Task 3: `Ocupado.rodar`, o carregando discreto
 
 **Arquivos:**
 - Criar: `lib/components/ocupado.dart`.
@@ -125,7 +125,7 @@ Como no `LoadPopUpBetter` discreto:
 - [ ] **Passo 4:** o mesmo teste. Esperado: PASSA.
 - [ ] **Passo 5: Commit** `feat(app): carregando discreto que trava o clique enquanto o servidor responde`.
 
-### Tarefa 4: os cliques da família e do lançamento
+### Task 4: os cliques da família e do lançamento
 
 **Arquivos:**
 - `lib/familia/familia-secao.dart`: `mudarNoServidor` passa a rodar `mudar` dentro de `Ocupado.rodar`. Com isso, compras, humor e lembretes, que já usam esse caminho, ficam cobertos.
@@ -143,7 +143,7 @@ Como no `LoadPopUpBetter` discreto:
 - [ ] **Passo 4:** `timeout 300 flutter test test/familia test/records test/iof_link_test.dart test/estimate_match_test.dart`. Esperado: PASSA.
 - [ ] **Passo 5: Commit** `feat(app): carregando discreto na família e nos lançamentos`.
 
-### Tarefa 5: os outros cliques que chamam o servidor
+### Task 5: os outros cliques que chamam o servidor
 
 **Inventário** (de onde sai a lista; repetir antes de começar):
 - `grep -rnE "(onPressed|onTap|onLongPress|onChanged|onSubmitted|onSelected|onConfirm)\s*:\s*\(?[^)]*\)?\s*async" lib`, que hoje dá 70 em 23 arquivos;
@@ -164,7 +164,7 @@ Ficam de fora, de propósito:
 - [ ] **Passo 2:** `dart analyze lib` sem erro; rodar os testes da pasta da área (`test/<área>` quando existir).
 - [ ] **Passo 3: Commit** por área, `feat(app): carregando discreto em <área>`.
 
-### Tarefa 6: fim
+### Task 6: fim
 
 - [ ] Suíte completa: `cd server/api && cargo test -q` e `timeout 1500 flutter test`.
   - Os dois testes de `test/settings/web_settings_test.dart` já falhavam antes deste plano (procuram "Servidor e integrações" nos Ajustes, item que saiu em `d93dbc15`). Ou se acerta o teste, ou ficam registrados como falha antiga.

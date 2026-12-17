@@ -18,15 +18,29 @@ class BudgetPlanGroups extends StatelessWidget {
   /// Called after returning from a group's statistics.
   final VoidCallback? onReturn;
 
+  /// At the right of the line with the 100% (the "Ajustar").
+  final Widget? acao;
+
   const BudgetPlanGroups({
     super.key,
     required this.snap,
     required this.from,
     required this.to,
     this.onReturn,
+    this.acao,
   });
 
   static String _money(double v) => getCurrencyValueString(v);
+
+  /// The "Ajustar" for [acao], small to fit the line.
+  static Widget ajustar(VoidCallback onPressed) => TextButton(
+    style: TextButton.styleFrom(
+      visualDensity: VisualDensity.compact,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    onPressed: onPressed,
+    child: const Text('Ajustar'),
+  );
 
   void _openGroup(BuildContext context, BudgetGroup g) {
     final wallets = <int, Wallet>{
@@ -57,12 +71,19 @@ class BudgetPlanGroups extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          usage.base > 0
-              ? '100% = ${_money(usage.base)}'
-                    '${usage.baseIsEstimate ? ' (receita estimada)' : ' de receita'}'
-              : 'Sem receita neste período ainda',
-          style: theme.textTheme.bodySmall,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                usage.base > 0
+                    ? '100% = ${_money(usage.base)}'
+                          '${usage.baseIsEstimate ? ' (receita estimada)' : ' de receita'}'
+                    : 'Sem receita neste período ainda',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+            ?acao,
+          ],
         ),
         for (final g in budgetGroups)
           if (plan.percentOf(g.id) > 0) _groupRow(context, g),
