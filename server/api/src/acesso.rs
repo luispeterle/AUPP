@@ -108,7 +108,7 @@ impl Acesso {
     }
 
     /// Os usuários como estão no arquivo agora (relido quando ele muda).
-    fn usuarios(&self) -> serde_json::Map<String, Value> {
+    pub(crate) fn usuarios(&self) -> serde_json::Map<String, Value> {
         let mut atual = self.usuarios.lock();
         let quando = std::fs::metadata(&self.arquivo).and_then(|m| m.modified()).ok();
         if quando != atual.0 {
