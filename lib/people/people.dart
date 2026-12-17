@@ -253,9 +253,13 @@ class ConnectionsCache {
   static Future<BlobFile> _file() async => const BlobFile(_fileName);
 
   static Future<List<DinzoConnection>> load() async {
-    // With the home server, the copy it keeps.
+    // With the home server, the copy it keeps in this install's own space
+    // (the owner's has everyone's, another person's only hers).
     if (ApiClient.instance != null) {
-      final raw = SpacePrefs.getString('dinzo:conexoes');
+      final raw = Spaces.runInSpaceSync(
+        Spaces.home,
+        () => SpacePrefs.getString('dinzo:conexoes'),
+      );
       return _last = raw == null
           ? const []
           : [

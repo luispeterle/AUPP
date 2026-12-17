@@ -270,7 +270,7 @@ pub async fn sincronizar(estado: &Arc<Estado>, espaco: &str, completa: bool, gat
             .map_err(|e| e.to_string())?;
         // A carteira completa vem junto da completa; a rápida usa a guardada para as ordens da corretora.
         let investimentos = if p.completa {
-            let (carteira, posicoes, _) = copias::carteira(&d, &ctx.bancos, ctx.pessoas_json.as_deref()).await.map_err(|e| e.to_string())?;
+            let (carteira, posicoes, _) = copias::carteira(&d, &ctx.bancos, ctx.pessoas_json.as_deref(), espaco).await.map_err(|e| e.to_string())?;
             estado.bancos.com(espaco, |con| copias::guardar(con, copias::CARTEIRA, &carteira)).map_err(|e| e.to_string())?;
             posicoes
         } else {
@@ -300,7 +300,8 @@ pub async fn sincronizar(estado: &Arc<Estado>, espaco: &str, completa: bool, gat
                         },
                     )
                 })?;
-                copias::guardar(con, copias::CONEXOES, &copias::conexoes_json(&p.conexoes))?;
+                let pessoas = crate::dinzo::pessoas::Pessoas::de(ctx.pessoas_json.as_deref(), &p.conexoes);
+                copias::guardar(con, copias::CONEXOES, &copias::conexoes_json(&copias::conexoes_do_espaco(&p.conexoes, &pessoas, espaco)))?;
                 crate::pendencias::guardar(con, &pendentes)?;
                 crate::pendencias::esquecer(con, &usadas)?;
                 Ok(r)
@@ -354,7 +355,7 @@ pub async fn carteira(estado: &Arc<Estado>, espaco: &str) -> Result<(), String> 
     avisar(estado, espaco, CARTEIRA, "rodando", "Lendo as posições…");
     let r: Result<(), String> = async {
         let ctx = contexto(estado, espaco).map_err(|e| e.to_string())?;
-        let (carteira, _, conexoes) = copias::carteira(&d, &ctx.bancos, ctx.pessoas_json.as_deref()).await.map_err(|e| e.to_string())?;
+        let (carteira, _, conexoes) = copias::carteira(&d, &ctx.bancos, ctx.pessoas_json.as_deref(), espaco).await.map_err(|e| e.to_string())?;
         let pessoas = crate::dinzo::pessoas::Pessoas::de(ctx.pessoas_json.as_deref(), &conexoes);
         let painel = copias::painel(&d, &pessoas, espaco).await.map_err(|e| e.to_string())?;
         estado
@@ -364,7 +365,7 @@ pub async fn carteira(estado: &Arc<Estado>, espaco: &str) -> Result<(), String> 
                 let mut painel = painel.clone();
                 copias::com_nomes(con, &mut painel)?;
                 copias::guardar(con, copias::PAINEL, &painel)?;
-                copias::guardar(con, copias::CONEXOES, &copias::conexoes_json(&conexoes))
+                copias::guardar(con, copias::CONEXOES, &copias::conexoes_json(&copias::conexoes_do_espaco(&conexoes, &pessoas, espaco)))
             })
             .map_err(|e| e.to_string())
     }
