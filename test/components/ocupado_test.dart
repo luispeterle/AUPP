@@ -79,6 +79,20 @@ void main() {
     expect(Ocupado.rodando, isFalse);
   });
 
+  testWidgets('tela já fechada dá erro e não prende a trava', (t) async {
+    await t.pumpWidget(app());
+    final velho = ctx;
+    await t.pumpWidget(const SizedBox());
+    await expectLater(Ocupado.rodar(velho, () async => 1), throwsA(anything));
+    expect(Ocupado.rodando, isFalse);
+    await t.pumpWidget(app());
+    final r = Ocupado.rodar(ctx, () async => 2);
+    await t.pump();
+    await t.pump();
+    expect(await r, 2);
+    await t.pumpAndSettle();
+  });
+
   testWidgets('não escurece', (t) async {
     await t.pumpWidget(app());
     final acao = Completer<void>();
