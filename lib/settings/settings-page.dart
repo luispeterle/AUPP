@@ -11,6 +11,7 @@ import 'package:aupp/recurrent_record_patterns/patterns-page-view.dart';
 import 'package:aupp/services/database/database-interface.dart';
 import 'package:aupp/services/home-widget-service.dart';
 import 'package:aupp/services/service-config.dart';
+import 'package:aupp/services/sync-extensions.dart';
 import 'package:aupp/settings/change-log-page.dart';
 import 'package:aupp/settings/home-widgets-page.dart';
 import 'package:aupp/settings/settings-item.dart';
@@ -64,6 +65,9 @@ class TabSettings extends StatelessWidget {
             ),
             Divider(),
             const IntegrationsItem(),
+            // The extensions (each its own login, kept on this device).
+            for (final extension in SyncExtensions.all)
+              extension.settingsSection(),
             if (HomeWidgetService.isSupported)
               SettingsItem(
                 icon: Icon(Icons.widgets, color: Colors.white),
