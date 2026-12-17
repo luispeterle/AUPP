@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:aupp/casa/casa-client.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/combined-database.dart';
 import 'package:aupp/services/automatic-writes.dart';
@@ -27,8 +30,9 @@ class RecurrentRecordService {
   /// Paid, it moves to today; undone, back to its day.
   static Future<void> setMarkedPaid(Record occurrence, bool paid) async {
     final db = ServiceConfig.database;
-    final pattern =
-        await db.getRecurrentRecordPattern(occurrence.recurrencePatternId);
+    final pattern = await db.getRecurrentRecordPattern(
+      occurrence.recurrencePatternId,
+    );
     if (pattern == null) return;
     final day = pattern.occurrenceDayOf(occurrence);
     pattern.setMarkedPaid(day, paid, on: DateTime.now());
@@ -39,8 +43,15 @@ class RecurrentRecordService {
     if (occurrence.id != null) return;
     final location = getLocation(pattern.timeZoneName!);
     final time = pattern.localDateTime;
-    final generated = tz.TZDateTime(location, day.year, day.month, day.day,
-        time.hour, time.minute, time.second);
+    final generated = tz.TZDateTime(
+      location,
+      day.year,
+      day.month,
+      day.day,
+      time.hour,
+      time.minute,
+      time.second,
+    );
     occurrence.occurrenceUtc ??= generated.toUtc();
     occurrence.utcDateTime = _shownDate(pattern, generated).toUtc();
   }
@@ -53,23 +64,25 @@ class RecurrentRecordService {
   /// occurrence. Null when the recurrence is gone.
   static Future<RecurrentRecordPattern?> saveOccurrence(Record edited) async {
     final db = ServiceConfig.database;
-    final pattern =
-        await db.getRecurrentRecordPattern(edited.recurrencePatternId);
+    final pattern = await db.getRecurrentRecordPattern(
+      edited.recurrencePatternId,
+    );
     if (pattern == null) return null;
     final day = pattern.occurrenceDayOf(edited);
     final newDay = edited.localDateTime;
     if (pattern.happensOnce) {
-      final updated = RecurrentRecordPattern.fromRecord(
-        edited,
-        pattern.recurrentPeriod!,
-        id: pattern.id,
-        utcEndDate: edited.utcDateTime,
-        customIntervalValue: pattern.customIntervalValue,
-        customIntervalUnit: pattern.customIntervalUnit,
-      )
-        ..tags = Set.of(edited.tags)
-        ..utcLastUpdate = pattern.utcLastUpdate
-        ..paymentCodes = Map.of(pattern.paymentCodes);
+      final updated =
+          RecurrentRecordPattern.fromRecord(
+              edited,
+              pattern.recurrentPeriod!,
+              id: pattern.id,
+              utcEndDate: edited.utcDateTime,
+              customIntervalValue: pattern.customIntervalValue,
+              customIntervalUnit: pattern.customIntervalUnit,
+            )
+            ..tags = Set.of(edited.tags)
+            ..utcLastUpdate = pattern.utcLastUpdate
+            ..paymentCodes = Map.of(pattern.paymentCodes);
       updated.moveOccurrenceTo(updated, day, newDay);
       await db.updateRecordPatternById(pattern.id, updated);
       return updated;
@@ -97,21 +110,25 @@ class RecurrentRecordService {
   /// otherwise only that day leaves the recurrence.
   static Future<void> deleteOccurrence(Record occurrence) async {
     final db = ServiceConfig.database;
-    final pattern =
-        await db.getRecurrentRecordPattern(occurrence.recurrencePatternId);
+    final pattern = await db.getRecurrentRecordPattern(
+      occurrence.recurrencePatternId,
+    );
     if (pattern == null) return;
     if (pattern.happensOnce) {
       await db.deleteFutureRecordsByPatternId(
-          pattern.id!, DateTime.now().toUtc());
+        pattern.id!,
+        DateTime.now().toUtc(),
+      );
       await db.deleteRecurrentRecordPatternById(pattern.id);
       return;
     }
     final day = pattern.occurrenceDayOf(occurrence);
     // Its code and marks go with it.
     pattern.moveOccurrenceTo(
-        RecurrentRecordPattern.fromRecord(occurrence, RecurrentPeriod.EveryMonth),
-        day,
-        day);
+      RecurrentRecordPattern.fromRecord(occurrence, RecurrentPeriod.EveryMonth),
+      day,
+      day,
+    );
     pattern.skip(day);
     await db.updateRecordPatternById(pattern.id, pattern);
   }
@@ -121,10 +138,13 @@ class RecurrentRecordService {
   /// due date moves the occurrence to that day. Null when the recurrence is
   /// gone.
   static Future<PaymentCodeSaved?> savePaymentCode(
-      Record occurrence, String? code) async {
+    Record occurrence,
+    String? code,
+  ) async {
     final db = ServiceConfig.database;
-    final pattern =
-        await db.getRecurrentRecordPattern(occurrence.recurrencePatternId);
+    final pattern = await db.getRecurrentRecordPattern(
+      occurrence.recurrencePatternId,
+    );
     if (pattern == null) return null;
     // Codes and marks stay on the recurrence's day, even once moved.
     final day = pattern.occurrenceDayOf(occurrence);
@@ -154,29 +174,45 @@ class RecurrentRecordService {
   /// read from its code ([RecurrentRecordPattern.dueDateFor]), at the
   /// recurrence's time.
   static tz.TZDateTime _shownDate(
-      RecurrentRecordPattern pattern, tz.TZDateTime occurrence,
-      {bool paid = true}) {
-    final due = (paid ? pattern.paidDateFor(occurrence) : null) ??
+    RecurrentRecordPattern pattern,
+    tz.TZDateTime occurrence, {
+    bool paid = true,
+  }) {
+    final due =
+        (paid ? pattern.paidDateFor(occurrence) : null) ??
         pattern.dueDateFor(occurrence);
     if (due == null) return occurrence;
-    return tz.TZDateTime(occurrence.location, due.year, due.month, due.day,
-        occurrence.hour, occurrence.minute, occurrence.second);
+    return tz.TZDateTime(
+      occurrence.location,
+      due.year,
+      due.month,
+      due.day,
+      occurrence.hour,
+      occurrence.minute,
+      occurrence.second,
+    );
   }
 
   List<Record> generateRecurrentRecordsFromDateTime(
-      RecurrentRecordPattern recordPattern, DateTime utcEndDate) {
+    RecurrentRecordPattern recordPattern,
+    DateTime utcEndDate,
+  ) {
     try {
       _logger.debug(
-          'Generating recurrent records for pattern: ${recordPattern.title}');
+        'Generating recurrent records for pattern: ${recordPattern.title}',
+      );
       final List<Record> newRecurrentRecords = [];
 
       // 1. Get the TZLocation for the pattern's original timezone
-      final tz.Location patternLocation =
-          getLocation(recordPattern.timeZoneName!);
+      final tz.Location patternLocation = getLocation(
+        recordPattern.timeZoneName!,
+      );
 
       // 2. Convert the start and end dates to TZDateTime objects
-      final tz.TZDateTime startDate =
-          tz.TZDateTime.from(recordPattern.utcDateTime, patternLocation);
+      final tz.TZDateTime startDate = tz.TZDateTime.from(
+        recordPattern.utcDateTime,
+        patternLocation,
+      );
 
       // Use the pattern's end date if it exists and is before the requested end date
       DateTime effectiveEndDate = utcEndDate;
@@ -186,8 +222,10 @@ class RecurrentRecordService {
         _logger.debug('Using pattern end date: ${effectiveEndDate}');
       }
 
-      final tz.TZDateTime endDateTz =
-          tz.TZDateTime.from(effectiveEndDate, patternLocation);
+      final tz.TZDateTime endDateTz = tz.TZDateTime.from(
+        effectiveEndDate,
+        patternLocation,
+      );
 
       // 3. Determine the last update date in the pattern's timezone
       tz.TZDateTime? lastUpdateTz = recordPattern.utcLastUpdate != null
@@ -276,9 +314,14 @@ class RecurrentRecordService {
         final int elapsed = isMonth
             ? (after.year - startDate.year) * 12 + after.month - startDate.month
             : DateTime.utc(after.year, after.month, after.day)
-                .difference(
-                    DateTime.utc(startDate.year, startDate.month, startDate.day))
-                .inDays;
+                  .difference(
+                    DateTime.utc(
+                      startDate.year,
+                      startDate.month,
+                      startDate.day,
+                    ),
+                  )
+                  .inDays;
         int k = elapsed <= 0 ? 0 : elapsed ~/ periodValue;
         while (k > 0 && occurrence(k - 1).isAfter(after)) {
           k--;
@@ -344,7 +387,8 @@ class RecurrentRecordService {
           final value = recordPattern.customIntervalValue;
           if (unit == null || value == null || value <= 0) {
             _logger.warning(
-                'Skipping pattern with invalid custom interval: ${recordPattern.title}');
+              'Skipping pattern with invalid custom interval: ${recordPattern.title}',
+            );
             break;
           }
           switch (unit) {
@@ -369,14 +413,19 @@ class RecurrentRecordService {
       // Occurrences taken out by hand (edited into an item of their own, or
       // deleted alone) are not generated again.
       newRecurrentRecords.removeWhere(
-          (r) => recordPattern.isSkipped(recordPattern.occurrenceDayOf(r)));
+        (r) => recordPattern.isSkipped(recordPattern.occurrenceDayOf(r)),
+      );
 
       _logger.info(
-          'Generated ${newRecurrentRecords.length} recurrent records for: ${recordPattern.title}');
+        'Generated ${newRecurrentRecords.length} recurrent records for: ${recordPattern.title}',
+      );
       return newRecurrentRecords;
     } catch (e, st) {
-      _logger.handle(e, st,
-          'Failed to generate recurrent records for: ${recordPattern.title}');
+      _logger.handle(
+        e,
+        st,
+        'Failed to generate recurrent records for: ${recordPattern.title}',
+      );
       rethrow;
     }
   }
@@ -410,8 +459,8 @@ class RecurrentRecordService {
   Future<List<Record>> _updateRecurrentRecords(DateTime endDate) async {
     try {
       _logger.info('Starting recurrent records update...');
-      List<RecurrentRecordPattern> patterns =
-          await database.getRecurrentRecordPatterns();
+      List<RecurrentRecordPattern> patterns = await database
+          .getRecurrentRecordPatterns();
 
       _logger.debug('Processing ${patterns.length} recurrent patterns');
 
@@ -430,6 +479,7 @@ class RecurrentRecordService {
       );
 
       int totalRecordsAdded = 0;
+      var askServer = false;
       List<Record> allFutureRecords = [];
       Map<String, Set<int>>? linked;
 
@@ -450,22 +500,30 @@ class RecurrentRecordService {
             r.isFutureRecord = true;
             r.paymentCode = pattern.paymentCodeFor(pattern.occurrenceDayOf(r));
             r.markedPaid = pattern.isMarkedPaid(pattern.occurrenceDayOf(r));
-            r.dueDateUnknown =
-                pattern.dueDateMissing(pattern.occurrenceDayOf(r));
+            r.dueDateUnknown = pattern.dueDateMissing(
+              pattern.occurrenceDayOf(r),
+            );
             allFutureRecords.add(r);
           }
           continue;
         }
 
         // A read-only database (data from a newer app) stores nothing:
-        // what is due shows as upcoming until the app is updated.
-        if (SqliteDatabase.readOnly) {
+        // what is due shows as upcoming until the app is updated. With the
+        // home server, it stores them: asked now, they come with its notice.
+        if (SqliteDatabase.readOnly || CasaClient.instance != null) {
+          if (allRecords.any(
+            (r) => !r.utcDateTime.isAfter(endOfToday.toUtc()),
+          )) {
+            askServer = true;
+          }
           for (final r in allRecords) {
             r.isFutureRecord = true;
             r.paymentCode = pattern.paymentCodeFor(pattern.occurrenceDayOf(r));
             r.markedPaid = pattern.isMarkedPaid(pattern.occurrenceDayOf(r));
-            r.dueDateUnknown =
-                pattern.dueDateMissing(pattern.occurrenceDayOf(r));
+            r.dueDateUnknown = pattern.dueDateMissing(
+              pattern.occurrenceDayOf(r),
+            );
           }
           allFutureRecords.addAll(allRecords);
           continue;
@@ -480,10 +538,13 @@ class RecurrentRecordService {
           // then the mark can still be undone. Stored, it keeps the
           // payment's day.
           final location = getLocation(pattern.timeZoneName!);
-          final firstFuture = allRecords.indexWhere((r) => _shownDate(
-                  pattern, tz.TZDateTime.from(r.occurrenceIdUtc, location),
-                  paid: false)
-              .isAfter(endOfToday));
+          final firstFuture = allRecords.indexWhere(
+            (r) => _shownDate(
+              pattern,
+              tz.TZDateTime.from(r.occurrenceIdUtc, location),
+              paid: false,
+            ).isAfter(endOfToday),
+          );
           final pastRecords = firstFuture < 0
               ? allRecords
               : allRecords.sublist(0, firstFuture);
@@ -495,10 +556,15 @@ class RecurrentRecordService {
           // already pasted for each upcoming occurrence.
           for (var record in futureRecords) {
             record.isFutureRecord = true;
-            record.paymentCode = pattern.paymentCodeFor(pattern.occurrenceDayOf(record));
-            record.markedPaid = pattern.isMarkedPaid(pattern.occurrenceDayOf(record));
-            record.dueDateUnknown =
-                pattern.dueDateMissing(pattern.occurrenceDayOf(record));
+            record.paymentCode = pattern.paymentCodeFor(
+              pattern.occurrenceDayOf(record),
+            );
+            record.markedPaid = pattern.isMarkedPaid(
+              pattern.occurrenceDayOf(record),
+            );
+            record.dueDateUnknown = pattern.dueDateMissing(
+              pattern.occurrenceDayOf(record),
+            );
           }
 
           // Add only past records to the database
@@ -517,8 +583,23 @@ class RecurrentRecordService {
         }
       }
 
+      final client = CasaClient.instance;
+      if (askServer && client != null) {
+        final space = Spaces.current;
+        unawaited(
+          client
+              .call(space, 'trabalho.recorrentes', const {})
+              .then(
+                (_) {},
+                onError: (Object e) {
+                  _logger.warning('Recorrentes pelo servidor: $e');
+                },
+              ),
+        );
+      }
       _logger.info(
-          'Recurrent records update completed: ${totalRecordsAdded} records added to database, ${allFutureRecords.length} future records generated from ${patterns.length} patterns');
+        'Recurrent records update completed: ${totalRecordsAdded} records added to database, ${allFutureRecords.length} future records generated from ${patterns.length} patterns',
+      );
       return allFutureRecords;
     } catch (e, st) {
       _logger.handle(e, st, 'Failed to update recurrent records');
@@ -563,13 +644,13 @@ class PaymentCodeSaved {
       return (moved ? 'Vencimento $day. ' : '') +
           (code == null
               ? 'Valor desta conta voltou para '
-                  '${getCurrencyValueString(after.abs())}.'
+                    '${getCurrencyValueString(after.abs())}.'
               : 'Valor desta conta alterado de '
-                  '${getCurrencyValueString(before.abs())} para '
-                  '${getCurrencyValueString(after.abs())}, que é o valor '
-                  'do ${PixCharge.urlOf(code) != null ? 'Pix de cobrança' : Record.paymentCodeKind(code)}. '
-                  'O recorrente continua com '
-                  '${getCurrencyValueString(pattern.value?.abs())}.');
+                    '${getCurrencyValueString(before.abs())} para '
+                    '${getCurrencyValueString(after.abs())}, que é o valor '
+                    'do ${PixCharge.urlOf(code) != null ? 'Pix de cobrança' : Record.paymentCodeKind(code)}. '
+                    'O recorrente continua com '
+                    '${getCurrencyValueString(pattern.value?.abs())}.');
     }
     if (moved) {
       return code == null
