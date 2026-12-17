@@ -1,3 +1,6 @@
+import 'package:aupp/people/spaces.dart';
+import 'package:aupp/people/space-prefs.dart';
+import 'package:aupp/api/api-sql.dart';
 import 'package:aupp/dashboard/proximos.dart';
 import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/people/person-view.dart';
@@ -1184,6 +1187,55 @@ class DashboardPageState extends State<DashboardPage> {
         _money(s.amount),
         style: Theme.of(context).textTheme.titleMedium,
       ),
+      onTap: ApiClient.instance == null || Spaces.viewOnly
+          ? null
+          : () => _renomearAssinatura(s),
     );
+  }
+
+  /// The name the family gives it, kept on the server (empty: the Dinzo's).
+  Future<void> _renomearAssinatura(ActiveSubscription s) async {
+    final campo = TextEditingController(text: s.name);
+    final nome = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Nome'),
+        content: TextField(
+          controller: campo,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, campo.text),
+            child: const Text('Salvar'),
+          ),
+        ],
+      ),
+    );
+    campo.dispose();
+    if (nome == null || nome.trim() == s.name || !mounted) return;
+    final space = Spaces.current;
+    try {
+      await Ocupado.rodar(context, () async {
+        await ApiClient.instance!.call(space, 'dinzo.assinatura', {
+          'id': s.id,
+          'nome': nome.trim(),
+        });
+        await SpacePrefs.fill(ApiSql.forSpace(space));
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sem conexão com o servidor')),
+      );
+      return;
+    }
+    await _loadLocal();
   }
 }

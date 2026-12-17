@@ -2,6 +2,7 @@
 
 pub mod api;
 pub mod aplicar;
+pub mod assinaturas;
 pub mod catalogo;
 pub mod categorias_dinzo;
 pub mod config;
