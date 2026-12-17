@@ -9,6 +9,7 @@ pub mod familia;
 pub mod global;
 pub mod historico;
 pub mod metodos;
+pub mod padroes;
 pub mod pendencias;
 pub mod recorrentes_gerar;
 pub mod relay;
@@ -41,6 +42,7 @@ impl Estado {
         global::preparar(dados, &acesso.usuarios())?;
         let bancos = bancos::Bancos::abrir(dados)?;
         global::mover(&bancos).map_err(|e| anyhow::anyhow!("{e}"))?;
+        padroes::garantir_todos(&bancos).map_err(|e| anyhow::anyhow!("{e}"))?;
         let avisos = ws::Avisos::para(&bancos.espacos());
         Ok(Estado {
             bancos,

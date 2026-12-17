@@ -25,6 +25,7 @@ void main() {
   });
 
   test('query builds the SELECT the way sqflite does', () async {
+    await db.delete('space_prefs');
     for (final k in ['c', 'a', 'b']) {
       await db.insert('space_prefs', {'key': k, 'value': 'v$k'});
     }

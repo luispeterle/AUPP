@@ -494,7 +494,11 @@ mod testes {
                 vistas.insert(v["id"].as_u64().unwrap());
             }
         }
-        let n: i64 = s.estado.bancos.com("eu", |c| Ok(c.query_row("SELECT count(*) FROM space_prefs", [], |r| r.get(0))?)).unwrap();
+        let n: i64 = s
+            .estado
+            .bancos
+            .com("eu", |c| Ok(c.query_row("SELECT count(*) FROM space_prefs WHERE key GLOB '[ab][0-9]'", [], |r| r.get(0))?))
+            .unwrap();
         assert_eq!(n, 20);
     }
 
