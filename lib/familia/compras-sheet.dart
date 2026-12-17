@@ -29,16 +29,15 @@ class _AdicionarState extends State<_Adicionar> {
     super.dispose();
   }
 
-  Future<void> _adicionar() async {
+  Future<bool> _adicionar() async {
     final nome = _campo.text.trim();
-    if (nome.isNotEmpty &&
-        await mudarNoServidor(
-          context,
-          () => FamiliaApi.adicionarCompra(nome),
-        )) {
-      _campo.clear();
-    }
-    _foco.requestFocus();
+    if (nome.isEmpty) return true;
+    final ok = await mudarNoServidor(
+      context,
+      () => FamiliaApi.adicionarCompra(nome),
+    );
+    if (ok) _campo.clear();
+    return ok;
   }
 
   @override
@@ -51,11 +50,17 @@ class _AdicionarState extends State<_Adicionar> {
       textCapitalization: TextCapitalization.sentences,
       textInputAction: TextInputAction.done,
       decoration: const InputDecoration(hintText: 'Item'),
-      onSubmitted: (_) => _adicionar(),
+      onSubmitted: (_) async {
+        await _adicionar();
+        _foco.requestFocus();
+      },
     ),
     actions: [
       TextButton(
-        onPressed: () => Navigator.pop(context),
+        // What is still typed goes in too.
+        onPressed: () async {
+          if (await _adicionar() && context.mounted) Navigator.pop(context);
+        },
         child: const Text('Pronto'),
       ),
     ],
@@ -117,6 +122,30 @@ class _ListaState extends State<_Lista> {
     await _mudar(() => FamiliaApi.adicionarCompra(nome));
   }
 
+  Future<void> _limpar() async {
+    final n = (_itens ?? const <ItemCompra>[]).where((i) => i.comprado).length;
+    final sim = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Limpar comprados?'),
+        content: Text(
+          n == 1 ? 'Sai 1 item da lista.' : 'Saem $n itens da lista.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Limpar'),
+          ),
+        ],
+      ),
+    );
+    if (sim == true) await _mudar(FamiliaApi.limparComprados);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -140,9 +169,7 @@ class _ListaState extends State<_Lista> {
                   IconButton(
                     tooltip: 'Limpar comprados',
                     icon: const Icon(Icons.remove_done),
-                    onPressed: itens.any((i) => i.comprado)
-                        ? () => _mudar(FamiliaApi.limparComprados)
-                        : null,
+                    onPressed: itens.any((i) => i.comprado) ? _limpar : null,
                   ),
                 ],
               ),
@@ -178,21 +205,10 @@ class _ListaState extends State<_Lista> {
                         setState(() => _itens = [...itens]..remove(i));
                         _mudar(() => FamiliaApi.apagarCompra(i.id));
                       },
-                      child: CheckboxListTile(
-                        dense: true,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        value: i.comprado,
-                        title: Text(
-                          i.nome,
-                          style: i.comprado
-                              ? TextStyle(
-                                  decoration: TextDecoration.lineThrough,
-                                  color: theme.disabledColor,
-                                )
-                              : null,
-                        ),
-                        onChanged: (v) =>
-                            _mudar(() => FamiliaApi.marcarCompra(i.id, v!)),
+                      child: CompraLinha(
+                        item: i,
+                        onMarcar: (v) =>
+                            _mudar(() => FamiliaApi.marcarCompra(i.id, v)),
                       ),
                     ),
                 ],
@@ -201,6 +217,53 @@ class _ListaState extends State<_Lista> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// One item: only the box marks it, with a target wider than the box but
+/// never the whole row.
+class CompraLinha extends StatelessWidget {
+  const CompraLinha({super.key, required this.item, required this.onMarcar});
+
+  final ItemCompra item;
+  final ValueChanged<bool> onMarcar;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        InkResponse(
+          key: ValueKey('marcar ${item.nome}'),
+          radius: 28,
+          onTap: () => onMarcar(!item.comprado),
+          child: SizedBox(
+            width: 56,
+            height: 48,
+            child: Center(
+              child: Checkbox(
+                value: item.comprado,
+                onChanged: (v) => onMarcar(v!),
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Text(
+              item.nome,
+              style: item.comprado
+                  ? TextStyle(
+                      decoration: TextDecoration.lineThrough,
+                      color: theme.disabledColor,
+                    )
+                  : null,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
