@@ -99,7 +99,6 @@ class DashboardPageState extends State<DashboardPage> {
   /// What the month still expects in the Conta corrente: the estimates not
   /// linked yet (the salary, the rent) and the upcoming recurrent records.
   double _freePending = 0;
-  double _toInvest = 0;
 
   /// Boleto / Pix occurrences still to pay this month or in the next
   /// [_billsDays] days ([_inBillsWindow]; a [Record.billingTags]
@@ -300,7 +299,6 @@ class DashboardPageState extends State<DashboardPage> {
     }
 
     double? free;
-    double toInvest = 0;
     var defaultIds = <int>{};
     if (defaultWallet != null) {
       final parts = ViewWallets.split(
@@ -308,7 +306,6 @@ class DashboardPageState extends State<DashboardPage> {
         PersonView.current,
       );
       free = parts.spending;
-      toInvest = parts.toInvest;
       defaultIds = parts.defaultIds;
     }
 
@@ -359,7 +356,6 @@ class DashboardPageState extends State<DashboardPage> {
       _freePending = freePending;
       _plan = plan;
       _free = free;
-      _toInvest = toInvest;
     });
   }
 
@@ -369,7 +365,7 @@ class DashboardPageState extends State<DashboardPage> {
   double _offset = 0;
 
   /// Lower on the computer: the picture is much wider there.
-  double get _heroHeight => isWideLayout(context) ? 240 : 300;
+  double get _heroHeight => isWideLayout(context) ? 220 : 270;
 
   static const _weekdays = [
     'segunda',
@@ -527,14 +523,8 @@ class DashboardPageState extends State<DashboardPage> {
 
   Widget _buildHero() {
     const shadow = [Shadow(blurRadius: 8, color: Colors.black54)];
-    // Only the money waiting to be invested:
-    // caixinhas, crypto and yield have their own screens.
     // The month's estimates count: the big number is how the month ends.
     final pending = _freePending.abs() >= 0.005;
-    final details = [
-      if (_free != null && pending) 'hoje ${_money(_free!)}',
-      if (_toInvest > 0) '${_money(_toInvest)} para investir',
-    ];
     return SizedBox(
       height: _heroHeight,
       child: Stack(
@@ -596,7 +586,7 @@ class DashboardPageState extends State<DashboardPage> {
                           shadows: shadow,
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 10),
                       Text(
                         pending
                             ? 'Conta corrente no fim do mês'
@@ -620,15 +610,6 @@ class DashboardPageState extends State<DashboardPage> {
                           ),
                         ),
                       ),
-                      if (details.isNotEmpty)
-                        Text(
-                          details.join(' · '),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            shadows: shadow,
-                          ),
-                        ),
                     ],
                   ),
                 ),
