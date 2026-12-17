@@ -6,10 +6,10 @@ Em ordem: primeiro a migração para o servidor de casa, que é a mais important
 
 Desenho: `docs/superpowers/specs/2026-12-16-servidor-casa-design.md`.
 
-- [ ] Fase 1: servidor Rust, login, WebSocket, os métodos do banco, Histórico, serviço e túnel (`docs/superpowers/plans/2026-12-16-servidor-casa-fase-1.md`).
-- [ ] Fase 2: o SQL espalhado em 12 arquivos e as preferências portáteis no servidor.
-- [ ] Fase 3: trabalhos no servidor (Dinzo a cada 3 h, completa no dia 1º com pendências, carteira 1×/dia, recorrentes, ajuste do dinheiro do dia, backups no R2, relay das APIs).
-- [ ] Fase 4: Flutter só tela (sem banco nem sync; servidor fora com "Fechar" e "Consultar extrato"; tela de pendências; Extrato sem sincronizar ao entrar).
+- [x] Fase 1: servidor Rust, login, WebSocket, os métodos do banco, Histórico, serviço (túnel na virada) (`docs/superpowers/plans/2026-12-16-servidor-casa-fase-1.md`).
+- [x] Fase 2: o SQL espalhado em 12 arquivos e as preferências portáteis no servidor.
+- [x] Fase 3: trabalhos no servidor (Dinzo a cada 3 h, completa no dia 1º com pendências, carteira 1×/dia, recorrentes, ajuste do dinheiro do dia, backups no R2, relay das APIs).
+- [x] Fase 4: Flutter só tela (sem banco nem sync; servidor fora com "Fechar" e "Consultar extrato"; tela de pendências; Extrato sem sincronizar ao entrar).
 - [ ] Fase 5: telas prontas — toda conta no Rust (saldos, mês, orçamento, estatísticas, investimentos, impostos); cada tela um pedido só, o Flutter só mostra.
 - [ ] Fase 6: virada (bancos copiados, serviços ligados, app publicado nos aparelhos, sync antigo desligado).
 
