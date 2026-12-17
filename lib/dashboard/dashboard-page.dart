@@ -686,25 +686,28 @@ class DashboardPageState extends State<DashboardPage> {
     ];
   }
 
-  Widget _section(String title, Widget child, {Widget? action}) {
+  /// A block of the Início; without [title], only the card.
+  Widget _section(String? title, Widget child, {Widget? action}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w700),
+          if (title != null) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
                 ),
-              ),
-              if (action != null) action,
-            ],
-          ),
-          const SizedBox(height: 8),
+                ?action,
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
           child,
         ],
       ),
@@ -1065,7 +1068,7 @@ class DashboardPageState extends State<DashboardPage> {
     final barTotal = max(cameIn, segmentsTotal);
 
     return _section(
-      'O mês · ${_monthNames[DateTime.now().month - 1]}',
+      null,
       Card(
         margin: EdgeInsets.zero,
         child: Padding(
@@ -1190,7 +1193,7 @@ class DashboardPageState extends State<DashboardPage> {
   Widget _buildBudgetPlan(BudgetPlanSnapshot snap) {
     final now = DateTime.now();
     return _section(
-      'Orçamento · ${_monthNames[now.month - 1]}',
+      null,
       Card(
         margin: EdgeInsets.zero,
         child: InkWell(
@@ -1203,13 +1206,10 @@ class DashboardPageState extends State<DashboardPage> {
               from: DateTime(now.year, now.month, 1),
               to: DateTime(now.year, now.month + 1, 0, 23, 59, 59),
               onReturn: _loadLocal,
+              acao: BudgetPlanGroups.ajustar(_openBudgetPlan),
             ),
           ),
         ),
-      ),
-      action: TextButton(
-        onPressed: _openBudgetPlan,
-        child: const Text('Ajustar'),
       ),
     );
   }

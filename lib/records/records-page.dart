@@ -448,7 +448,6 @@ class TabRecordsState extends State<TabRecords> {
               ),
               SliverToBoxAdapter(
                 child: BudgetPlanSummaryCard(
-                  title: _controller.header,
                   interval: _controller.currentInterval,
                   revision: Object.hash(
                     _controller.header,

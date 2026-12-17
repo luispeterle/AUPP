@@ -73,14 +73,8 @@ class _BudgetPlanTabState extends State<BudgetPlanTab>
               from: widget.from,
               to: widget.to,
               onReturn: _load,
+              acao: BudgetPlanGroups.ajustar(_openPlan),
             ),
-          ),
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: _openPlan,
-            child: const Text('Ajustar'),
           ),
         ),
       ],
@@ -94,13 +88,11 @@ class _BudgetPlanTabState extends State<BudgetPlanTab>
 class BudgetPlanSummaryCard extends StatefulWidget {
   final Future<(DateTime, DateTime)> Function() interval;
   final Object revision;
-  final String title;
 
   const BudgetPlanSummaryCard({
     super.key,
     required this.interval,
     required this.revision,
-    required this.title,
   });
 
   @override
@@ -160,19 +152,6 @@ class _BudgetPlanSummaryCardState extends State<BudgetPlanSummaryCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Orçamento · ${widget.title}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-              TextButton(onPressed: _openPlan, child: const Text('Ajustar')),
-            ],
-          ),
           Card(
             margin: EdgeInsets.zero,
             child: Padding(
@@ -182,6 +161,7 @@ class _BudgetPlanSummaryCardState extends State<BudgetPlanSummaryCard> {
                 from: _from,
                 to: _to,
                 onReturn: _load,
+                acao: BudgetPlanGroups.ajustar(_openPlan),
               ),
             ),
           ),
