@@ -595,7 +595,7 @@ class WalletsTabPageState extends State<WalletsTabPage>
               ),
             ),
       floatingActionButton:
-          (_showArchived || _inCustomOrderMode || Spaces.together)
+          (_showArchived || _inCustomOrderMode || Spaces.viewOnly)
           ? null
           : FloatingActionButton(
               heroTag: null,

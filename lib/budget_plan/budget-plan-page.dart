@@ -1,3 +1,4 @@
+import 'package:aupp/people/spaces.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:community_charts_flutter/community_charts_flutter.dart'
     as charts;
@@ -64,9 +65,8 @@ class _BudgetPlanPageState extends State<BudgetPlanPage>
     await BudgetPlanService.savePlan(_plan);
     if (!mounted) return;
     setState(() => _dirty = false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Orçamento salvo')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Orçamento salvo')));
   }
 
   Future<bool> _confirmDiscard() async {
@@ -110,7 +110,7 @@ class _BudgetPlanPageState extends State<BudgetPlanPage>
             IconButton(
               icon: const Icon(Icons.restart_alt),
               tooltip: 'Voltar aos percentuais padrão',
-              onPressed: snap == null
+              onPressed: snap == null || Spaces.viewOnly
                   ? null
                   : () => _change(() {
                       for (final g in budgetGroups) {
@@ -133,7 +133,7 @@ class _BudgetPlanPageState extends State<BudgetPlanPage>
                   _buildWallets(),
                 ],
               ),
-        bottomNavigationBar: snap == null
+        bottomNavigationBar: snap == null || Spaces.viewOnly
             ? null
             : SafeArea(
                 child: Padding(
@@ -155,8 +155,12 @@ class _BudgetPlanPageState extends State<BudgetPlanPage>
     );
   }
 
-  Widget _card({required String title, String? subtitle, required Widget child,
-      Key? key}) {
+  Widget _card({
+    required String title,
+    String? subtitle,
+    required Widget child,
+    Key? key,
+  }) {
     final theme = Theme.of(context);
     return Card(
       key: key,
@@ -416,10 +420,11 @@ class _BudgetPlanPageState extends State<BudgetPlanPage>
     final names = {for (final c in expense) c.name!};
     int byName(Category a, Category b) =>
         a.name!.toLowerCase().compareTo(b.name!.toLowerCase());
-    final roots = expense
-        .where((c) => c.parentName == null || !names.contains(c.parentName))
-        .toList()
-      ..sort(byName);
+    final roots =
+        expense
+            .where((c) => c.parentName == null || !names.contains(c.parentName))
+            .toList()
+          ..sort(byName);
     return [
       for (final root in roots) ...[
         (root, false),
@@ -477,7 +482,8 @@ class _BudgetPlanPageState extends State<BudgetPlanPage>
     return _card(
       key: _categoriesKey,
       title: 'Categorias',
-      subtitle: 'Gastos das carteiras do Total entram no grupo da sua '
+      subtitle:
+          'Gastos das carteiras do Total entram no grupo da sua '
           'categoria. Toque para trocar.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -531,9 +537,9 @@ class _BudgetPlanPageState extends State<BudgetPlanPage>
               ),
               title: Text(
                 c.name!,
-                style: isChild ? null : const TextStyle(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: isChild
+                    ? null
+                    : const TextStyle(fontWeight: FontWeight.w600),
               ),
               trailing: BudgetGroupLabel(_plan.groupOfCategory(c.name)),
               onTap: () => _pickCategoryGroup(c, tree),
@@ -582,7 +588,8 @@ class _BudgetPlanPageState extends State<BudgetPlanPage>
     if (income.isEmpty) return const SizedBox.shrink();
     return _card(
       title: 'Receitas',
-      subtitle: 'Desligue o que entra mas não é renda do mês (ex. empréstimo): '
+      subtitle:
+          'Desligue o que entra mas não é renda do mês (ex. empréstimo): '
           'continua no Extrato, mas fica fora dos 100%.',
       child: Column(
         children: [
@@ -618,7 +625,8 @@ class _BudgetPlanPageState extends State<BudgetPlanPage>
     if (wallets.isEmpty) return const SizedBox.shrink();
     return _card(
       title: 'Carteiras',
-      subtitle: 'Transferências da Conta corrente para a carteira contam no '
+      subtitle:
+          'Transferências da Conta corrente para a carteira contam no '
           'grupo dela; tirar dinheiro de volta desconta.',
       child: Column(
         children: [
@@ -662,7 +670,6 @@ class _BudgetPlanPageState extends State<BudgetPlanPage>
     current: current,
     childrenCount: childrenCount,
   );
-
 }
 
 /// Small coloured label with the group a category/wallet belongs to.

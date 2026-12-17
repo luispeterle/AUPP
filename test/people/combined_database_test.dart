@@ -123,8 +123,10 @@ void main() {
   });
 
   test('together changes no one\'s preferences', () async {
-    await PersonView.set(her);
-    await SpacePrefs.setString(PreferencesKeys.cashWallet, 'Carteira dela');
+    await Spaces.runInSpace(
+      her,
+      () => SpacePrefs.setString(PreferencesKeys.cashWallet, 'Carteira dela'),
+    );
     await PersonView.set(null);
     await SpacePrefs.setString(PreferencesKeys.cashWallet, 'Outra');
     await PersonView.set(her);
@@ -132,8 +134,10 @@ void main() {
   });
 
   test('a space off screen reads its own preferences', () async {
-    await PersonView.set(her);
-    await SpacePrefs.setString(PreferencesKeys.cashWallet, 'Carteira dela');
+    await Spaces.runInSpace(
+      her,
+      () => SpacePrefs.setString(PreferencesKeys.cashWallet, 'Carteira dela'),
+    );
     await PersonView.set('eu');
     await SpacePrefs.load();
     expect(
@@ -141,5 +145,11 @@ void main() {
       'Carteira dela',
     );
     expect(SpacePrefs.getString(PreferencesKeys.cashWallet), isNot('Carteira dela'));
+  });
+
+  test("another person's space on screen changes none of her preferences", () async {
+    await PersonView.set(her);
+    await SpacePrefs.setString(PreferencesKeys.cashWallet, 'Mudada');
+    expect(SpacePrefs.getString(PreferencesKeys.cashWallet), isNot('Mudada'));
   });
 }

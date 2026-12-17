@@ -83,6 +83,14 @@ pub struct Sessao {
     pub escopos: Vec<String>,
 }
 
+impl Sessao {
+    /// Grava só no próprio espaço (o primeiro dos seus) e no `global`: o de outra pessoa ela só vê.
+    pub fn grava_em(&self, espaco: &str) -> bool {
+        espaco == crate::global::GLOBAL
+            || self.escopos.iter().find(|e| *e != crate::global::GLOBAL && *e != "dinzo").is_some_and(|e| e == espaco)
+    }
+}
+
 pub struct Acesso {
     arquivo: PathBuf,
     usuarios: Mutex<(Option<SystemTime>, serde_json::Map<String, Value>)>,

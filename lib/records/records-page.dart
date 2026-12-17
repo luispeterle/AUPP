@@ -10,6 +10,7 @@ import 'package:aupp/dinzo/dinzo-sync-history-page.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/dinzo/estimate-link.dart';
 import 'package:aupp/models/record.dart';
+
 import 'dart:core';
 
 import 'package:flutter/material.dart';
@@ -54,13 +55,9 @@ class TabRecordsState extends State<TabRecords> {
   @override
   void initState() {
     super.initState();
-    _controller = TabRecordsController(
-      onStateChanged: () => setState(() {}),
-    );
+    _controller = TabRecordsController(onStateChanged: () => setState(() {}));
 
-    _listener = AppLifecycleListener(
-      onStateChange: _handleOnResume,
-    );
+    _listener = AppLifecycleListener(onStateChange: _handleOnResume);
 
     ApiTrabalhos.status.addListener(_onDinzoStatus);
     for (final e in SyncExtensions.all) {
@@ -86,7 +83,9 @@ class TabRecordsState extends State<TabRecords> {
     if (!mounted) return;
     setState(() {});
     final job = ApiTrabalhos.status.value;
-    if (job != null && job.state == ApiJobState.done && job.name.startsWith('dinzo')) {
+    if (job != null &&
+        job.state == ApiJobState.done &&
+        job.name.startsWith('dinzo')) {
       _controller.updateRecurrentRecordsAndFetchRecords();
     }
   }
@@ -133,7 +132,8 @@ class TabRecordsState extends State<TabRecords> {
 
   void _exitSelectMode() {
     _logger.debug(
-        'Exiting select mode (${_selectedRecordIds.length} records were selected)');
+      'Exiting select mode (${_selectedRecordIds.length} records were selected)',
+    );
     setState(() {
       _isSelectMode = false;
       _selectedRecordIds = {};
@@ -194,10 +194,7 @@ class TabRecordsState extends State<TabRecords> {
                   style: TextStyle(color: scheme.onSecondaryContainer),
                 ),
               ),
-              TextButton(
-                onPressed: _stopLinking,
-                child: Text('Cancelar'),
-              ),
+              TextButton(onPressed: _stopLinking, child: Text('Cancelar')),
             ],
           ),
         ),
@@ -224,7 +221,9 @@ class TabRecordsState extends State<TabRecords> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('Excluir registros?'),
-        content: Text('Tem certeza de que deseja excluir ${_selectedRecordIds.length.toString()} registro(s)?'),
+        content: Text(
+          'Tem certeza de que deseja excluir ${_selectedRecordIds.length.toString()} registro(s)?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -268,9 +267,9 @@ class TabRecordsState extends State<TabRecords> {
     } catch (e, st) {
       _logger.handle(e, st, 'Error during batch delete');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error deleting records: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error deleting records: $e')));
       }
     }
   }
@@ -279,7 +278,8 @@ class TabRecordsState extends State<TabRecords> {
     // Copy IDs before async operations
     final idsToDuplicate = List<int>.from(_selectedRecordIds);
     _logger.info(
-        'Batch duplicating ${idsToDuplicate.length} records: $idsToDuplicate');
+      'Batch duplicating ${idsToDuplicate.length} records: $idsToDuplicate',
+    );
 
     // Exit select mode immediately
     if (mounted) {
@@ -320,7 +320,8 @@ class TabRecordsState extends State<TabRecords> {
     // Copy IDs before async operations
     final idsToMove = List<int>.from(_selectedRecordIds);
     _logger.info(
-        'Batch moving ${idsToMove.length} records to wallet "${chosenWallet.name}" (ID ${chosenWallet.id})');
+      'Batch moving ${idsToMove.length} records to wallet "${chosenWallet.name}" (ID ${chosenWallet.id})',
+    );
 
     // Exit select mode immediately
     if (mounted) {
@@ -329,8 +330,10 @@ class TabRecordsState extends State<TabRecords> {
 
     try {
       // Batch update wallet IDs (skips transfers with filter in DB)
-      await ServiceConfig.database
-          .updateRecordWalletInBatch(idsToMove, chosenWallet.id);
+      await ServiceConfig.database.updateRecordWalletInBatch(
+        idsToMove,
+        chosenWallet.id,
+      );
       // Refresh list after all updates complete
       if (mounted) {
         await _controller.updateRecurrentRecordsAndFetchRecords();
@@ -341,9 +344,8 @@ class TabRecordsState extends State<TabRecords> {
     } catch (e, st) {
       _logger.handle(e, st, 'Error during batch move to wallet');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error moving records: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Error moving records: $e')));
       }
     }
   }
@@ -351,8 +353,9 @@ class TabRecordsState extends State<TabRecords> {
   /// Whether every selected record is hidden: the menu then offers to show
   /// them again instead of hiding.
   bool get _selectionAllHidden {
-    final selected = _controller.filteredRecords
-        .where((r) => r?.id != null && _selectedRecordIds.contains(r!.id));
+    final selected = _controller.filteredRecords.where(
+      (r) => r?.id != null && _selectedRecordIds.contains(r!.id),
+    );
     return selected.isNotEmpty && selected.every((r) => r!.isHidden);
   }
 
@@ -382,11 +385,15 @@ class TabRecordsState extends State<TabRecords> {
     await _controller.updateRecurrentRecordsAndFetchRecords();
     if (!mounted) return;
     setState(() {});
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(hide
-          ? '$changed oculto(s). Para ver: carteiras → Exibir ocultos'
-          : '$changed voltou(aram) a aparecer'),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          hide
+              ? '$changed oculto(s). Para ver: carteiras → Exibir ocultos'
+              : '$changed voltou(aram) a aparecer',
+        ),
+      ),
+    );
   }
 
   @override
@@ -404,10 +411,9 @@ class TabRecordsState extends State<TabRecords> {
         body: _buildBody(),
         appBar: _buildAppBar(),
         bottomNavigationBar: _buildLinkingBar(),
-        floatingActionButton:
-            _linkingEstimate == null && !Spaces.together
-                ? _buildFloatingActionButton()
-                : null,
+        floatingActionButton: _linkingEstimate == null && !Spaces.viewOnly
+            ? _buildFloatingActionButton()
+            : null,
       ),
     );
   }
@@ -559,9 +565,7 @@ class TabRecordsState extends State<TabRecords> {
           _controller.listedReminders.isEmpty)
         _buildEmptyState(),
       _buildRecordList(),
-      const SliverToBoxAdapter(
-        child: SizedBox(height: 75),
-      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 75)),
     ];
   }
 
@@ -594,7 +598,10 @@ class TabRecordsState extends State<TabRecords> {
       onDatePickerPressed: () => _showDatePicker(),
       onBudgetGroupsPressed: () => _controller.toggleBudgetGroups(),
       onPeriodTapped: () => TabRecordsDatePicker.pickSamePeriod(
-          context, _controller, () => setState(() {})),
+        context,
+        _controller,
+        () => setState(() {}),
+      ),
       onStatisticsPressed: () => _controller.navigateToStatisticsPage(context),
       onSearchPressed: () => _controller.startSearch(),
       isSelectMode: _isSelectMode,
@@ -681,8 +688,11 @@ class TabRecordsState extends State<TabRecords> {
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(Icons.warning_amber_rounded,
-                            size: 16, color: Color(0xFFFFC107)),
+                        : const Icon(
+                            Icons.warning_amber_rounded,
+                            size: 16,
+                            color: Color(0xFFFFC107),
+                          ),
                     const SizedBox(width: 5),
                     Text(
                       label,
@@ -703,20 +713,27 @@ class TabRecordsState extends State<TabRecords> {
       if (running(e.status.value)) return pill(e.shortName, busy: true);
     }
     if (dinzo?.state == ApiJobState.failed) {
-      return pill('Dinzo', onTap: () {
-        ApiTrabalhos.status.value = null;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(dinzo!.text)));
-      });
+      return pill(
+        'Dinzo',
+        onTap: () {
+          ApiTrabalhos.status.value = null;
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(dinzo!.text)));
+        },
+      );
     }
     for (final e in SyncExtensions.all) {
       if (attention(e.status.value)) {
-        return pill(e.shortName, onTap: () {
-          e.clearStatus();
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const DinzoSyncHistoryPage()),
-          );
-        });
+        return pill(
+          e.shortName,
+          onTap: () {
+            e.clearStatus();
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const DinzoSyncHistoryPage()),
+            );
+          },
+        );
       }
     }
     return null;
@@ -750,8 +767,8 @@ class TabRecordsState extends State<TabRecords> {
     await SyncExtensions.runAllForced();
   }
 
-
-  Widget _buildSummarySection() => SliverToBoxAdapter(child: _buildSummaryBox());
+  Widget _buildSummarySection() =>
+      SliverToBoxAdapter(child: _buildSummaryBox());
 
   Widget _buildSummaryBox() {
     return Container(
@@ -803,10 +820,7 @@ class TabRecordsState extends State<TabRecords> {
       heroTag: null,
       onPressed: () => _controller.navigateToAddNewRecord(context),
       tooltip: 'Adicionar novo Item',
-      child: Semantics(
-        identifier: 'add-record',
-        child: const Icon(Icons.add),
-      ),
+      child: Semantics(identifier: 'add-record', child: const Icon(Icons.add)),
     );
   }
 
