@@ -5,6 +5,7 @@ pub mod backup;
 pub mod bancos;
 pub mod config;
 pub mod dinzo;
+pub mod familia;
 pub mod historico;
 pub mod metodos;
 pub mod pendencias;

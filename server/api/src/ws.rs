@@ -83,8 +83,11 @@ pub async fn conectar(State(estado): State<Arc<Estado>>, cabecalhos: HeaderMap, 
     upgrade.protocols(["aupp"]).on_upgrade(move |socket| atender(socket, estado, token, sessao))
 }
 
-/// Os pedidos que não são do banco: os trabalhos (que esperam a Dinzo) e as pendências.
-async fn especiais(estado: &Arc<Estado>, p: &Pedido) -> Option<Result<Value, crate::bancos::Erro>> {
+/// Os pedidos que não são do banco: a família, os trabalhos (que esperam a Dinzo) e as pendências.
+async fn especiais(estado: &Arc<Estado>, sessao: &Sessao, p: &Pedido) -> Option<Result<Value, crate::bancos::Erro>> {
+    if let Some(r) = crate::familia::pedido(estado, sessao, &p.m, &p.a).await {
+        return Some(r);
+    }
     if p.m.starts_with("trabalho.") {
         return crate::trabalhos::pedido(estado, &p.s, &p.m, &p.a).await;
     }
@@ -166,7 +169,7 @@ async fn atender(socket: WebSocket, estado: Arc<Estado>, token: String, sessao: 
             }
         }));
     }
-    let escopos = Arc::new(sessao.escopos);
+    let sessao = Arc::new(sessao);
     while let Some(Ok(msg)) = recebe.next().await {
         let texto = match msg {
             Message::Text(t) => t,
@@ -177,12 +180,12 @@ async fn atender(socket: WebSocket, estado: Arc<Estado>, token: String, sessao: 
             tracing::warn!("Pedido ilegível do aparelho");
             continue;
         };
-        let (tx, estado, escopos) = (tx.clone(), estado.clone(), escopos.clone());
+        let (tx, estado, sessao) = (tx.clone(), estado.clone(), sessao.clone());
         tokio::spawn(async move {
             let id = pedido.id;
-            let resposta = if !escopos.contains(&pedido.s) {
+            let resposta = if !sessao.escopos.contains(&pedido.s) {
                 json!({"id": id, "e": {"code": "negado", "msg": "Sem acesso a este espaço"}})
-            } else if let Some(r) = especiais(&estado, &pedido).await {
+            } else if let Some(r) = especiais(&estado, &sessao, &pedido).await {
                 match r {
                     Ok(v) => json!({"id": id, "r": v}),
                     Err(e) => json!({"id": id, "e": {"code": e.codigo(), "msg": e.to_string()}}),
@@ -264,6 +267,43 @@ mod testes {
         Servidor { url, token, estado, _dir: dir }
     }
 
+    /// Dois usuários que dividem `p-outro`: `teste` (também com `eu`) e `outra` (com nome no arquivo).
+    struct Familia {
+        url: String,
+        teste: String,
+        outra: String,
+        _dir: tempfile::TempDir,
+    }
+
+    async fn subir_familia() -> Familia {
+        let dir = tempfile::tempdir().unwrap();
+        banco_vazio(dir.path(), "eu");
+        banco_vazio(dir.path(), "p-outro");
+        let usuarios = json!({"teste": {"auth": sha256_hex("abc"), "scopes": ["eu", "p-outro"]},
+                              "outra": {"auth": sha256_hex("xyz"), "scopes": ["p-outro"], "nome": "Outra"}});
+        std::fs::write(dir.path().join("usuarios.json"), usuarios.to_string()).unwrap();
+        let estado = Arc::new(Estado::abrir(dir.path()).unwrap());
+        let entrar = |user: &str, auth: &str| {
+            let pedido = PedidoLogin {
+                user: Some(user.into()),
+                auth: Some(auth.into()),
+                device: Some("app".into()),
+                password: None,
+            };
+            estado.acesso.login(&pedido, "127.0.0.1").unwrap().token
+        };
+        let (teste, outra) = (entrar("teste", "abc"), entrar("outra", "xyz"));
+        let ouvinte = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}/v1/ws", ouvinte.local_addr().unwrap());
+        tokio::spawn(servir(ouvinte, estado));
+        Familia { url, teste, outra, _dir: dir }
+    }
+
+    /// A resposta do pedido [id] (pula os avisos).
+    async fn resposta(ws: &mut Ws, id: u64) -> Value {
+        esperar(ws, |v| v["id"] == id).await
+    }
+
     async fn conectar(url: &str, token: &str) -> Result<Ws, tokio_tungstenite::tungstenite::Error> {
         let mut pedido = url.into_client_request().unwrap();
         pedido.headers_mut().insert("Sec-WebSocket-Protocol", format!("aupp, {token}").parse().unwrap());
@@ -311,6 +351,15 @@ mod testes {
         assert_eq!(antes.headers()["access-control-allow-origin"], "*");
         let saude = cliente.get(format!("{base}/v1/health")).header("Origin", "https://app.exemplo").send().await.unwrap();
         assert_eq!(saude.headers()["access-control-allow-origin"], "*");
+    }
+
+    #[tokio::test]
+    async fn familia_pessoas_mostra_a_outra_pessoa() {
+        let f = subir_familia().await;
+        let mut ws = conectar(&f.url, &f.teste).await.unwrap();
+        pedir(&mut ws, 1, "eu", "familia.pessoas", json!({})).await;
+        let r = resposta(&mut ws, 1).await;
+        assert_eq!(r["r"], json!({"eu": "teste", "outros": [{"usuario": "outra", "nome": "Outra"}]}));
     }
 
     #[tokio::test]
