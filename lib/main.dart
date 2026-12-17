@@ -1,25 +1,22 @@
 import 'package:aupp/casa/casa-client.dart';
+import 'package:aupp/casa/casa-login-page.dart';
+import 'package:aupp/casa/casa-session.dart';
+import 'package:aupp/casa/servidor-fora-page.dart';
 import 'package:aupp/services/web/tab-busy-app.dart';
 import 'package:aupp/services/web/tab-lock.dart';
 import 'package:http/http.dart' as http;
 import 'package:aupp/services/relay-client.dart';
-import 'package:aupp/hybrid_sync/login-page.dart';
-import 'package:sqflite/sqflite.dart' show databaseFactory;
-import 'package:aupp/services/web/web-database-factory.dart';
 import 'package:aupp/services/app-platform.dart';
-import 'package:aupp/people/space-split.dart';
 import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/services/secrets.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/fiscal/fiscal-estimates.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/desktop/desktop-layout.dart';
 import 'package:aupp/desktop/asset-workspaces.dart';
 import 'package:aupp/disguise/calculator-gate.dart';
-import 'package:aupp/hybrid_sync/hybrid-sync.dart';
-import 'package:aupp/services/automatic-writes.dart';
 import 'package:aupp/services/category-hierarchy.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
@@ -37,7 +34,6 @@ import 'package:aupp/services/home-widget-service.dart';
 import 'package:aupp/services/locale-service.dart';
 import 'package:aupp/services/log-file.dart';
 import 'package:aupp/services/logger.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/shell.dart';
 import 'package:aupp/style.dart';
@@ -46,8 +42,25 @@ import 'package:quick_actions/quick_actions.dart';
 import 'package:talker_flutter/talker_flutter.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 
-
 final logger = Logger.withContext("main");
+
+/// The first screen instead of the app: the login, or the server-off
+/// notice. Null: the app.
+Route<void> Function()? _entry;
+
+/// What the screens need before the first one, from the home server.
+Future<void> _loadForScreens() async {
+  await AssetWorkspaces.instance.init();
+  await CategoryHierarchy.init();
+  // Whose each Dinzo account is, before any screen splits by person.
+  await ConnectionsCache.load();
+  // The person's own preferences, from her database.
+  await SpacePrefs.load();
+  // A build for one person sets itself up.
+  await PersonView.refresh();
+  // Estimates linked to the company's taxes get their amounts.
+  await FiscalEstimates.init();
+}
 
 Timer? _widgetRefreshDebounce;
 
@@ -106,7 +119,6 @@ Future<void> _main() async {
     }
     holdTab();
     // The browser's sqlite, before anything (the caches too) opens a database.
-    databaseFactory = webDatabaseFactory();
   }
   WidgetsFlutterBinding.ensureInitialized();
   // On the computer what the app logs also goes to a file.
@@ -145,67 +157,29 @@ Future<void> _main() async {
     ServiceConfig.packageName = packageInfo.packageName;
     ServiceConfig.version = packageInfo.version;
 
-    // A demo start (code typed on the calculator) switches to its own
-    // preferences, so this must come before the first getInstance().
-    await DemoMode.bootstrap();
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
-    // The home server, when this install uses one: the database is there.
-    CasaClient.configure();
     // Keys and tokens out of the plain-text preferences, into the vault.
     await Secrets.load();
-    if (!DemoMode.active) await Secrets.migrateFromPreferences();
+    await Secrets.migrateFromPreferences();
+    // The data is all on the home server: without a session, the login;
+    // with it and the server off, the notice (and the Dinzo's statement).
+    CasaClient.configure();
+    final server = CasaSession.server;
+    if (!CasaSession.signedIn || server == null) {
+      _entry = CasaLoginPage.route;
+    } else if (!await CasaSession.online(Uri.parse(server))) {
+      _entry = ServidorForaPage.route;
+    }
 
     logger.info(
       'Package: ${ServiceConfig.packageName} v${ServiceConfig.version}',
     );
-    // Every database write refreshes the home widgets (debounced) and marks
-    // the data to send to the other devices.
-    SqliteDatabase.onDatabaseChanged = () {
-      HybridSync.noteDatabaseWrite();
-      SqliteDatabase.forScreens(() {
-        _scheduleWidgetRefresh();
-        PersonView.refresh();
-      });
-    };
-    if (DemoMode.active) SqliteDatabase.onDatabaseChanged = null;
-    // A brand-new database starts with the Dinzo categories.
-    // The demo is rebuilt from scratch on every entry.
-    if (DemoMode.active) {
-      await DemoMode.prepare();
-    } else {
-      // Data arriving from the other device, also before anything reads
-      // the database.
-      // Each space's preferences fill in as its database opens.
-      SqliteDatabase.onOpened = SpacePrefs.fill;
-      // One database per person: before anything syncs them, again after
-      // the data replaced on start, and after every join of the home space
-      // (rows of hers may come back with another device's data).
-      Future<void> split() async {
-        try {
-          await splitIntoSpaces();
-        } catch (e, st) {
-          logger.handle(e, st, 'The split into one database per person stopped');
-        }
-      }
-      // The browser never had the one database of before: nothing to split.
-      final device = !AppPlatform.isWeb;
-      if (device) {
-        HybridSync.onHomeMerged = split;
-        await split();
-      }
-      await AutomaticWrites.run(HybridSync.startup);
-      if (device) await split();
-    }
-    if (!DemoMode.active) await AssetWorkspaces.instance.init();
-    await CategoryHierarchy.init();
-    // Whose each Dinzo account is, before any screen splits by person.
-    await ConnectionsCache.load();
-    // The person's own preferences, from her database.
-    await SpacePrefs.load();
-    // A build for one person sets itself up.
-    await PersonView.refresh();
-    // Estimates linked to the company's taxes get their amounts.
-    await FiscalEstimates.init();
+    // Every change on the server refreshes the home widgets (debounced).
+    CasaClient.changes.listen((_) {
+      _scheduleWidgetRefresh();
+      PersonView.refresh();
+    });
+    if (_entry == null) await _loadForScreens();
 
     // Display mode is only available on Android
     if (AppPlatform.isAndroid) {
@@ -228,7 +202,7 @@ Future<void> _main() async {
     }
     CalculatorGate.attach(() => AppCore.navigatorKey.currentState);
     // No disguise, or the code was typed right before this restart.
-    if (!CalculatorGate.enabled || DemoMode.startUnlocked) {
+    if (!CalculatorGate.enabled) {
       CalculatorGate.startUnlocked();
     }
 
@@ -337,14 +311,14 @@ class AppCore extends StatelessWidget {
       // `home` together with onGenerateInitialRoutes (asserted in debug only).
       routes: {'/': (_) => Shell()},
       onGenerateInitialRoutes: (_) => [
-        MaterialPageRoute(
-          builder: (_) => Shell(),
-          settings: const RouteSettings(name: '/'),
-        ),
-        if (CalculatorGate.enabled && !DemoMode.startUnlocked)
-          CalculatorGate.route(),
-        // The browser starts at the login until someone logs in.
-        if (AppPlatform.isWeb && !HybridSync.signedIn) LoginPage.route(),
+        if (_entry case final entry?)
+          entry()
+        else
+          MaterialPageRoute(
+            builder: (_) => Shell(),
+            settings: const RouteSettings(name: '/'),
+          ),
+        if (CalculatorGate.enabled) CalculatorGate.route(),
       ],
     );
   }
