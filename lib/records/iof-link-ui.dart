@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:aupp/records/components/record-icon.dart';
 import 'package:aupp/components/ocupado.dart';
-import 'package:aupp/components/category_icon_circle.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/helpers/datetime-utility-functions.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
@@ -24,15 +24,6 @@ class IofLinkIcon extends StatelessWidget {
     child: Icon(Icons.link, size: size, color: color),
   );
 }
-
-Widget _icon(Record r) => CategoryIconCircle(
-  circleSize: 36,
-  mainIconSize: 18,
-  overlayIconSize: 13,
-  iconEmoji: r.category?.iconEmoji,
-  iconDataFromDefaultIconSet: r.category?.icon ?? Icons.swap_horiz,
-  backgroundColor: r.category?.color,
-);
 
 /// Lists the purchases [iof] may tax (the same day first) and returns the
 /// one chosen.
@@ -82,7 +73,7 @@ Future<Record?> pickIofPurchase(BuildContext context, Record iof) =>
                           itemBuilder: (context, i) {
                             final p = items[i];
                             return ListTile(
-                              leading: _icon(p),
+                              leading: RecordIcon(p),
                               title: Text(
                                 p.title ?? p.category?.name ?? '',
                                 maxLines: 1,
@@ -159,7 +150,7 @@ class _IofLinkDialog extends StatelessWidget {
     final total = (purchase.value ?? 0) + (iof.value ?? 0);
     Widget row(Record r) => ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: _icon(r),
+      leading: RecordIcon(r),
       title: Text(
         r.title ?? r.category?.name ?? '',
         maxLines: 1,

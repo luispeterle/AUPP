@@ -1,3 +1,5 @@
+import 'package:aupp/records/merchant-brands.dart';
+import 'package:aupp/records/components/record-icon.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/api/api-sql.dart';
@@ -788,15 +790,17 @@ class DashboardPageState extends State<DashboardPage> {
           ? MissingPaymentCodeIcon(kind, size: 32)
           : DueDateBadge(
               show: r.dueDateUnknown,
-              child: CircleAvatar(
-                radius: 16,
-                backgroundColor: KnownTag.of(kind)?.color,
-                child: Icon(
-                  KnownTag.of(kind)?.icon ?? Icons.qr_code_2,
-                  size: 16,
-                  color: Colors.white,
-                ),
-              ),
+              child: MerchantBrands.of(r) != null
+                  ? RecordIcon(r, size: 32)
+                  : CircleAvatar(
+                      radius: 16,
+                      backgroundColor: KnownTag.of(kind)?.color,
+                      child: Icon(
+                        KnownTag.of(kind)?.icon ?? Icons.qr_code_2,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                    ),
             ),
       title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
@@ -826,10 +830,7 @@ class DashboardPageState extends State<DashboardPage> {
         ? r.category?.name ?? 'Estimativa'
         : r.title!;
     return ListTile(
-      leading: const CircleAvatar(
-        radius: 16,
-        child: Icon(Icons.event_note, size: 16),
-      ),
+      leading: RecordIcon(r, size: 32),
       title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text('${_dueLabel(r.dateTime)} · estimativa'),
       trailing: Text(
@@ -1175,8 +1176,14 @@ class DashboardPageState extends State<DashboardPage> {
   /// A company's tax due this month, with the preview of the next one.
   Widget _buildSubscription(ActiveSubscription s) {
     final next = s.nextCharge(DateTime.now());
+    final brand = MerchantBrands.ofText(s.name);
     return ListTile(
-      leading: const Icon(Icons.autorenew),
+      leading: brand == null
+          ? const CircleAvatar(
+              radius: 16,
+              child: Icon(Icons.autorenew, size: 18),
+            )
+          : CircleAvatar(radius: 16, backgroundImage: AssetImage(brand.asset)),
       title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         next == null

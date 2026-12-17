@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'dart:math' as math;
 
+import 'package:aupp/records/components/record-icon.dart';
 import 'package:aupp/components/ocupado.dart';
-import 'package:aupp/components/category_icon_circle.dart';
 import 'package:aupp/components/known-tags.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
@@ -408,7 +408,6 @@ class _RecordCard extends StatelessWidget {
     final name = record.title?.trim().isNotEmpty == true
         ? record.title!.trim()
         : record.category?.name ?? 'Transferência';
-    final category = record.category;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -423,13 +422,8 @@ class _RecordCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          CategoryIconCircle(
-            circleSize: 36,
-            mainIconSize: 18,
-            overlayIconSize: 13,
-            iconEmoji: category?.iconEmoji,
-            iconDataFromDefaultIconSet: category?.icon ?? Icons.swap_horiz,
-            backgroundColor: category?.color,
+          RecordIcon(
+            record,
             badgeIcon: isEstimate ? Icons.query_stats : null,
             badgeColor: isEstimate ? _amber : null,
           ),
