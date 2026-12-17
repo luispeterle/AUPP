@@ -9,7 +9,7 @@ use parking_lot::Mutex;
 use rusqlite::Connection;
 
 /// A versão do esquema que este servidor conhece.
-pub const VERSAO: i64 = 39;
+pub const VERSAO: i64 = 40;
 
 pub struct Bancos {
     espacos: BTreeMap<String, Mutex<Connection>>,
@@ -61,7 +61,12 @@ pub fn abrir_banco(caminho: &Path) -> anyhow::Result<Connection> {
     con.pragma_update(None, "synchronous", "NORMAL")?;
     con.pragma_update(None, "cache_size", -65536)?;
     con.busy_timeout(std::time::Duration::from_secs(5))?;
-    let versao: i64 = con.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    let mut versao: i64 = con.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    if versao == 39 {
+        // 40: o IOF aponta a compra que ele taxa (`iof_link`).
+        con.execute_batch("BEGIN; ALTER TABLE records ADD COLUMN iof_link TEXT; PRAGMA user_version = 40; COMMIT;")?;
+        versao = 40;
+    }
     anyhow::ensure!(versao == VERSAO, "{}: banco na versão {versao}, o servidor conhece a {VERSAO}", caminho.display());
     Ok(con)
 }
@@ -107,7 +112,7 @@ pub mod teste {
         std::fs::create_dir_all(&pasta).unwrap();
         let caminho = pasta.join(format!("{espaco}.db"));
         let con = Connection::open(&caminho).unwrap();
-        con.execute_batch(include_str!("../tests/esquema_v39.sql")).unwrap();
+        con.execute_batch(include_str!("../tests/esquema_v40.sql")).unwrap();
         con.pragma_update(None, "user_version", VERSAO).unwrap();
         caminho
     }
@@ -133,6 +138,24 @@ mod testes {
         rusqlite::Connection::open(&p).unwrap().pragma_update(None, "user_version", 38).unwrap();
         let e = Bancos::abrir(dir.path()).err().unwrap().to_string();
         assert!(e.contains("versão 38"), "{e}");
+    }
+
+    #[test]
+    fn banco_da_39_ganha_o_vinculo_do_iof() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = teste::banco_vazio(dir.path(), "eu");
+        {
+            let con = rusqlite::Connection::open(&p).unwrap();
+            con.execute_batch("ALTER TABLE records DROP COLUMN iof_link; PRAGMA user_version = 39;").unwrap();
+        }
+        let b = Bancos::abrir(dir.path()).unwrap();
+        b.com("eu", |con| {
+            con.execute("INSERT INTO records (datetime, value, iof_link) VALUES (1, -1.0, 'x')", [])?;
+            let v: i64 = con.pragma_query_value(None, "user_version", |r| r.get(0))?;
+            assert_eq!(v, VERSAO);
+            Ok(())
+        })
+        .unwrap();
     }
 
     #[test]

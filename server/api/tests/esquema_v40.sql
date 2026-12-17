@@ -34,7 +34,7 @@ CREATE TABLE records (
         dinzo_snapshot TEXT,
         estimate_link TEXT,
         refund_link TEXT
-    , budget_group TEXT);
+    , budget_group TEXT, iof_link TEXT);
 CREATE TABLE wallets (
         id            INTEGER PRIMARY KEY AUTOINCREMENT,
         name          TEXT,

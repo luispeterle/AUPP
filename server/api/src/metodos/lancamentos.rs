@@ -19,7 +19,7 @@ const PARTE_DIVIDIDA: &str = "livre:split:";
 const CARTEIRA_PADRAO: &str = "Conta corrente";
 
 /// As colunas que um lote grava, na ordem de `SqliteDatabase._insertColumns`.
-const COLUNAS: [&str; 15] = [
+const COLUNAS: [&str; 16] = [
     "title",
     "value",
     "datetime",
@@ -35,6 +35,7 @@ const COLUNAS: [&str; 15] = [
     "estimate_link",
     "refund_link",
     "budget_group",
+    "iof_link",
 ];
 
 const COM_CATEGORIA_E_TAGS: &str = "SELECT m.*, c.name, c.color, c.category_type, c.icon, c.icon_emoji, c.is_archived, GROUP_CONCAT(rt.tag_name) AS tags \
@@ -388,6 +389,16 @@ mod testes {
         pedir(&mut con, "addRecordsInBatch", lote).unwrap();
         assert_eq!(contar(&con, "records"), 3);
         assert_eq!(entradas(&con)[0], ("Criou".to_string(), "records".to_string(), "3 itens".to_string()));
+    }
+
+    #[test]
+    fn lote_guarda_o_vinculo_do_iof() {
+        let (_d, mut con) = banco();
+        let mut iof = rec("IOF", -0.35, 1);
+        iof["iof_link"] = json!("{\"compra\":{}}");
+        pedir(&mut con, "addRecordsInBatch", json!({"records": [{"record": iof, "tags": []}]})).unwrap();
+        let v: String = con.query_row("SELECT iof_link FROM records", [], |r| r.get(0)).unwrap();
+        assert_eq!(v, "{\"compra\":{}}");
     }
 
     #[test]

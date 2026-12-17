@@ -30,6 +30,7 @@ Future<int> removeDinzoDuplicates(
     bool linked(Map<String, Object?> r) =>
         r['estimate_link'] != null ||
         r['refund_link'] != null ||
+        r['iof_link'] != null ||
         r['category_manual'] == 1;
     final kept = records.firstWhere(linked, orElse: () => records.first);
     for (final r in records) {

@@ -45,7 +45,8 @@ class SqliteMigrationService {
         dinzo_snapshot TEXT,
         estimate_link TEXT,
         refund_link TEXT,
-        budget_group TEXT
+        budget_group TEXT,
+        iof_link TEXT
     )""";
 
   static const _walletsTable = """
@@ -179,7 +180,7 @@ class SqliteMigrationService {
     int newVersion, {
     required bool log,
   }) async {
-    if (oldVersion < 36 || oldVersion >= newVersion || newVersion > 39) {
+    if (oldVersion < 36 || oldVersion >= newVersion || newVersion > 40) {
       throw StateError('Banco de dados antigo demais (versão $oldVersion)');
     }
     if (oldVersion < 37) {
@@ -200,6 +201,10 @@ class SqliteMigrationService {
       // This device's database (not a copy read from the other device):
       // what lived in the preferences moves in.
       if (log) await SpacePrefs.moveFromPreferences(db);
+    }
+    if (oldVersion < 40 && newVersion >= 40) {
+      // The IOF charge points at the purchase it taxes (IofLink).
+      await db.execute('ALTER TABLE records ADD COLUMN iof_link TEXT');
     }
   }
 

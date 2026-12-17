@@ -39,7 +39,7 @@ class SqliteDatabase implements DatabaseInterface {
 
   SqliteDatabase._privateConstructor();
   static final SqliteDatabase instance = SqliteDatabase._privateConstructor();
-  static int get version => 39;
+  static int get version => 40;
 
   /// The open database of each space ([Spaces]): the current space's.
   static final Map<String, Database?> _dbs = {};
@@ -601,7 +601,7 @@ class SqliteDatabase implements DatabaseInterface {
   static const _insertColumns =
       'title, value, datetime, timezone, category_name, category_type, '
       'description, recurrence_id, wallet_id, transfer_wallet_id, dinzo_id, '
-      'dinzo_snapshot, estimate_link, refund_link, budget_group';
+      'dinzo_snapshot, estimate_link, refund_link, budget_group, iof_link';
 
   /// One "?" per column of [_insertColumns].
   static final _insertPlaceholders = List.filled(
@@ -625,6 +625,7 @@ class SqliteDatabase implements DatabaseInterface {
     record.estimateLink,
     record.refundLink,
     record.budgetGroup,
+    record.iofLink,
   ];
 
   Future<int> _maxRecordId(Database db) async =>

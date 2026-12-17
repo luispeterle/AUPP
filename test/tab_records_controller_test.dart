@@ -9,6 +9,7 @@ import 'package:aupp/models/recurrent-period.dart';
 import 'package:aupp/models/recurrent-record-pattern.dart';
 import 'package:aupp/models/wallet.dart';
 import 'package:aupp/records/controllers/tab_records_controller.dart';
+import 'package:aupp/records/iof-link.dart';
 import 'package:aupp/services/database/database-interface.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/service-config.dart';
@@ -479,6 +480,37 @@ void main() {
       final intervalTo = DateTime(2026, 12, 31, 23, 59, 59);
       expect(TabRecordsController.isPastPeriodEnd(intervalTo, now), isFalse);
     });
+  });
+
+  test('o IOF vinculado sai da lista e a carteira ainda conta ele', () async {
+    final walletId = await database.addWallet(
+      Wallet('Cartão', initialAmount: 0.0),
+    );
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, 1, 12);
+    final compraId = await database.addRecord(
+      Record(-100, 'Cloudflare', testCategory, day.toUtc(), walletId: walletId),
+    );
+    final iofId = await database.addRecord(
+      Record(-3.5, 'IOF', testCategory, day.toUtc(), walletId: walletId),
+    );
+    await IofLink.link(
+      (await database.getRecordById(iofId))!,
+      (await database.getRecordById(compraId))!,
+    );
+
+    controller.updateCustomInterval(
+      DateTime(now.year, now.month, 1),
+      getEndOfMonth(now.year, now.month),
+      'Este mês',
+    );
+    await controller.updateRecurrentRecordsAndFetchRecords();
+
+    final listed = controller.listedRecords.whereType<Record>().toList();
+    expect(listed.map((r) => r.id), [compraId]);
+    expect(IofLink.totalOf(listed.single), -103.5);
+    final wallet = controller.allWallets.firstWhere((w) => w.id == walletId);
+    expect(wallet.balance, closeTo(-103.5, 0.001));
   });
 
   group('point-in-time wallet balance for past periods', () {
