@@ -18,11 +18,8 @@ class HumorCard extends StatelessWidget {
   final List<OpcaoHumor> opcoes;
   final VoidCallback onChanged;
 
-  /// Each face's width.
-  static const _carinha = 48.0;
-
-  /// The least room for my line beside the faces; with less, it goes under
-  /// them.
+  /// The least room left on the other person's row for my line; with
+  /// less, it goes under my faces.
   static const _frase = 120.0;
 
   Future<void> _definir(BuildContext context, int carinha, String? nota) async {
@@ -66,13 +63,7 @@ class HumorCard extends StatelessWidget {
     }
   }
 
-  /// One face; [largura] fixed beside my line, else the faces share the row.
-  Widget _botao(
-    BuildContext context,
-    OpcaoHumor o,
-    Humor? meu, {
-    double? largura,
-  }) {
+  Widget _botao(BuildContext context, OpcaoHumor o, Humor? meu) {
     final escolhida = meu?.carinha == o.carinha;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
@@ -80,7 +71,6 @@ class HumorCard extends StatelessWidget {
           ? _nota(context, meu!)
           : _definir(context, o.carinha, meu?.nota),
       child: Container(
-        width: largura,
         padding: const EdgeInsets.symmetric(vertical: 6),
         alignment: Alignment.center,
         decoration: BoxDecoration(
@@ -93,6 +83,46 @@ class HumorCard extends StatelessWidget {
           opacity: meu == null || escolhida ? 1 : 0.4,
           child: Text(o.emoji, style: const TextStyle(fontSize: 26)),
         ),
+      ),
+    );
+  }
+
+  static const _emoji = TextStyle(fontSize: 22);
+
+  /// How wide [texto] is in one line.
+  static double _largura(BuildContext context, String texto, TextStyle? s) =>
+      (TextPainter(
+        text: TextSpan(text: texto, style: s),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout()).width;
+
+  /// The other person's row: face, name and line, and [minha] at the far
+  /// right when given.
+  Widget _dela(BuildContext context, Humor h, Text? minha) {
+    final theme = Theme.of(context);
+    final texto = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(h.nome, style: theme.textTheme.bodyMedium),
+        if (h.nota != null) Text(h.nota!, style: theme.textTheme.bodySmall),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Row(
+        children: [
+          Text(h.emoji, style: _emoji),
+          const SizedBox(width: 12),
+          if (minha == null)
+            Expanded(child: texto)
+          else ...[
+            texto,
+            const SizedBox(width: 12),
+            Expanded(child: minha),
+          ],
+        ],
       ),
     );
   }
@@ -114,47 +144,62 @@ class HumorCard extends StatelessWidget {
               LayoutBuilder(
                 builder: (context, c) {
                   final nota = meu?.nota;
-                  final juntas = Row(
-                    children: [
-                      for (final o in opcoes)
-                        Expanded(child: _botao(context, o, meu)),
-                    ],
-                  );
-                  if (nota == null) return juntas;
-                  final frase = Text(
-                    nota,
+                  final primeira = outros.firstOrNull;
+                  // Beside the first other person when her text leaves room.
+                  var aoLado = false;
+                  if (nota != null && primeira != null) {
+                    final dela = [
+                      _largura(
+                        context,
+                        primeira.nome,
+                        theme.textTheme.bodyMedium,
+                      ),
+                      if (primeira.nota != null)
+                        _largura(
+                          context,
+                          primeira.nota!,
+                          theme.textTheme.bodySmall,
+                        ),
+                    ].reduce((a, b) => a > b ? a : b);
+                    final sobra =
+                        c.maxWidth -
+                        16 -
+                        _largura(context, primeira.emoji, _emoji) -
+                        24 -
+                        dela;
+                    aoLado = sobra >= _frase;
+                  }
+                  Text frase(TextAlign a) => Text(
+                    nota!,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
+                    textAlign: a,
                     style: theme.textTheme.bodySmall,
                   );
-                  if (c.maxWidth >= opcoes.length * _carinha + _frase) {
-                    return Row(
-                      children: [
-                        for (final o in opcoes)
-                          _botao(context, o, meu, largura: _carinha),
-                        const SizedBox(width: 8),
-                        Expanded(child: frase),
-                      ],
-                    );
-                  }
                   return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      juntas,
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-                        child: frase,
+                      Row(
+                        children: [
+                          for (final o in opcoes)
+                            Expanded(child: _botao(context, o, meu)),
+                        ],
                       ),
+                      if (nota != null && !aoLado)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                          child: frase(TextAlign.start),
+                        ),
+                      for (final h in outros)
+                        _dela(
+                          context,
+                          h,
+                          aoLado && h == primeira ? frase(TextAlign.end) : null,
+                        ),
                     ],
                   );
                 },
               ),
-              for (final h in outros)
-                ListTile(
-                  dense: true,
-                  leading: Text(h.emoji, style: const TextStyle(fontSize: 22)),
-                  title: Text(h.nome),
-                  subtitle: h.nota == null ? null : Text(h.nota!),
-                ),
             ],
           ),
         ),

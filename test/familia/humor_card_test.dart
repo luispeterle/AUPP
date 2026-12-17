@@ -116,14 +116,41 @@ void main() {
       t.getCenter(find.text('hoje foi bom')).dy -
       t.getCenter(find.text('🥰')).dy;
 
-  testWidgets('com espaço, a minha frase fica ao lado das carinhas', (t) async {
-    await t.pumpWidget(app(const [meu], () {}));
-    expect(distancia(t).abs(), lessThan(20));
+  Humor bia(String nota) => Humor(
+    nome: 'Bia',
+    carinha: 6,
+    emoji: '🤩',
+    como: 'Muito feliz',
+    nota: nota,
+    meu: false,
+  );
+
+  testWidgets('minha frase na linha da outra pessoa, à direita, quando cabe', (
+    t,
+  ) async {
+    await t.pumpWidget(app([meu, bia('feliz')], () {}));
+    final minha = find.text('hoje foi bom');
+    expect(
+      (t.getCenter(minha).dy - t.getCenter(find.text('Bia')).dy).abs(),
+      lessThan(20),
+    );
+    expect(
+      t.getTopRight(find.byType(Card)).dx - t.getTopRight(minha).dx,
+      lessThan(24),
+    );
+    expect(t.widget<Text>(minha).maxLines, 2);
   });
 
-  testWidgets('sem espaço, a minha frase fica embaixo', (t) async {
-    t.view.physicalSize = const Size(960, 1800);
-    addTearDown(t.view.reset);
+  testWidgets('frase dela longa: a minha fica embaixo das carinhas', (t) async {
+    await t.pumpWidget(app([meu, bia('${'muito longa ' * 20}fim')], () {}));
+    expect(distancia(t), greaterThan(20));
+    expect(
+      t.getCenter(find.text('hoje foi bom')).dy,
+      lessThan(t.getCenter(find.text('Bia')).dy),
+    );
+  });
+
+  testWidgets('sem outra pessoa: embaixo das carinhas', (t) async {
     await t.pumpWidget(app(const [meu], () {}));
     expect(distancia(t), greaterThan(20));
   });
