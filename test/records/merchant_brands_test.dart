@@ -71,6 +71,17 @@ void main() {
     expect(MerchantBrands.ofText(''), isNull);
   });
 
+  test('TikTok: o que ela recebe e o que compra lá', () {
+    expect(
+      brand(record('TikTok Comissão',
+          bank: 'Transferência Recebida|Bytedance Brasil Tecnologia LTDA.')),
+      'tiktok',
+    );
+    expect(brand(record('Lojinha', bank: 'Tiktok Shop *Lojinha 1/3')),
+        'tiktok');
+    expect(brand(record('Coisa', bank: 'Dl*Tiktok Shop H')), 'tiktok');
+  });
+
   test('a plain word is no brand', () {
     expect(brand(record('Mercado', bank: 'MERCADO PROGRESSO TURVO BRA')),
         isNull);

@@ -778,6 +778,48 @@ fn titles_come_in_title_case() {
 }
 
 #[test]
+fn the_installment_leaves_the_name_of_a_purchase_that_comes_whole() {
+    let parcelada = Transacao {
+        parcelas: Some(2),
+        parcela_atual: Some(1),
+        ..nomeada("VIDRACARIA 1/2", "VIDRACARIA 1/2")
+    };
+    assert_eq!(titulo_de(parcelada), "Vidracaria");
+    // Sem parcelas, um número com barra é do nome.
+    assert_eq!(titulo_de(nomeada("Gps 10/12", "GPS")), "GPS 10/12");
+}
+
+#[test]
+fn the_payment_processor_leaves_the_name() {
+    for (banco, titulo) in [
+        ("MP *NUVEMSHOP", "Nuvemshop"),
+        ("Ec *Nuvemshop", "Nuvemshop"),
+        ("Jim.Com* Loja Bela Co", "Loja Bela Co"),
+        ("Asa*Sistema Exemplo", "Sistema Exemplo"),
+        ("Paygo*Casa Exemplo", "Casa Exemplo"),
+        ("Pg *Curso de Vendas", "Curso de Vendas"),
+        ("Kiwify*Cursoapp", "Cursoapp"),
+        ("Infpay* 12345678 Fulano", "Fulano"),
+        ("12.345.678 Fulana de Tal", "Fulana de Tal"),
+        ("99 Taxi", "99 Taxi"),
+        ("Zp*loja de Modas", "Loja de Modas"),
+        ("Ebn *Canva01234", "Canva"),
+        ("Claro Flex*Claro Flex", "Claro Flex"),
+        ("Facebk *1a2b3c4d82", "Anúncio Facebook"),
+        ("FACEBK* 9Z8Y7X6W82", "Anúncio Facebook"),
+    ] {
+        assert_eq!(titulo_de(nomeada(banco, banco)), titulo, "{banco}");
+    }
+}
+
+#[test]
+fn tiktok_shop_leaves_the_title_like_the_other_stores() {
+    assert_eq!(titulo_de(nomeada("Tiktok Shop *Lojinha", "Tiktok Shop *Lojinha")), "Lojinha");
+    assert_eq!(titulo_de(nomeada("Dl*Tiktok Shop H", "Dl*Tiktok Shop H")), "TikTok Shop");
+    assert_eq!(titulo_de(nomeada("Ebn*Tiktok Sh", "Ebn*Tiktok Sh")), "TikTok Shop");
+}
+
+#[test]
 fn the_store_leaves_the_title_when_the_bank_names_it() {
     assert_eq!(titulo_de(nomeada("Shopee - Cabide", "Shopee *Cabidex")), "Cabide");
     assert_eq!(titulo_de(nomeada("Shopee - Fonte 650w", "Pagamento com Pix MAREE INSTITUICAO DE PAGAMENTO LTDA")), "Fonte 650w");
