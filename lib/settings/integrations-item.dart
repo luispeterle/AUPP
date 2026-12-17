@@ -1,78 +1,45 @@
-import 'package:aupp/services/relay-client.dart';
-import 'package:aupp/hybrid_sync/hybrid-sync.dart';
-import 'package:aupp/hybrid_sync/hybrid-sync-page.dart';
+import 'package:aupp/casa/app-restart.dart';
+import 'package:aupp/casa/casa-session.dart';
 import 'package:flutter/material.dart';
-import 'package:aupp/dinzo/dinzo-sync-service.dart';
-import 'package:aupp/investments/brapi-api.dart';
 
 import 'settings-item.dart';
 
-/// "Servidor e integrações" in the settings: the server (or local) and the
-/// Dinzo and the quotes, in one place. It blinks while, without a server, a
-/// key is missing: without them the app has no bank data or quotes.
-class IntegrationsItem extends StatefulWidget {
+/// "Servidor de casa" in the settings: where the data is, and the way out
+/// (the session goes; the next start asks for the login).
+class IntegrationsItem extends StatelessWidget {
   const IntegrationsItem({super.key});
 
-  @override
-  State<IntegrationsItem> createState() => _IntegrationsItemState();
-}
-
-class _IntegrationsItemState extends State<IntegrationsItem>
-    with SingleTickerProviderStateMixin {
-  late final _blink = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 700),
-    lowerBound: 0.25,
-  );
-
-  /// With the server the keys live there: nothing is missing here.
-  bool get _missingKey =>
-      !RelayClient.relaying &&
-      (DinzoSyncService.apiKey == null || BrapiApi.key == null);
-
-  void _update() {
-    if (_missingKey) {
-      if (!_blink.isAnimating) _blink.repeat(reverse: true);
-    } else {
-      _blink.stop();
-      _blink.value = 1;
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _update();
-  }
-
-  @override
-  void dispose() {
-    _blink.dispose();
-    super.dispose();
+  Future<void> _leave(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Sair do servidor de casa?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Sair'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await CasaSession.logout();
+    await restartApp();
   }
 
   @override
   Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _blink,
-      child: SettingsItem(
-        icon: Icon(
-          HybridSync.signedIn ? Icons.cloud_done_outlined : Icons.cloud_outlined,
-          color: Colors.white,
-        ),
-        iconBackgroundColor: Colors.indigo.shade400,
-        title: 'Servidor e integrações',
-        subtitle: HybridSync.signedIn
-            ? 'Conectado${HybridSync.user == null ? '' : ' como ${HybridSync.user}'}'
-            : 'Local: dados e chaves neste aparelho',
-        onPressed: () async {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const HybridSyncPage()),
-          );
-          if (mounted) setState(_update);
-        },
-      ),
+    final server = CasaSession.server;
+    return SettingsItem(
+      icon: const Icon(Icons.dns_outlined, color: Colors.white),
+      iconBackgroundColor: Colors.indigo.shade400,
+      title: 'Servidor de casa',
+      subtitle: server == null ? 'Sem servidor' : Uri.parse(server).host,
+      onPressed: () => _leave(context),
     );
   }
 }

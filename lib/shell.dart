@@ -6,15 +6,12 @@ import 'dart:async';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/calculators/calculators-page.dart';
 import 'package:aupp/dashboard/dashboard-page.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/desktop/desktop-layout.dart';
 import 'package:aupp/desktop/asset-workspace-view.dart';
 import 'package:aupp/desktop/asset-workspaces.dart';
 import 'package:aupp/investments/asset-sheet-page.dart';
 import 'package:aupp/dinzo/dinzo-auto-sync.dart';
 import 'package:aupp/dinzo/welcome-page.dart';
-import 'package:aupp/hybrid_sync/hybrid-sync-page.dart';
-import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/investments/investments-cache.dart';
 import 'package:aupp/services/sync-notifications.dart';
 import 'package:aupp/services/sync-extensions.dart';
@@ -29,7 +26,6 @@ import 'package:flutter/services.dart';
 import 'package:aupp/disguise/calculator-gate.dart';
 import 'package:aupp/records/records-page.dart';
 import 'package:aupp/records/shared-code-page.dart';
-import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/settings-page.dart';
 import 'package:aupp/style.dart';
 import 'package:aupp/categories/categories-tab-page-view.dart';
@@ -69,7 +65,6 @@ class ShellState extends State<Shell> {
   /// (rate limited in [DinzoAutoSync]).
   bool _dinzoAutoSyncStarted = false;
   AppLifecycleListener? _lifecycleListener;
-  String? _hybridConflictShown;
 
   final GlobalKey<TabRecordsState> _tabRecordsKey = GlobalKey();
   final GlobalKey<DashboardPageState> _dashboardKey = GlobalKey();
@@ -99,14 +94,10 @@ class ShellState extends State<Shell> {
     _unlocked = CalculatorGate.firstUnlock;
     _lifecycleListener = AppLifecycleListener(
       onResume: () => CalculatorGate.whenUnlocked(() {
-        if (_dinzoAutoSyncStarted && !DemoMode.active) _syncInOrder();
+        if (_dinzoAutoSyncStarted) _syncInOrder();
         CryptoQuoteService.refresh();
       }),
     );
-    HybridSync.conflict.addListener(_showHybridConflict);
-    HybridSync.incoming.addListener(_showHybridIncoming);
-    HybridSync.readOnly.addListener(_readOnlyChanged);
-    HybridSync.dataArrived.addListener(_onHybridDataArrived);
     AssetSheetPage.openInTab = _openAssetTab;
     AssetWorkspaces.instance.addListener(_workspacesChanged);
     // A site opened from the Ficha, or an asset coming back from standby.
@@ -126,82 +117,8 @@ class ShellState extends State<Shell> {
     return true;
   }
 
-  /// Another device's data was joined in while the app runs.
-  void _onHybridDataArrived() {
-    AssetWorkspaces.instance.refreshHeld();
-    _dashboardKey.currentState?.onTabChange();
-    _tabRecordsKey.currentState?.onTabChange();
-  }
-
-  void _readOnlyChanged() {
-    if (mounted) setState(() {});
-  }
-
-  /// Data from a newer app on another device: this one only reads until
-  /// updated, and says so above every page.
-  PreferredSizeWidget? _readOnlyBar(BuildContext context) {
-    final remote = HybridSync.readOnly.value;
-    if (remote == null) return null;
-    final scheme = Theme.of(context).colorScheme;
-    final newer = 'o app ${remote.appVersion}';
-    return PreferredSize(
-      preferredSize: Size.fromHeight(64 + MediaQuery.paddingOf(context).top),
-      child: Material(
-        color: scheme.errorContainer,
-        child: SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Row(
-              children: [
-                Icon(Icons.lock_outline, color: scheme.onErrorContainer),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Somente leitura: os dados vêm de $newer '
-                    '(${HybridSync.describe(remote)}). Atualize este app '
-                    '(${ServiceConfig.version}) para voltar a editar.',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: scheme.onErrorContainer),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Changes on both devices; asked once per conflict seen.
-  void _showHybridConflict() {
-    final remote = HybridSync.conflict.value;
-    if (remote == null || remote.rev == _hybridConflictShown) return;
-    _hybridConflictShown = remote.rev;
-    CalculatorGate.whenUnlocked(() {
-      if (mounted) showHybridConflictDialog(context, remote);
-    });
-  }
-
-  /// Newer data from another device; asked once per snapshot seen.
-  void _showHybridIncoming() {
-    final remote = HybridSync.incoming.value;
-    if (remote == null || remote.rev == _hybridConflictShown) return;
-    _hybridConflictShown = remote.rev;
-    CalculatorGate.whenUnlocked(() {
-      if (mounted) {
-        showHybridConflictDialog(context, remote, bothChanged: false);
-      }
-    });
-  }
-
   @override
   void dispose() {
-    HybridSync.conflict.removeListener(_showHybridConflict);
-    HybridSync.incoming.removeListener(_showHybridIncoming);
-    HybridSync.readOnly.removeListener(_readOnlyChanged);
-    HybridSync.dataArrived.removeListener(_onHybridDataArrived);
     AssetWorkspaces.instance.removeListener(_onWorkspacesChanged);
     AssetSheetPage.openInTab = null;
     AssetWorkspaces.instance.removeListener(_workspacesChanged);
@@ -273,7 +190,14 @@ class ShellState extends State<Shell> {
       context,
     ).push<bool>(MaterialPageRoute(builder: (_) => SharedCodePage(path: path)));
     // The bill changed: the home and the Extrato read again.
-    if (saved == true) _onHybridDataArrived();
+    if (saved == true) _reloadScreens();
+  }
+
+  /// The home and the Extrato read again.
+  void _reloadScreens() {
+    AssetWorkspaces.instance.refreshHeld();
+    _dashboardKey.currentState?.onTabChange();
+    _tabRecordsKey.currentState?.onTabChange();
   }
 
   /// Opens the add-record flow on the expense (0) or income (1) tab.
@@ -404,11 +328,7 @@ class ShellState extends State<Shell> {
         } else {
           _handleWidgetQuickAction();
           _handleSharedFiles();
-          if (!_dinzoAutoSyncStarted && DemoMode.active) {
-            // Demo: made-up data, no syncs (public crypto quotes only).
-            _dinzoAutoSyncStarted = true;
-            CryptoQuoteService.refresh();
-          } else if (!_dinzoAutoSyncStarted) {
+          if (!_dinzoAutoSyncStarted) {
             _dinzoAutoSyncStarted = true;
             SyncNotifications.attach();
             CryptoQuoteService.refresh();
@@ -653,7 +573,6 @@ class ShellState extends State<Shell> {
         }
       },
       child: Scaffold(
-        appBar: _readOnlyBar(context),
         body: SafeArea(
           // In landscape the system navigation bar (3-button mode) sits on the
           // side of the screen. Pad horizontally so body content never extends

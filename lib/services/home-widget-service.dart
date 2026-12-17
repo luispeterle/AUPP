@@ -8,7 +8,6 @@ import 'package:aupp/dashboard/dashboard-data.dart';
 import 'package:aupp/dashboard/due-bills.dart';
 import 'package:aupp/dinzo/estimate-link.dart';
 import 'package:aupp/services/recurrent-record-service.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
 import 'package:aupp/home_widgets/widget_views.dart';
 import 'package:aupp/models/category-type.dart';
@@ -53,25 +52,32 @@ class HomeWidgetService {
   /// failures only log so callers (UI event handlers) never break.
   static Future<void> refreshAll() async {
     // The demo's made-up numbers never reach the home screen.
-    if (!isSupported || DemoMode.active) return;
+    if (!isSupported) return;
     try {
       const dark = true;
       await HomeWidget.saveWidgetData<bool>('aupp_dark', dark);
       // App's own background so widgets blend in (dynamic seed theme:
       // read the live theme, fall back to the default seed scheme).
       const brightness = Brightness.dark;
-      final surface = MaterialThemeInstance.currentTheme?.colorScheme.surface ??
+      final surface =
+          MaterialThemeInstance.currentTheme?.colorScheme.surface ??
           ColorScheme.fromSeed(
-                  seedColor: MaterialThemeInstance.defaultSeedColor,
-                  brightness: brightness)
-              .surface;
+            seedColor: MaterialThemeInstance.defaultSeedColor,
+            brightness: brightness,
+          ).surface;
       await HomeWidget.saveWidgetData(
-          'aupp_background_color', surface.toARGB32());
+        'aupp_background_color',
+        surface.toARGB32(),
+      );
       final interval = getHomepageTimeIntervalEnumSetting();
       final monthStartDay = getHomepageRecordsMonthStartDay();
       final records = MoneyAccounts.withoutTransfers(
-          await getRecordsByHomepageTimeInterval(_database, interval,
-              monthStartDay: monthStartDay));
+        await getRecordsByHomepageTimeInterval(
+          _database,
+          interval,
+          monthStartDay: monthStartDay,
+        ),
+      );
 
       await _refreshTotals(dark, records);
       await _refreshCalendar();
@@ -102,14 +108,17 @@ class HomeWidgetService {
   /// native side colors them by how near they are, also on days the app
   /// stays closed.
   static Future<void> saveDueDays(List<Record> bills) async {
-    if (!isSupported || DemoMode.active) return;
+    if (!isSupported) return;
     try {
       final days = <String>{
         for (final r in bills)
           if (!r.markedPaid && DueBills.daysUntil(r.dateTime) >= -_overdueDays)
             _day(r.dateTime),
-        for (final b in (await DashboardCache.load())?.upcomingBills(person: PersonView.current) ??
-            const <UpcomingBill>[])
+        for (final b
+            in (await DashboardCache.load())?.upcomingBills(
+                  person: PersonView.current,
+                ) ??
+                const <UpcomingBill>[])
           if (DueBills.daysUntil(b.dueDate) >= 0) _day(b.dueDate),
       };
       await HomeWidget.saveWidgetData('aupp_calendar_due', days.join(','));
@@ -129,14 +138,14 @@ class HomeWidgetService {
   static Color _balanceFallback(double total) =>
       total >= 0 ? Colors.green : Colors.red;
 
-  static Future<void> _refreshTotals(    bool dark,
-    List<Record?> records,
-  ) async {
+  static Future<void> _refreshTotals(bool dark, List<Record?> records) async {
     const brightness = Brightness.dark;
-    final incomeRecords = records.where((r) =>
-        r?.category?.categoryType == CategoryType.income && !r!.isOwnMove);
-    final expenseRecords = records.where((r) =>
-        r?.category?.categoryType == CategoryType.expense && !r!.isOwnMove);
+    final incomeRecords = records.where(
+      (r) => r?.category?.categoryType == CategoryType.income && !r!.isOwnMove,
+    );
+    final expenseRecords = records.where(
+      (r) => r?.category?.categoryType == CategoryType.expense && !r!.isOwnMove,
+    );
     final balanceRecords = records.where((r) => r != null && !r.isOwnMove);
 
     String text(Iterable<Record?> rs, {required bool isBalance}) {
@@ -146,36 +155,40 @@ class HomeWidgetService {
     Future<void> save(String key, Object value) =>
         HomeWidget.saveWidgetData(key, value);
 
-    final incomeTotal =
-        recordsTotal(incomeRecords);
-    final expenseTotal =
-        recordsTotal(expenseRecords);
-    final balanceResult = recordsTotal(balanceRecords,
-        isAbsValue: false);
+    final incomeTotal = recordsTotal(incomeRecords);
+    final expenseTotal = recordsTotal(expenseRecords);
+    final balanceResult = recordsTotal(balanceRecords, isAbsValue: false);
 
     await save('aupp_overview_label_income', 'Rendas');
     await save('aupp_overview_label_expenses', 'Despesas');
     await save('aupp_overview_label_balance', 'Saldo');
+    await save('aupp_overview_income', text(incomeRecords, isBalance: false));
     await save(
-        'aupp_overview_income', text(incomeRecords, isBalance: false));
+      'aupp_overview_expenses',
+      text(expenseRecords, isBalance: false),
+    );
+    await save('aupp_overview_balance', text(balanceRecords, isBalance: true));
     await save(
-        'aupp_overview_expenses', text(expenseRecords, isBalance: false));
+      'aupp_overview_income_color',
+      (getAmountColor(incomeTotal, brightness) ?? Colors.green).toARGB32(),
+    );
     await save(
-        'aupp_overview_balance', text(balanceRecords, isBalance: true));
-    await save('aupp_overview_income_color',
-        (getAmountColor(incomeTotal, brightness) ?? Colors.green).toARGB32());
-    await save('aupp_overview_expenses_color',
-        (getAmountColor(expenseTotal, brightness) ?? Colors.red).toARGB32());
-    await save('aupp_overview_balance_color',
-        (getAmountColor(balanceResult, brightness) ??
-                _balanceFallback(balanceResult))
-            .toARGB32());
+      'aupp_overview_expenses_color',
+      (getAmountColor(expenseTotal, brightness) ?? Colors.red).toARGB32(),
+    );
+    await save(
+      'aupp_overview_balance_color',
+      (getAmountColor(balanceResult, brightness) ??
+              _balanceFallback(balanceResult))
+          .toARGB32(),
+    );
     final balanceSeries = dailySeries(balanceRecords, isBalance: true);
     if (balanceSeries.length > 1) {
       final overviewSpark = await _renderSparkline(
         prefix: 'aupp_overview',
         values: balanceSeries,
-        color: getAmountColor(balanceResult, brightness) ??
+        color:
+            getAmountColor(balanceResult, brightness) ??
             _balanceFallback(balanceResult),
       );
       if (overviewSpark != null) {
@@ -205,7 +218,8 @@ class HomeWidgetService {
       prefix: 'aupp_balance',
       label: 'Saldo',
       amount: text(balanceRecords, isBalance: true),
-      color: getAmountColor(balanceResult, brightness) ??
+      color:
+          getAmountColor(balanceResult, brightness) ??
           _balanceFallback(balanceResult),
       sparkline: dailySeries(balanceRecords, isBalance: true),
     );
@@ -226,7 +240,10 @@ class HomeWidgetService {
     }
     if (sparkline.length > 1 && color != null) {
       final path = await _renderSparkline(
-          prefix: prefix, values: sparkline, color: color);
+        prefix: prefix,
+        values: sparkline,
+        color: color,
+      );
       if (path != null) {
         await HomeWidget.saveWidgetData('${prefix}_spark', path);
       }
@@ -281,5 +298,4 @@ class HomeWidgetService {
       return null;
     }
   }
-
 }

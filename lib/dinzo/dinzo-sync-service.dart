@@ -1,8 +1,8 @@
+import 'package:aupp/casa/worker.dart';
 import 'package:aupp/casa/portable-prefs.dart';
 import 'package:aupp/casa/casa-database.dart';
 import 'package:aupp/casa/casa-sql.dart';
 import 'package:aupp/services/app-platform.dart';
-import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/people/person-wallets.dart';
 import 'package:aupp/people/person-sync.dart';
 import 'package:aupp/people/other-cards.dart';
@@ -10,7 +10,6 @@ import 'package:aupp/people/people.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/components/known-tags.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/helpers/datetime-utility-functions.dart';
 import 'package:aupp/investments/investments-cache.dart';
 import 'package:aupp/models/category-type.dart';
@@ -286,13 +285,10 @@ class DinzoSyncService {
     // whatever the option says.
     final bridge =
         (ServiceConfig.sharedPreferences?.getBool(
-              PreferencesKeys.dinzoBridge,
-            ) ??
-            false) ||
-        HybridSync.scopes.contains('dinzo');
-    if (bridge &&
-        HybridSync.server != null &&
-        Secrets.cached(Secrets.syncToken) != null) {
+          PreferencesKeys.dinzoBridge,
+        ) ??
+        false);
+    if (bridge && Worker.signedIn) {
       return DinzoApi.bridgeKey;
     }
     return Secrets.cached(Secrets.dinzoKey);
@@ -304,13 +300,10 @@ class DinzoSyncService {
     _logger.warning(
       'Sem chave da Dinzo: ponte='
       '${ServiceConfig.sharedPreferences?.getBool(PreferencesKeys.dinzoBridge)} '
-      'escopos=${HybridSync.scopes} servidor=${HybridSync.server != null} '
-      'sessão=${Secrets.cached(Secrets.syncToken) != null} '
-      'usuário=${HybridSync.user != null}',
+      'servidor=${Worker.server != null} '
+      'sessão=${Secrets.cached(Secrets.syncToken) != null}',
     );
-    return HybridSync.user != null && Secrets.cached(Secrets.syncToken) == null
-        ? 'Entre de novo em Ajustes → Servidor e integrações'
-        : 'Chave da API não configurada';
+    return 'Chave da API não configurada';
   }
 
   static Future<void> setApiKey(String? key) async {
@@ -941,7 +934,7 @@ class DinzoSyncService {
   /// the next sync.
   static Future<List<String>> _fileAportes(DinzoPreparedSync prepared) async {
     final key = apiKey;
-    if (key == null || DemoMode.active) return const [];
+    if (key == null) return const [];
     final misfiled = prepared.engine.misfiledAportes(prepared.transactions);
     if (misfiled.isEmpty) return const [];
     final items = <String>[];
@@ -973,7 +966,7 @@ class DinzoSyncService {
       throw DinzoApiException(null, 'missing_key', missingKeyMessage);
     }
     // Demo: the rename stays local (Dinzo is never called).
-    if (!DemoMode.active) {
+    if (true) {
       final api = DinzoApi(key);
       try {
         await api.renameTransaction(record.dinzoId!, record.title!);
@@ -1003,7 +996,7 @@ class DinzoSyncService {
     }
     final name = record.category?.name;
     // Demo: the change stays local (Dinzo is never called).
-    if (!DemoMode.active) {
+    if (true) {
       final api = DinzoApi(key);
       try {
         String? categoryId;

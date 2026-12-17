@@ -1,6 +1,5 @@
 import 'package:aupp/casa/portable-prefs.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
-import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:aupp/people/owner-move.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/services/automatic-writes.dart';
@@ -8,7 +7,6 @@ import 'package:aupp/services/automatic-writes.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
 
@@ -104,11 +102,7 @@ class DinzoAutoSync {
 
   static Future<void> _run({required bool force}) async {
     // The database sync first: never over data arriving from the server.
-    await HybridSync.whenIdle();
-    if (_running != null ||
-        _paused > 0 ||
-        DemoMode.active ||
-        SqliteDatabase.readOnly) {
+    if (_running != null || _paused > 0 || SqliteDatabase.readOnly) {
       return;
     }
     if (DinzoSyncService.apiKey == null || DinzoSyncService.lastSync == null) {
@@ -132,8 +126,7 @@ class DinzoAutoSync {
       // new; the mark goes to the others with the preferences.
       final month = '${now.year}-${now.month.toString().padLeft(2, '0')}';
       final wholeMonth =
-          PortablePrefs.getString(PreferencesKeys.dinzoFullMonth) !=
-          month;
+          PortablePrefs.getString(PreferencesKeys.dinzoFullMonth) != month;
       if (wholeMonth) {
         _status = const DinzoAutoSyncStatus(
           DinzoAutoSyncState.running,
@@ -142,16 +135,15 @@ class DinzoAutoSync {
       }
       // Each person's transactions into her own database.
       for (final space in Spaces.here) {
-        await Spaces.runInSpace(space, () => _runSpace(force, now, whole: wholeMonth));
+        await Spaces.runInSpace(
+          space,
+          () => _runSpace(force, now, whole: wholeMonth),
+        );
       }
       if (wholeMonth) {
-        await PortablePrefs.setString(
-          PreferencesKeys.dinzoFullMonth,
-          month,
-        );
+        await PortablePrefs.setString(PreferencesKeys.dinzoFullMonth, month);
         // The preferences travel in the home space's file: it goes now, so
         // the other devices know it is done.
-        await Spaces.runInSpace(Spaces.home, () async => HybridSync.noteDatabaseWrite());
       }
     } on DinzoApiException catch (e, st) {
       _logger.handle(e, st, 'Automatic sync failed');
@@ -166,9 +158,7 @@ class DinzoAutoSync {
       // Mostly no network: stay quiet and keep whatever was shown before.
       _logger.handle(e, st, 'Automatic sync failed');
       await _logError('$e');
-      _status = previous?.state == DinzoAutoSyncState.running
-          ? null
-          : previous;
+      _status = previous?.state == DinzoAutoSyncState.running ? null : previous;
     } finally {
       _running = null;
       running.complete();

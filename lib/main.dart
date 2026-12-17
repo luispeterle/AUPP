@@ -1,3 +1,5 @@
+import 'package:aupp/services/web/web-database-factory.dart';
+import 'package:sqflite/sqflite.dart' show databaseFactory;
 import 'package:aupp/casa/casa-client.dart';
 import 'package:aupp/casa/casa-login-page.dart';
 import 'package:aupp/casa/casa-session.dart';
@@ -118,6 +120,8 @@ Future<void> _main() async {
       return;
     }
     holdTab();
+    // The local caches (LocalBlobs) keep a table in the browser.
+    databaseFactory = webDatabaseFactory();
     // The browser's sqlite, before anything (the caches too) opens a database.
   }
   WidgetsFlutterBinding.ensureInitialized();

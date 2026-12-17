@@ -1,5 +1,4 @@
 import 'package:aupp/services/app-platform.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
@@ -56,15 +55,7 @@ class Secrets {
   /// in use and the sync server cannot be turned on.
   static bool available = true;
 
-  /// The demo's own secrets, in memory only: the demo never reads nor
-  /// writes the real vault (it is shown to other people).
-  static final Map<String, String> _demo = {};
-
   static Future<void> load() async {
-    if (DemoMode.active) {
-      _demo.clear();
-      return;
-    }
     try {
       _cache
         ..clear()
@@ -91,7 +82,6 @@ class Secrets {
 
   /// The value, from the vault, else from where it lived before migrating.
   static String? cached(String name) {
-    if (DemoMode.active) return _demo[name];
     // The browser never keeps the Dinzo key, nor reads the old places.
     if (AppPlatform.isWeb) return name == dinzoKey ? null : _cache[name];
     final value = _cache[name];
@@ -107,14 +97,6 @@ class Secrets {
   /// Stores [value] (null removes it) in the vault and takes it out of its
   /// old place. Throws [StateError] when the vault is not available.
   static Future<void> write(String name, String? value) async {
-    if (DemoMode.active) {
-      if (value == null || value.isEmpty) {
-        _demo.remove(name);
-      } else {
-        _demo[name] = value;
-      }
-      return;
-    }
     if (!available) throw StateError('Sem cofre de senhas no sistema');
     if (AppPlatform.isWeb && name == dinzoKey) return;
     try {
@@ -142,10 +124,6 @@ class Secrets {
 
   /// Everything in the vault goes (the browser's way out).
   static Future<void> clearAll() async {
-    if (DemoMode.active) {
-      _demo.clear();
-      return;
-    }
     try {
       await _storage.deleteAll();
     } catch (e, st) {
@@ -157,7 +135,7 @@ class Secrets {
   /// Moves the secrets that lived in the preferences into the vault. Kept
   /// where they were if the vault fails, so nothing stops working.
   static Future<void> migrateFromPreferences() async {
-    if (!available || DemoMode.active) return;
+    if (!available) return;
     for (final MapEntry(key: name, value: legacy) in _legacy.entries) {
       final old = ServiceConfig.sharedPreferences?.getString(legacy);
       if (old == null || old.isEmpty) continue;

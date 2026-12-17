@@ -26,7 +26,9 @@ void main() {
       req.response.write(jsonEncode({'id': 'u1', 'name': 'Teste'}));
       await req.response.close();
     });
-    FlutterSecureStorage.setMockInitialValues({Secrets.syncToken: 'tok-aparelho'});
+    FlutterSecureStorage.setMockInitialValues({
+      Secrets.syncToken: 'tok-aparelho',
+    });
     SharedPreferences.setMockInitialValues({
       'hybridSyncServer': 'http://${server.address.host}:${server.port}',
     });
@@ -67,18 +69,5 @@ void main() {
       false,
     );
     expect(DinzoSyncService.apiKey, 'dz_live_local');
-  });
-
-  test('logged in with the Dinzo allowed: the bridge, with no option to turn on', () async {
-    await ServiceConfig.sharedPreferences!.remove(PreferencesKeys.dinzoBridge);
-    await ServiceConfig.sharedPreferences!.setStringList('servidorEscopos', ['eu', 'dinzo']);
-    expect(DinzoSyncService.apiKey, DinzoApi.bridgeKey);
-  });
-
-  test('a login whose session is missing here asks to log in again', () async {
-    await ServiceConfig.sharedPreferences!.setString('servidorUsuario', 'ana');
-    await Secrets.write(Secrets.syncToken, null);
-    expect(DinzoSyncService.apiKey, isNull);
-    expect(DinzoSyncService.missingKeyMessage, contains('Entre de novo'));
   });
 }

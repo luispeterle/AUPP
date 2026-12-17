@@ -1,6 +1,4 @@
-import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:flutter/widgets.dart';
-import 'package:aupp/demo/demo-mode.dart';
 import 'package:aupp/dinzo/dinzo-auto-sync.dart';
 import 'package:aupp/services/preferences-backup-service.dart';
 import 'package:aupp/services/database/sqlite-database.dart';
@@ -56,7 +54,6 @@ class SyncExtensions {
   /// The page an extension opens for [code] typed in the calculator. None in
   /// the demo, which has no real data.
   static WidgetBuilder? calculatorPage(String code) {
-    if (DemoMode.active) return null;
     for (final e in all) {
       final page = e.calculatorCodes[code];
       if (page != null) return page;
@@ -68,15 +65,12 @@ class SyncExtensions {
     for (final e in all) ...e.staleKeysOnWipe,
   ];
 
-  /// Nothing runs on a read-only database (data from a newer app), nor
-  /// before the database sync with the server ends.
+  /// Nothing runs on a read-only database (data from a newer app).
   static void runAll() {
     if (SqliteDatabase.readOnly) return;
-    HybridSync.whenIdle().then((_) {
-      for (final e in all) {
-        e.run();
-      }
-    });
+    for (final e in all) {
+      e.run();
+    }
   }
 
   static Future<void> runAllForced() async {

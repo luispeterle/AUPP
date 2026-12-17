@@ -1,8 +1,9 @@
+import 'package:aupp/casa/worker.dart';
+
 import 'dart:async';
 
 import 'package:aupp/services/relay-client.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
-import 'package:aupp/hybrid_sync/hybrid-sync.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:aupp/accounts/accounts-page.dart';
@@ -84,8 +85,9 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
     );
     return SettingsItem(
       icon: Icon(isBlocked ? Icons.block : Icons.speed, color: Colors.white),
-      iconBackgroundColor:
-          isBlocked ? theme.colorScheme.error : Colors.blueGrey.shade600,
+      iconBackgroundColor: isBlocked
+          ? theme.colorScheme.error
+          : Colors.blueGrey.shade600,
       title: 'Requisições à Dinzo',
       subtitle:
           'Última sincronização: '
@@ -221,7 +223,9 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
       await api.me();
       await DinzoSyncService.setApiKey(null);
       messenger.showSnackBar(
-        const SnackBar(content: Text('Dinzo pela ponte; a chave saiu deste aparelho')),
+        const SnackBar(
+          content: Text('Dinzo pela ponte; a chave saiu deste aparelho'),
+        ),
       );
     } catch (e) {
       await prefs.setBool(PreferencesKeys.dinzoBridge, false);
@@ -246,7 +250,10 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
             // Connected to the server: the keys live there, nothing to type.
             if (RelayClient.relaying)
               SettingsItem(
-                icon: const Icon(Icons.cloud_done_outlined, color: Colors.white),
+                icon: const Icon(
+                  Icons.cloud_done_outlined,
+                  color: Colors.white,
+                ),
                 iconBackgroundColor: Colors.deepPurple.shade400,
                 title: 'Chaves no servidor',
                 subtitle: 'Dinzo e brapi.dev passam pelo servidor',
@@ -254,7 +261,10 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
               )
             else if (_bridgeOn)
               SettingsItem(
-                icon: const Icon(Icons.cloud_done_outlined, color: Colors.white),
+                icon: const Icon(
+                  Icons.cloud_done_outlined,
+                  color: Colors.white,
+                ),
                 iconBackgroundColor: Colors.deepPurple.shade400,
                 title: 'Dinzo pela ponte do servidor',
                 subtitle: 'A chave fica só no servidor',
@@ -268,7 +278,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
                 subtitle: hasKey ? 'Configurada' : 'Não configurada',
                 onPressed: _editKey,
               ),
-            if (!RelayClient.relaying && !_bridgeOn && HybridSync.server != null)
+            if (!RelayClient.relaying && !_bridgeOn && Worker.server != null)
               SettingsItem(
                 icon: const Icon(Icons.cloud_outlined, color: Colors.white),
                 iconBackgroundColor: Colors.deepPurple.shade200,
@@ -277,25 +287,25 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
                 onPressed: () => _setBridge(true),
               ),
             if (!RelayClient.relaying)
-            SettingsItem(
-              icon: const Icon(Icons.show_chart, color: Colors.white),
-              iconBackgroundColor: Colors.green.shade600,
-              title: 'Chave da brapi.dev',
-              subtitle: BrapiApi.key != null
-                  ? 'Configurada'
-                  : 'Não configurada: sem ela, a B3 fica sem cotação',
-              onPressed: _editBrapiKey,
-            ),
+              SettingsItem(
+                icon: const Icon(Icons.show_chart, color: Colors.white),
+                iconBackgroundColor: Colors.green.shade600,
+                title: 'Chave da brapi.dev',
+                subtitle: BrapiApi.key != null
+                    ? 'Configurada'
+                    : 'Não configurada: sem ela, a B3 fica sem cotação',
+                onPressed: _editBrapiKey,
+              ),
             for (final extension in SyncExtensions.all)
               extension.settingsSection(),
             if (!RelayClient.relaying)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                'As chaves ficam só neste aparelho, fora dos backups.',
-                style: subtitleTextStyle,
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  'As chaves ficam só neste aparelho, fora dos backups.',
+                  style: subtitleTextStyle,
+                ),
               ),
-            ),
             ValueListenableBuilder<String?>(
               valueListenable: InvestmentData.status,
               builder: (context, status, _) {
@@ -342,16 +352,16 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Text(
                 'Dinzo',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
-                ),
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.primary),
               ),
             ),
             SettingsItem(
               icon: const Icon(Icons.history, color: Colors.white),
               iconBackgroundColor: Colors.blue.shade600,
               title: 'Sincronizar tudo de novo',
-              subtitle: 'Busca todo o histórico e os investimentos; você '
+              subtitle:
+                  'Busca todo o histórico e os investimentos; você '
                   'confere antes de gravar',
               onPressed: DinzoSyncService.apiKey == null
                   ? null
@@ -456,9 +466,8 @@ class _DinzoCategoryMapPageState extends State<DinzoCategoryMapPage> {
       final aupp = await ServiceConfig.database.getAllCategories();
       if (!mounted) return;
       setState(() {
-        _aupp =
-            aupp.whereType<Category>().where((c) => !c.isArchived).toList()
-              ..sort((a, b) => a.name!.compareTo(b.name!));
+        _aupp = aupp.whereType<Category>().where((c) => !c.isArchived).toList()
+          ..sort((a, b) => a.name!.compareTo(b.name!));
         _dinzo = _treeOrder(dinzo);
       });
     } catch (e) {
