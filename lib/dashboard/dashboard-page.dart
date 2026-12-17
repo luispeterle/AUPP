@@ -4,6 +4,7 @@ import 'package:aupp/accounts/money-accounts.dart';
 import 'package:aupp/fiscal/fiscal-engine.dart';
 import 'package:aupp/fiscal/fiscal-page.dart';
 import 'package:aupp/fiscal/fiscal-store.dart';
+
 import 'dart:async';
 import 'dart:math' show max;
 import 'dart:ui' show FontFeature, ImageFilter;
@@ -39,6 +40,8 @@ import 'package:aupp/services/home-widget-service.dart';
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/familia/compras-card.dart';
 import 'package:aupp/familia/familia-api.dart';
+import 'package:aupp/familia/lembrete-dialog.dart';
+import 'package:aupp/familia/lembretes-page.dart';
 
 import 'dashboard-data.dart';
 import 'due-bills.dart';
@@ -745,22 +748,33 @@ class DashboardPageState extends State<DashboardPage> {
     return 'vence em $days dias · ${_dayMonth.format(due)}';
   }
 
+  /// "Próximos": card bills (from the Dinzo, optional), boletos and Pix
+  /// (from the recurrent records) and the family's reminders, by date.
   Widget _buildBills() {
-    // Card bills come from the Dinzo (optional); boletos and Pix from the
-    // recurrent records.
     final dinzo = DinzoSyncService.apiKey != null;
-    if (!dinzo && _duePayments.isEmpty) return const SizedBox.shrink();
-    final bills = (_data?.upcomingBills(person: PersonView.current) ?? const <UpcomingBill>[])
-        .where((b) => _inBillsWindow(b.dueDate))
-        .toList();
+    final familia = _familia;
+    if (!dinzo && _duePayments.isEmpty && familia == null) {
+      return const SizedBox.shrink();
+    }
+    final bills =
+        (_data?.upcomingBills(person: PersonView.current) ??
+                const <UpcomingBill>[])
+            .where((b) => _inBillsWindow(b.dueDate))
+            .toList();
     final theme = Theme.of(context);
     // Boletos, Pix and cards together, by due date.
+    final outros = familia?.outros ?? const <Pessoa>[];
     final rows = <(DateTime, Widget)>[
       for (final r in _duePayments) (r.dateTime, _buildDuePayment(r)),
       for (final b in bills) (b.dueDate, _buildCardBill(b)),
+      for (final l in familia?.lembretes ?? const <Lembrete>[])
+        (
+          l.dia,
+          LembreteLinha(lembrete: l, outros: outros, onChanged: _loadFamilia),
+        ),
     ]..sort((a, b) => a.$1.compareTo(b.$1));
     return _section(
-      'Próximas faturas',
+      'Próximos',
       Card(
         margin: EdgeInsets.zero,
         child: rows.isEmpty
@@ -775,12 +789,42 @@ class DashboardPageState extends State<DashboardPage> {
               )
             : Column(children: [for (final (_, row) in rows) row]),
       ),
-      action: _data == null
-          ? null
-          : Text(
+      action: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_data != null)
+            Text(
               'aberto ${_money(_data!.openBillsTotal(person: PersonView.current))}',
               style: theme.textTheme.bodySmall,
             ),
+          if (familia != null) ...[
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Novo lembrete',
+              icon: const Icon(Icons.add_alert_outlined),
+              onPressed: () async {
+                if (await salvarComDialogo(context, outros: outros)) {
+                  _loadFamilia();
+                }
+              },
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: 'Lembretes',
+              icon: const Icon(Icons.notifications_outlined),
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => LembretesPage(outros: outros),
+                  ),
+                );
+                _loadFamilia();
+              },
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -850,9 +894,7 @@ class DashboardPageState extends State<DashboardPage> {
       trailing: Text(
         _money(-(r.value ?? 0)),
         style: theme.textTheme.titleMedium?.copyWith(
-          color: _daysUntil(r.dateTime) <= 3
-              ? theme.colorScheme.error
-              : null,
+          color: _daysUntil(r.dateTime) <= 3 ? theme.colorScheme.error : null,
         ),
       ),
       onTap: () async {
@@ -1240,7 +1282,9 @@ class DashboardPageState extends State<DashboardPage> {
   }
 
   Widget _buildSubscriptions() {
-    final subs = _data?.activeSubscriptions(person: PersonView.current) ?? const <ActiveSubscription>[];
+    final subs =
+        _data?.activeSubscriptions(person: PersonView.current) ??
+        const <ActiveSubscription>[];
     if (subs.isEmpty) return const SizedBox.shrink();
     final today = DateTime.now();
     subs.sort(

@@ -63,10 +63,12 @@ pub fn visiveis<'a>(todos: &'a [Lembrete], usuario: &str, familia: &[String]) ->
     todos.iter().filter(|l| l.dono == usuario || (l.compartilhado && familia.contains(&l.dono))).collect()
 }
 
+/// Com quem é o dono, se é de quem pede e quantos dias faltam (negativo: atrasado).
 fn como_json(l: &Lembrete, ctx: &Contexto) -> Value {
     let mut v = serde_json::to_value(l).expect("JSON");
     v["dono_nome"] = json!(ctx.nome_de(&l.dono));
     v["meu"] = json!(l.dono == ctx.usuario);
+    v["dias"] = json!(data(&l.dia).map(|d| (d - ctx.hoje).num_days()));
     v
 }
 
@@ -76,18 +78,12 @@ fn ordenados<'a>(todos: &'a [Lembrete], ctx: &Contexto) -> Vec<&'a Lembrete> {
     v
 }
 
-/// Para o Início: os visíveis até [JANELA] dias à frente (os atrasados também), com `dias` até cada um.
+/// Para o Início: os visíveis até [JANELA] dias à frente (os atrasados também).
 pub fn proximos(todos: &[Lembrete], ctx: &Contexto) -> Vec<Value> {
     ordenados(todos, ctx)
         .into_iter()
-        .filter_map(|l| {
-            let dias = (data(&l.dia)? - ctx.hoje).num_days();
-            (dias <= JANELA).then(|| {
-                let mut v = como_json(l, ctx);
-                v["dias"] = json!(dias);
-                v
-            })
-        })
+        .map(|l| como_json(l, ctx))
+        .filter(|v| v["dias"].as_i64().is_some_and(|d| d <= JANELA))
         .collect()
 }
 
@@ -302,6 +298,13 @@ mod testes {
         assert_eq!(apagar(&con, &ctx("bia"), &id).unwrap_err().codigo(), "negado");
         apagar(&con, &ctx("ana"), &id).unwrap();
         assert!(titulos(&con, "ana").is_empty());
+    }
+
+    #[test]
+    fn a_lista_tambem_diz_quantos_dias_faltam() {
+        let con = banco();
+        novo(&con, "ana", "Longe", "2027-05-09", "nunca", false);
+        assert_eq!(listar(&con, &ctx("ana")).unwrap()[0]["dias"], 60);
     }
 
     #[test]
