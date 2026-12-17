@@ -36,4 +36,4 @@ if ! grep -q '"rootUri": "../packages/private_extensions"' \
   echo "O build web não usou as extensões públicas: parei"; exit 1
 fi
 npx wrangler deploy --domain "$SYNC_HOST" --domain "$WEB_HOST" \
-  --assets "$work/aupp/build/web" --var "WEB_HOST:$WEB_HOST"
+  --assets "$work/aupp/build/web" --var "WEB_HOST:$WEB_HOST" --var "API_HOST:$API_HOST"

@@ -27,6 +27,7 @@ export default defineConfig(async () => ({
           BRAPI_TOKEN: "brapi-do-servidor",
           SEC_CONTACT: "AUPP contato@exemplo.invalid",
           WEB_HOST: "app.example",
+          API_HOST: "api.example",
         },
         // What the Worker sends out comes back as an echo: the tests see
         // exactly what the Dinzo would receive.

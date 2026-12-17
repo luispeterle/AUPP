@@ -43,17 +43,21 @@ const RELAY_HOSTS: &[&str] = &[
 ];
 
 /// What every page of the app carries: no other site frames it, it talks
-/// only to its own origin (and Google's fonts, which Flutter fetches for
-/// glyphs it lacks), and it says nothing of where it came from.
-const PAGE_HEADERS: &[(&str, &str)] = &[
-    (
-        "Content-Security-Policy",
+/// only to its own origin, the AUPP API ([API_HOST], where the data lives)
+/// and Google's fonts (Flutter fetches them for glyphs it lacks), and it says
+/// nothing of where it came from.
+fn content_security_policy(api_host: Option<&str>) -> String {
+    let api = api_host.map(|h| format!("https://{h} wss://{h} ")).unwrap_or_default();
+    format!(
         "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
          style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
          font-src 'self' data: https://fonts.gstatic.com; \
-         connect-src 'self' https://fonts.gstatic.com; worker-src 'self' blob:; \
-         frame-ancestors 'none'; base-uri 'self'; form-action 'none'",
-    ),
+         connect-src 'self' {api}https://fonts.gstatic.com; worker-src 'self' blob:; \
+         frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
+    )
+}
+
+const PAGE_HEADERS: &[(&str, &str)] = &[
     ("Referrer-Policy", "no-referrer"),
     ("Strict-Transport-Security", "max-age=31536000; includeSubDomains"),
     ("X-Content-Type-Options", "nosniff"),
@@ -593,7 +597,8 @@ async fn relay(mut req: Request, env: &Env, rest: &[&str], search: &str) -> Resu
 // ---------------------------------------------------------------------------
 // The web app
 
-/// A file of the app, on the web host only, with [PAGE_HEADERS].
+/// A file of the app, on the web host only, with [PAGE_HEADERS] and the
+/// [content_security_policy].
 async fn page(req: Request, env: &Env, host: &str) -> Result<Response> {
     let web_host = text(env, "WEB_HOST");
     if web_host.as_deref() != Some(host) || !matches!(req.method(), Method::Get | Method::Head) {
@@ -607,6 +612,8 @@ async fn page(req: Request, env: &Env, host: &str) -> Result<Response> {
     for (name, value) in PAGE_HEADERS {
         headers.set(name, value)?;
     }
+    let api_host = text(env, "API_HOST");
+    headers.set("Content-Security-Policy", &content_security_policy(api_host.as_deref()))?;
     Ok(rebuild(response, headers))
 }
 

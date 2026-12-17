@@ -20,6 +20,13 @@ describe("web app", () => {
     expect(res.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
 
+  it("the page may talk to the AUPP API, and only to it besides itself", async () => {
+    const res = await SELF.fetch(`${web}/`);
+    const csp = res.headers.get("Content-Security-Policy") ?? "";
+    const connect = csp.split(";").map((d) => d.trim()).find((d) => d.startsWith("connect-src"));
+    expect(connect).toBe("connect-src 'self' https://api.example wss://api.example https://fonts.gstatic.com");
+  });
+
   it("the API still needs a token on the web host", async () => {
     const res = await SELF.fetch(`${web}/v1/s/eu/files`);
     expect(res.status).toBe(401);
