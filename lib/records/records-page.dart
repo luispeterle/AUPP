@@ -1,3 +1,4 @@
+import 'package:aupp/records/aviso-extensao.dart';
 import 'package:aupp/dinzo/pergunta-sincronizar.dart';
 import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/api/api-client.dart';
@@ -8,7 +9,6 @@ import 'package:aupp/budget_plan/budget-plan-tab.dart';
 import 'package:aupp/desktop/desktop-layout.dart';
 import 'package:aupp/dinzo/dinzo-auto-sync.dart';
 import 'package:aupp/services/sync-extensions.dart';
-import 'package:aupp/dinzo/dinzo-sync-history-page.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/dinzo/estimate-link.dart';
 import 'package:aupp/models/record.dart';
@@ -663,7 +663,7 @@ class TabRecordsState extends State<TabRecords> {
   /// Sync state as a pill next to the person button: spinning while Dinzo / an
   /// extension sync, "⚠ Dinzo" when something needs a look (review, failure).
   /// Nothing when all went fine.
-  /// Tapping opens the review or the history and clears it.
+  /// Tapping shows what happened ([abrirAvisoExtensao]).
   Widget? _syncPill() {
     final job = ApiTrabalhos.status.value;
     final dinzo = job != null && job.name.startsWith('dinzo') ? job : null;
@@ -732,16 +732,7 @@ class TabRecordsState extends State<TabRecords> {
     }
     for (final e in SyncExtensions.all) {
       if (attention(e.status.value)) {
-        return pill(
-          e.shortName,
-          onTap: () {
-            e.clearStatus();
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const DinzoSyncHistoryPage()),
-            );
-          },
-        );
+        return pill(e.shortName, onTap: () => abrirAvisoExtensao(context, e));
       }
     }
     return null;
