@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
@@ -129,8 +130,11 @@ class _FiscalPageState extends State<FiscalPage> {
   }
 
   Future<void> _save() async {
-    await _session!.save();
-    await _load();
+    if (!mounted) return;
+    await Ocupado.rodar(context, () async {
+      await _session!.save();
+      await _load();
+    });
   }
 
   Future<void> _push(Widget page) async {
@@ -673,13 +677,14 @@ class _FiscalPageState extends State<FiscalPage> {
             tooltip: 'Excluir',
             onPressed: () async {
               s.data.otherPayments.remove(p);
-              // Its estimate goes with it.
-              if (p.patternId != null) {
-                await ServiceConfig.database.deleteRecurrentRecordPatternById(
-                  p.patternId,
-                );
-              }
-              await _save();
+              await Ocupado.rodar(context, () async {
+                // Its estimate goes with it.
+                if (p.patternId != null) {
+                  await ServiceConfig.database
+                      .deleteRecurrentRecordPatternById(p.patternId);
+                }
+                await _save();
+              });
             },
           ),
         ),

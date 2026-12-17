@@ -1,3 +1,4 @@
+import 'package:aupp/components/ocupado.dart';
 import 'package:flutter/material.dart';
 
 import 'fiscal-store.dart';
@@ -166,8 +167,10 @@ class _IncomeTaxPageState extends State<IncomeTaxPage> {
             value: s.data.fullBookkeeping,
             onChanged: (v) async {
               s.data.fullBookkeeping = v;
-              await s.save();
-              await _load();
+              await Ocupado.rodar(context, () async {
+                await s.save();
+                await _load();
+              });
             },
           ),
           ListTile(
@@ -181,8 +184,11 @@ class _IncomeTaxPageState extends State<IncomeTaxPage> {
                   initial: ir.otherExpenses);
               if (v == null) return;
               s.data.otherExpenses[_year] = v;
-              await s.save();
-              await _load();
+              if (!context.mounted) return;
+              await Ocupado.rodar(context, () async {
+                await s.save();
+                await _load();
+              });
             },
           ),
         ]),
