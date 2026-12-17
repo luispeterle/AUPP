@@ -38,9 +38,13 @@ fn escopos(usuarios: &Map<String, Value>, usuario: &str) -> Vec<String> {
         .collect()
 }
 
-/// O primeiro espaço do usuário que outro usuário também tem; sem nenhum, o primeiro dele.
+/// O `global`, para quem tem; senão, o primeiro espaço do usuário que outro usuário também tem; sem nenhum, o
+/// primeiro dele.
 pub fn espaco_da_familia(usuarios: &Map<String, Value>, usuario: &str) -> Option<String> {
     let meus = escopos(usuarios, usuario);
+    if meus.iter().any(|e| e == crate::global::GLOBAL) {
+        return Some(crate::global::GLOBAL.into());
+    }
     let dividido = meus.iter().find(|e| usuarios.keys().any(|o| o != usuario && escopos(usuarios, o).contains(e)));
     dividido.or(meus.first()).cloned()
 }
@@ -215,6 +219,16 @@ mod testes {
         assert_eq!(familia(&usuarios(), "caio").len(), 1);
         let ana = familia(&usuarios(), "ana");
         assert_eq!(ana.iter().map(|p| p.usuario.as_str()).collect::<Vec<_>>(), ["ana", "bia"]);
+    }
+
+    #[test]
+    fn com_o_global_a_familia_mora_nele() {
+        let u = json!({"ana": {"scopes": ["eu", "p-bia", "global"]}, "bia": {"scopes": ["p-bia", "global"]}, "caio": {"scopes": ["c"]}});
+        let u = u.as_object().unwrap();
+        assert_eq!(espaco_da_familia(u, "ana").as_deref(), Some("global"));
+        assert_eq!(espaco_da_familia(u, "bia").as_deref(), Some("global"));
+        assert_eq!(espaco_da_familia(u, "caio").as_deref(), Some("c"));
+        assert_eq!(familia(u, "bia").iter().map(|p| p.usuario.as_str()).collect::<Vec<_>>(), ["bia", "ana"]);
     }
 
     #[test]

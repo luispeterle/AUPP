@@ -33,6 +33,20 @@ class PortablePrefs {
     }
   }
 
+  /// The family's, the same to everyone: in the home server's
+  /// [Spaces.global] when it has one, else as [getString].
+  static String? getShared(String key) => SpacePrefs.hasGlobal
+      ? Spaces.runInSpaceSync(Spaces.global, () => SpacePrefs.getString(key))
+      : getString(key);
+
+  static Future<void> setShared(String key, String? value) =>
+      SpacePrefs.hasGlobal
+      ? Spaces.runInSpace(
+          Spaces.global,
+          () => SpacePrefs.setString(key, value),
+        )
+      : setString(key, value);
+
   static bool? getBool(String key) {
     if (!_onServer) return ServiceConfig.sharedPreferences?.getBool(key);
     return switch (getString(key)) {

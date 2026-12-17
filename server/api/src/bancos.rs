@@ -15,6 +15,9 @@ pub struct Bancos {
     espacos: BTreeMap<String, Mutex<Connection>>,
 }
 
+/// O esquema de hoje, para um banco novo.
+pub const ESQUEMA: &str = include_str!("../tests/esquema_v40.sql");
+
 #[derive(Debug)]
 pub enum Erro {
     Negado,
@@ -112,7 +115,7 @@ pub mod teste {
         std::fs::create_dir_all(&pasta).unwrap();
         let caminho = pasta.join(format!("{espaco}.db"));
         let con = Connection::open(&caminho).unwrap();
-        con.execute_batch(include_str!("../tests/esquema_v40.sql")).unwrap();
+        con.execute_batch(ESQUEMA).unwrap();
         con.pragma_update(None, "user_version", VERSAO).unwrap();
         caminho
     }

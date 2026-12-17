@@ -21,9 +21,11 @@ void main() {
   setUpAll(() async {
     dir = await Directory.systemTemp.createTemp('api-sessao');
     await createAppDatabase('${dir.path}/eu.db');
-    servidor = await startApiServer({
-      'eu': '${dir.path}/eu.db',
-    }, password: 'senha-de-teste');
+    servidor = await startApiServer(
+      {'eu': '${dir.path}/eu.db'},
+      password: 'senha-de-teste',
+      moreScopes: ['global'],
+    );
   });
 
   tearDownAll(() async {

@@ -54,6 +54,7 @@ Future<StartedApi> startApiServer(
   Map<String, String> databases, {
   String? password,
   Map<String, Object?> otherUsers = const {},
+  List<String> moreScopes = const [],
 }) async {
   final auth = password == null
       ? 'abc'
@@ -73,7 +74,7 @@ Future<StartedApi> startApiServer(
     jsonEncode({
       'teste': {
         'auth': sha256.convert(utf8.encode(auth)).toString(),
-        'scopes': databases.keys.toList(),
+        'scopes': [...databases.keys, ...moreScopes],
       },
       ...otherUsers,
     }),

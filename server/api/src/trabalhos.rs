@@ -12,6 +12,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 
 use crate::Estado;
+use crate::global::GLOBAL;
 use crate::bancos::Erro;
 use crate::dinzo::api::Dinzo;
 use crate::dinzo::aplicar::{self, Contexto, ParaAplicar};
@@ -42,6 +43,15 @@ pub struct Feito {
 }
 
 /// O que venceu em [agora], dado o que já rodou (`trabalhos` de um espaço). Atrasado roda uma vez só.
+/// [devidos] no [espaco]: o `global` não tem lançamentos, só o backup.
+pub fn devidos_em(espaco: &str, agora: NaiveDateTime, feitos: &HashMap<String, Feito>, com_dinzo: bool) -> Vec<&'static str> {
+    let mut v = devidos(agora, feitos, com_dinzo);
+    if espaco == GLOBAL {
+        v.retain(|t| *t == BACKUP);
+    }
+    v
+}
+
 pub fn devidos(agora: NaiveDateTime, feitos: &HashMap<String, Feito>, com_dinzo: bool) -> Vec<&'static str> {
     let ultimo = |n: &str| feitos.get(n).and_then(|f| f.ultimo);
     let hoje = agora.date();
@@ -190,9 +200,10 @@ fn preferencia(con: &Connection, chave: &str) -> Option<String> {
 }
 
 /// O que a sincronização precisa saber antes: as escolhas do espaço (cada pessoa as suas) e quem é quem na Dinzo
-/// (no espaço principal).
+/// (no `global`; sem ele, no espaço principal).
 fn contexto(estado: &Estado, espaco: &str) -> Result<Contexto, Erro> {
-    let geral = if estado.bancos.espacos().iter().any(|e| e == PRINCIPAL) { PRINCIPAL.to_string() } else { espaco.to_string() };
+    let espacos = estado.bancos.espacos();
+    let geral = [GLOBAL, PRINCIPAL].into_iter().find(|g| espacos.iter().any(|e| e == g)).unwrap_or(espaco).to_string();
     let pessoas = estado.bancos.com(&geral, |con| Ok(preferencia(con, "pessoas")))?;
     let (config, bancos, produtos, totais) = estado.bancos.com(espaco, |con| {
         Ok((
@@ -431,7 +442,7 @@ pub async fn volta(estado: &Arc<Estado>) {
                 continue;
             }
         };
-        for t in devidos(agora, &feitos, com_dinzo) {
+        for t in devidos_em(&espaco, agora, &feitos, com_dinzo) {
             let r = match t {
                 RECORRENTES => recorrentes(estado, &espaco).map(|_| ()).map_err(|e| e.to_string()),
                 DINZO_COMPLETA => sincronizar(estado, &espaco, true, "auto").await.map(|_| ()),
@@ -512,6 +523,14 @@ mod testes {
     }
 
     #[test]
+    fn no_global_so_o_backup() {
+        let nada = HashMap::new();
+        assert!(devidos(em(2026, 12, 16, 8), &nada, true).len() > 1);
+        assert_eq!(devidos_em(GLOBAL, em(2026, 12, 16, 8), &nada, true), [BACKUP]);
+        assert_eq!(devidos_em("eu", em(2026, 12, 16, 8), &nada, true), devidos(em(2026, 12, 16, 8), &nada, true));
+    }
+
+    #[test]
     fn rapida_so_depois_de_tres_horas_e_carteira_so_de_manha() {
         let feitos: HashMap<String, Feito> = [
             (RECORRENTES, em(2026, 12, 16, 0)),
@@ -527,10 +546,11 @@ mod testes {
     }
 
     #[test]
-    fn cada_espaco_sincroniza_com_as_proprias_escolhas() {
+    fn cada_espaco_sincroniza_com_as_proprias_escolhas_e_as_pessoas_do_global() {
         let dir = tempfile::tempdir().unwrap();
-        crate::bancos::teste::banco_vazio(dir.path(), "eu");
-        crate::bancos::teste::banco_vazio(dir.path(), "p-ana");
+        for espaco in ["eu", "p-ana", GLOBAL] {
+            crate::bancos::teste::banco_vazio(dir.path(), espaco);
+        }
         std::fs::write(dir.path().join("usuarios.json"), "{}").unwrap();
         let estado = Estado::abrir(dir.path()).unwrap();
         let por = |espaco: &str, chave: &str, valor: &str| {
@@ -541,7 +561,7 @@ mod testes {
         };
         por("eu", "dailyBanks", r#"{"Nubank": false}"#);
         por("eu", "dinzoConfig", r#"{"selfIdentifiers": ["doc-do-eu"]}"#);
-        por("eu", "pessoas", r#"{"pessoas": [{"id": "eu", "nome": "Eu"}, {"id": "p-ana", "nome": "Ana"}]}"#);
+        por(GLOBAL, "pessoas", r#"{"pessoas": [{"id": "eu", "nome": "Eu"}, {"id": "p-ana", "nome": "Ana"}]}"#);
         por("p-ana", "dailyBanks", r#"{"Nubank": true, "C6": false}"#);
         let ana = contexto(&estado, "p-ana").unwrap();
         assert!(ana.bancos.do_dia("Nubank"));
@@ -551,6 +571,7 @@ mod testes {
         let eu = contexto(&estado, "eu").unwrap();
         assert!(!eu.bancos.do_dia("Nubank"));
         assert_eq!(eu.config.meus_documentos, ["doc-do-eu"]);
+        assert!(eu.pessoas_json.is_some_and(|p| p.contains("p-ana")));
     }
 
     #[tokio::test]

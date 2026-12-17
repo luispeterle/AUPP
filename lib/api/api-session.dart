@@ -95,7 +95,7 @@ class ApiSession {
       token = body['token'] as String;
       spaces = [
         for (final s in (body['scopes'] as List).cast<String>())
-          if (s != 'dinzo') s,
+          if (s != 'dinzo' && s != Spaces.global) s,
       ];
     } catch (e, st) {
       _logger.handle(e, st, 'Unexpected login answer');

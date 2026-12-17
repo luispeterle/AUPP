@@ -52,7 +52,7 @@ class SpacePrefs {
     if (ApiClient.instance != null) {
       _changes ??= ApiClient.changes.listen((change) async {
         if (change.space == '*') {
-          for (final space in Spaces.here) {
+          for (final space in [...Spaces.here, Spaces.global]) {
             await fill(ApiSql.forSpace(space));
           }
         } else if (change.tables.contains('space_prefs')) {
@@ -61,6 +61,7 @@ class SpacePrefs {
       });
     }
     final current = Spaces.current;
+    if (ApiClient.instance != null) await fill(ApiSql.forSpace(Spaces.global));
     for (final space in {current, ...Spaces.here}) {
       await Spaces.runInSpace(space, () async {
         // The current one opens; the others are read if open already, and
@@ -108,6 +109,11 @@ class SpacePrefs {
   }
 
   static String? getString(String key) => _raw(key);
+
+  /// The home server has the [Spaces.global] space (read on [load]).
+  static bool get hasGlobal =>
+      ApiClient.instance != null &&
+      _cache[ApiSql.forSpace(Spaces.global)] != null;
 
   static List<String>? getStringList(String key) {
     final raw = _raw(key);
