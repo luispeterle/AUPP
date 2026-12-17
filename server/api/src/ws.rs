@@ -293,6 +293,26 @@ mod testes {
         }
     }
 
+    /// O app web mora em outro endereço: o navegador pergunta antes (OPTIONS) e só lê a resposta com a permissão.
+    #[tokio::test]
+    async fn o_app_web_pode_pedir_de_outro_endereco() {
+        let s = subir().await;
+        let base = s.url.replace("ws://", "http://").replace("/v1/ws", "");
+        let cliente = reqwest::Client::new();
+        let antes = cliente
+            .request(reqwest::Method::OPTIONS, format!("{base}/v1/login"))
+            .header("Origin", "https://app.exemplo")
+            .header("Access-Control-Request-Method", "POST")
+            .header("Access-Control-Request-Headers", "content-type")
+            .send()
+            .await
+            .unwrap();
+        assert!(antes.status().is_success());
+        assert_eq!(antes.headers()["access-control-allow-origin"], "*");
+        let saude = cliente.get(format!("{base}/v1/health")).header("Origin", "https://app.exemplo").send().await.unwrap();
+        assert_eq!(saude.headers()["access-control-allow-origin"], "*");
+    }
+
     #[tokio::test]
     async fn pedido_ping_responde_pong() {
         let s = subir().await;
