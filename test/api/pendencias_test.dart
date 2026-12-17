@@ -10,17 +10,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'api_server.dart';
 
 void main() {
-  late StartedApi casa;
+  late StartedApi servidor;
   late Directory dir;
 
   setUpAll(() async {
-    dir = await Directory.systemTemp.createTemp('casa-pendencias');
+    dir = await Directory.systemTemp.createTemp('api-pendencias');
     await createAppDatabase('${dir.path}/eu.db');
-    casa = await startApiServer({'eu': '${dir.path}/eu.db'});
+    servidor = await startApiServer({'eu': '${dir.path}/eu.db'});
   });
 
   tearDownAll(() async {
-    await casa.stop();
+    await servidor.stop();
     await dir.delete(recursive: true);
   });
 

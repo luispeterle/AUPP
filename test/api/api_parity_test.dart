@@ -26,7 +26,7 @@ const _clockColumns = {'last_used'};
 
 void main() {
   late Directory dir;
-  late StartedApi casa;
+  late StartedApi servidor;
   late Database local;
   late String serverFile;
   final remote = ApiDatabase.forSpace('eu');
@@ -36,18 +36,18 @@ void main() {
     ServiceConfig.localTimezone = 'America/Sao_Paulo';
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
-    dir = await Directory.systemTemp.createTemp('casa-paridade');
+    dir = await Directory.systemTemp.createTemp('api-paridade');
     final localFile = '${dir.path}/local.db';
     // One empty database made by the app, a copy of it on the server.
     await createAppDatabase(localFile);
-    casa = await startApiServer({'eu': localFile});
-    serverFile = casa.fileOf('eu');
+    servidor = await startApiServer({'eu': localFile});
+    serverFile = servidor.fileOf('eu');
     local = await databaseFactory.openDatabase(localFile);
     SqliteDatabase.setDatabaseForTesting(local);
   });
 
   tearDownAll(() async {
-    await casa.stop();
+    await servidor.stop();
     await dir.delete(recursive: true);
   });
 

@@ -63,7 +63,7 @@ Future<StartedApi> startApiServer(
     'server/api/Cargo.toml',
   ]);
   if (build.exitCode != 0) throw StateError('${build.stderr}');
-  final dir = await Directory.systemTemp.createTemp('casa-teste');
+  final dir = await Directory.systemTemp.createTemp('api-teste');
   await Directory('${dir.path}/bancos').create();
   for (final MapEntry(key: space, value: file) in databases.entries) {
     await File(file).copy('${dir.path}/bancos/$space.db');

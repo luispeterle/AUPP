@@ -71,7 +71,7 @@ pub fn devidos(agora: NaiveDateTime, feitos: &HashMap<String, Feito>, com_dinzo:
     v
 }
 
-/// O estado dos trabalhos em `casa.db`.
+/// O estado dos trabalhos em `servidor.db`.
 pub struct Trabalhos {
     con: Mutex<Connection>,
     /// Um trabalho por vez em cada espaço.
@@ -83,7 +83,7 @@ pub struct Trabalhos {
 
 impl Trabalhos {
     pub fn abrir(dados: &Path) -> anyhow::Result<Trabalhos> {
-        let con = Connection::open(dados.join("casa.db"))?;
+        let con = Connection::open(dados.join("servidor.db"))?;
         con.execute_batch(
             "CREATE TABLE IF NOT EXISTS trabalhos (nome TEXT NOT NULL, espaco TEXT NOT NULL, ultimo TEXT, mes TEXT, estado TEXT, texto TEXT, PRIMARY KEY (nome, espaco));
              CREATE TABLE IF NOT EXISTS estado_espaco (espaco TEXT NOT NULL, chave TEXT NOT NULL, valor TEXT, PRIMARY KEY (espaco, chave));
@@ -191,8 +191,8 @@ fn preferencia(con: &Connection, chave: &str) -> Option<String> {
 
 /// O que a sincronização precisa saber antes: as escolhas gerais (no espaço principal) e as do espaço.
 fn contexto(estado: &Estado, espaco: &str) -> Result<Contexto, Erro> {
-    let casa = if estado.bancos.espacos().iter().any(|e| e == PRINCIPAL) { PRINCIPAL.to_string() } else { espaco.to_string() };
-    let (config, pessoas, bancos, produtos) = estado.bancos.com(&casa, |con| {
+    let geral = if estado.bancos.espacos().iter().any(|e| e == PRINCIPAL) { PRINCIPAL.to_string() } else { espaco.to_string() };
+    let (config, pessoas, bancos, produtos) = estado.bancos.com(&geral, |con| {
         Ok((preferencia(con, "dinzoConfig"), preferencia(con, "pessoas"), preferencia(con, "dailyBanks"), preferencia(con, "dailyProducts")))
     })?;
     let totais = estado

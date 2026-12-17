@@ -9,18 +9,18 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'api_server.dart';
 
 void main() {
-  late StartedApi casa;
+  late StartedApi servidor;
   late Directory dir;
   final db = ApiSql.forSpace('eu');
 
   setUpAll(() async {
-    dir = await Directory.systemTemp.createTemp('casa-sql');
+    dir = await Directory.systemTemp.createTemp('api-sql');
     await createAppDatabase('${dir.path}/eu.db');
-    casa = await startApiServer({'eu': '${dir.path}/eu.db'});
+    servidor = await startApiServer({'eu': '${dir.path}/eu.db'});
   });
 
   tearDownAll(() async {
-    await casa.stop();
+    await servidor.stop();
     await dir.delete(recursive: true);
   });
 

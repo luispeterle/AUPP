@@ -71,12 +71,12 @@ void main() {
   setUp(() {
     channels = [];
     client = ApiClient(
-      Uri.parse('https://casa.exemplo'),
+      Uri.parse('https://api.exemplo'),
       () => 'tok',
       device: 'Teste',
       retryDelays: const [Duration(milliseconds: 10)],
       connect: (uri, protocols) {
-        expect(uri.toString(), 'wss://casa.exemplo/v1/ws');
+        expect(uri.toString(), 'wss://api.exemplo/v1/ws');
         expect(protocols, ['aupp', 'tok']);
         final c = FakeChannel();
         channels.add(c);
