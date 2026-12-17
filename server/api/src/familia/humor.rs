@@ -13,8 +13,14 @@ pub(crate) const CHAVE: &str = "familia:humor";
 const NOTA_MAX: usize = 140;
 
 /// Os humores, na ordem do Início: o número (`carinha`) é a posição, de 1.
-const HUMORES: [(&str, &str); 6] =
-    [("😡", "Estressado"), ("🙁", "Chateado"), ("😫", "Cansado"), ("🥰", "Dengosinho"), ("😏", "Transante"), ("🤩", "Muito feliz")];
+const HUMORES: [(&str, &str); 6] = [
+    ("😡", "Estressado"),
+    ("🙁", "Chateado"),
+    ("😫", "Cansado"),
+    ("🥰", "Dengosinho"),
+    ("😏", "Transante"),
+    ("🤩", "Muito feliz"),
+];
 
 fn humor_de(carinha: u8) -> Option<(&'static str, &'static str)> {
     HUMORES.get(usize::from(carinha).checked_sub(1)?).copied()

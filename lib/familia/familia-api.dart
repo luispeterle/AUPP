@@ -184,7 +184,7 @@ class InicioFamilia {
     required this.humor,
     required this.humores,
     required this.compras,
-    required this.comprasAbertas,
+    required this.comprasMais,
   });
 
   /// The name of who is logged in (`usuarios.json`), for the greeting.
@@ -200,7 +200,9 @@ class InicioFamilia {
 
   /// The first open items of the shopping list.
   final List<ItemCompra> compras;
-  final int comprasAbertas;
+
+  /// Bought or not, how many more the list has than [compras] shows.
+  final int comprasMais;
 
   factory InicioFamilia.fromJson(Map<String, dynamic> j) {
     List<T> list<T>(Object? v, T Function(Map<String, dynamic>) f) => [
@@ -215,7 +217,7 @@ class InicioFamilia {
       humor: list(j['humor'], Humor.fromJson),
       humores: list(j['humores'], OpcaoHumor.fromJson),
       compras: list(compras['itens'], ItemCompra.fromJson),
-      comprasAbertas: (compras['abertas'] as num?)?.toInt() ?? 0,
+      comprasMais: (compras['mais'] as num?)?.toInt() ?? 0,
     );
   }
 }

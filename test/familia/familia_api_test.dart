@@ -85,7 +85,7 @@ void main() {
     expect(inicio.lembretes.single.titulo, 'Pagar a escola');
     expect(inicio.lembretes.single.dias, 0);
     expect(inicio.compras.single.nome, 'Leite');
-    expect(inicio.comprasAbertas, 1);
+    expect(inicio.comprasMais, 0);
 
     final antes = await FamiliaApi.lembreteFeito(inicio.lembretes.single.id);
     expect((await FamiliaApi.inicio()).lembretes, isEmpty);

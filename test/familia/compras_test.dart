@@ -74,7 +74,15 @@ void main() {
       t.getTopLeft(find.byKey(const ValueKey('marcar a'))) + const Offset(4, 4),
     );
     expect(caixa, findsOneWidget);
-    await esperar(t, () => find.text('a').evaluate().isEmpty);
+    bool marcada() => t.widget<Checkbox>(caixa).value == true;
+    // Bought stays on the Início, crossed out, until the list is cleared;
+    // another tap unmarks it.
+    await esperar(t, marcada);
+    expect(find.text('a'), findsOneWidget);
+    await t.tap(caixa);
+    await esperar(t, () => !marcada());
+    await t.tap(caixa);
+    await esperar(t, marcada);
 
     // Enter adds and clears the field; "Pronto" adds what is still typed.
     await t.tap(find.byIcon(Icons.add));
@@ -94,7 +102,11 @@ void main() {
     await t.tap(find.text('Compras'));
     await esperar(t, () => find.byType(BottomSheet).evaluate().isNotEmpty);
     await esperar(t, () => find.text('Pão').evaluate().isNotEmpty);
-    expect(find.text('a'), findsOneWidget); // comprado, riscado no fim
+    // Bought, crossed out at the end of the sheet and still on the Início.
+    Finder naFolha(String n) =>
+        find.descendant(of: find.byType(BottomSheet), matching: find.text(n));
+    expect(naFolha('a'), findsOneWidget);
+    expect(find.text('a'), findsNWidgets(2));
     await t.pumpAndSettle();
 
     // Clearing asks first; "Cancelar" keeps the bought items.
@@ -102,10 +114,13 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Cancelar'));
     await t.pumpAndSettle();
-    expect(find.text('a'), findsOneWidget);
+    expect(naFolha('a'), findsOneWidget);
     await t.tap(find.byTooltip('Limpar comprados'));
     await t.pumpAndSettle();
     await t.tap(find.text('Limpar'));
+    await esperar(t, () => naFolha('a').evaluate().isEmpty);
+    // Closing the sheet brings the cleared list to the Início too.
+    Navigator.of(t.element(find.byType(BottomSheet))).pop();
     await esperar(t, () => find.text('a').evaluate().isEmpty);
     final depois = await t.runAsync(FamiliaApi.listarCompras);
     expect(depois!.itens.where((i) => i.comprado), isEmpty);
@@ -191,7 +206,7 @@ class _InicioState extends State<_Inicio> {
       ? const SizedBox.shrink()
       : ComprasCard(
           itens: _dados!.compras,
-          abertas: _dados!.comprasAbertas,
+          mais: _dados!.comprasMais,
           onChanged: _carregar,
         );
 }
