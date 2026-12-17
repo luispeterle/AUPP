@@ -40,6 +40,7 @@ import 'package:aupp/services/home-widget-service.dart';
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/familia/compras-card.dart';
 import 'package:aupp/familia/familia-api.dart';
+import 'package:aupp/familia/humor-card.dart';
 import 'package:aupp/familia/lembrete-dialog.dart';
 import 'package:aupp/familia/lembretes-page.dart';
 
@@ -496,6 +497,7 @@ class DashboardPageState extends State<DashboardPage> {
                           ),
                         ),
                       _buildDueNow(),
+                      ..._buildFamilia(),
                       AdaptiveColumns(
                         left: [
                           _buildMonth(),
@@ -503,13 +505,9 @@ class DashboardPageState extends State<DashboardPage> {
                           _buildTaxes(),
                           _buildSubscriptions(),
                         ],
-                        right: [
-                          ..._buildFamilia(),
-                          if (_plan != null) _buildBudgetPlan(_plan!),
-                        ],
+                        right: [if (_plan != null) _buildBudgetPlan(_plan!)],
                         narrow: [
                           _buildMonth(),
-                          ..._buildFamilia(),
                           if (_plan != null) _buildBudgetPlan(_plan!),
                           _buildBills(),
                           _buildTaxes(),
@@ -703,6 +701,7 @@ class DashboardPageState extends State<DashboardPage> {
     final f = _familia;
     if (f == null) return const [];
     return [
+      HumorCard(humor: f.humor, onChanged: _loadFamilia),
       ComprasCard(
         itens: f.compras,
         abertas: f.comprasAbertas,
