@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:aupp/casa/casa-client.dart';
+import 'package:aupp/api/api-client.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/combined-database.dart';
 import 'package:aupp/services/automatic-writes.dart';
@@ -511,7 +511,7 @@ class RecurrentRecordService {
         // A read-only database (data from a newer app) stores nothing:
         // what is due shows as upcoming until the app is updated. With the
         // home server, it stores them: asked now, they come with its notice.
-        if (SqliteDatabase.readOnly || CasaClient.instance != null) {
+        if (SqliteDatabase.readOnly || ApiClient.instance != null) {
           if (allRecords.any(
             (r) => !r.utcDateTime.isAfter(endOfToday.toUtc()),
           )) {
@@ -583,7 +583,7 @@ class RecurrentRecordService {
         }
       }
 
-      final client = CasaClient.instance;
+      final client = ApiClient.instance;
       if (askServer && client != null) {
         final space = Spaces.current;
         unawaited(

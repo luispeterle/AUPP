@@ -1,4 +1,4 @@
-import 'package:aupp/casa/portable-prefs.dart';
+import 'package:aupp/api/portable-prefs.dart';
 import 'dart:convert';
 
 import 'package:aupp/components/known-tags.dart';

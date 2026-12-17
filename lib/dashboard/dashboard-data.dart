@@ -1,5 +1,5 @@
 import 'package:aupp/people/space-prefs.dart';
-import 'package:aupp/casa/casa-client.dart';
+import 'package:aupp/api/api-client.dart';
 
 import 'dart:convert';
 
@@ -222,7 +222,7 @@ class DashboardCache {
 
   static Future<DashboardData?> load() async {
     // With the home server, the copy it keeps.
-    if (CasaClient.instance != null) {
+    if (ApiClient.instance != null) {
       final raw = SpacePrefs.getString('dinzo:painel');
       return _last = raw == null
           ? null

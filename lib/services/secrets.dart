@@ -17,7 +17,7 @@ class Secrets {
   static const syncKey = 'syncKey';
 
   /// The session of this install on the home server.
-  static const casaToken = 'casaToken';
+  static const apiToken = 'apiToken';
 
   /// The token of this device on the sync server.
   static const syncToken = 'syncToken';

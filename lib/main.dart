@@ -1,9 +1,9 @@
 import 'package:aupp/services/web/web-database-factory.dart';
 import 'package:sqflite/sqflite.dart' show databaseFactory;
-import 'package:aupp/casa/casa-client.dart';
-import 'package:aupp/casa/casa-login-page.dart';
-import 'package:aupp/casa/casa-session.dart';
-import 'package:aupp/casa/servidor-fora-page.dart';
+import 'package:aupp/api/api-client.dart';
+import 'package:aupp/api/login-page.dart';
+import 'package:aupp/api/api-session.dart';
+import 'package:aupp/api/servidor-fora-page.dart';
 import 'package:aupp/services/web/tab-busy-app.dart';
 import 'package:aupp/services/web/tab-lock.dart';
 import 'package:http/http.dart' as http;
@@ -167,11 +167,11 @@ Future<void> _main() async {
     await Secrets.migrateFromPreferences();
     // The data is all on the home server: without a session, the login;
     // with it and the server off, the notice (and the Dinzo's statement).
-    CasaClient.configure();
-    final server = CasaSession.server;
-    if (!CasaSession.signedIn || server == null) {
-      _entry = CasaLoginPage.route;
-    } else if (!await CasaSession.online(Uri.parse(server))) {
+    ApiClient.configure();
+    final server = ApiSession.server;
+    if (!ApiSession.signedIn || server == null) {
+      _entry = LoginPage.route;
+    } else if (!await ApiSession.online(Uri.parse(server))) {
       _entry = ServidorForaPage.route;
     }
 
@@ -179,7 +179,7 @@ Future<void> _main() async {
       'Package: ${ServiceConfig.packageName} v${ServiceConfig.version}',
     );
     // Every change on the server refreshes the home widgets (debounced).
-    CasaClient.changes.listen((_) {
+    ApiClient.changes.listen((_) {
       _scheduleWidgetRefresh();
       PersonView.refresh();
     });

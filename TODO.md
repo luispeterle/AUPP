@@ -1,8 +1,8 @@
 # O que falta
 
-Em ordem: primeiro a migração para o servidor de casa, que é a mais importante; as ideias novas só depois dela.
+Em ordem: primeiro a migração para o AUPP API, que é a mais importante; as ideias novas só depois dela.
 
-## 1. Servidor de casa (banco só no PC, app só tela)
+## 1. AUPP API (banco só no PC, app só tela)
 
 Desenho: `docs/superpowers/specs/2026-12-16-servidor-casa-design.md`.
 

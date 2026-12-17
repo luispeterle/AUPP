@@ -1,6 +1,6 @@
 import 'package:aupp/people/space-prefs.dart';
-import 'package:aupp/casa/casa-client.dart';
-import 'package:aupp/casa/portable-prefs.dart';
+import 'package:aupp/api/api-client.dart';
+import 'package:aupp/api/portable-prefs.dart';
 
 import 'dart:convert';
 import 'dart:math';
@@ -254,7 +254,7 @@ class ConnectionsCache {
 
   static Future<List<DinzoConnection>> load() async {
     // With the home server, the copy it keeps.
-    if (CasaClient.instance != null) {
+    if (ApiClient.instance != null) {
       final raw = SpacePrefs.getString('dinzo:conexoes');
       return _last = raw == null
           ? const []

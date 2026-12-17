@@ -1,4 +1,4 @@
-import 'package:aupp/casa/portable-prefs.dart';
+import 'package:aupp/api/portable-prefs.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:aupp/people/owner-move.dart';
 import 'package:aupp/people/spaces.dart';

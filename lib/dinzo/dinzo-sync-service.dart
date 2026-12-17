@@ -1,7 +1,7 @@
-import 'package:aupp/casa/worker.dart';
-import 'package:aupp/casa/portable-prefs.dart';
-import 'package:aupp/casa/casa-database.dart';
-import 'package:aupp/casa/casa-sql.dart';
+import 'package:aupp/api/worker.dart';
+import 'package:aupp/api/portable-prefs.dart';
+import 'package:aupp/api/api-database.dart';
+import 'package:aupp/api/api-sql.dart';
 import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/people/person-wallets.dart';
 import 'package:aupp/people/person-sync.dart';

@@ -1,0 +1,14 @@
+# AUPP API: dono do banco; os aparelhos só pedem. Versão nova: scripts/api-install.sh.
+# Mudar de máquina: parar, copiar a pasta AUPP_DADOS inteira, subir lá (docs/AUPP-API.md).
+[Unit]
+Description=AUPP API
+After=network-online.target
+
+[Service]
+Environment=AUPP_DADOS=%h/.local/share/aupp-api
+ExecStart=%h/Documents/AuppApi/aupp-api
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
