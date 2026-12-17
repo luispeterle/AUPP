@@ -46,6 +46,10 @@ As compilações (`scripts/deploy-linux.sh`, `scripts/build-apk.sh`, `server/syn
 
 Cada usuário grava só no próprio espaço (o primeiro dos seus escopos) e no `global`; o espaço de outra pessoa ele só lê: os métodos de dados rodam com o SQLite em `query_only` e as edições na Dinzo e as pendências respondem `negado`. O app mostra o espaço de outra pessoa e a visão de todos juntos sem os botões de editar (`Spaces.viewOnly`).
 
+## O que todo espaço tem
+
+Ao abrir os bancos, o servidor confere cada espaço de pessoa (não o `global`) e cria só o que falta, registrado no histórico como `servidor`: as categorias da Dinzo como o app cria num banco novo (`dinzoDefaultCategories`; a lista do Rust, em `server/api/src/padroes.rs`, tem um teste que a compara com a do app), a carteira padrão, a do dinheiro em papel (marcada em `cashWallet`), a reserva de emergência e a de investir. O que já existe fica como está; uma dessas carteiras arquivada volta na próxima vez.
+
 ## Dinzo
 
 O servidor sincroniza cada espaço com as escolhas dele (`dinzoConfig`, `dailyBanks`, `dailyProducts`); quem é quem (`pessoas`) vem do `global` (sem ele, do espaço principal). Tudo o que o app pede da Dinzo passa pelo servidor, com a chave dele: quem entra sem a ponte edita igual.
