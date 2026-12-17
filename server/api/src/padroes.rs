@@ -13,6 +13,8 @@ use crate::metodos::util::inserir;
 
 /// `PreferencesKeys.cashWallet`: o nome da carteira do dinheiro em papel.
 const PAPEL: &str = "cashWallet";
+/// `PreferencesKeys.totalWallets`: as carteiras do dinheiro de gastar, pelo nome (lista JSON).
+const TOTAL: &str = "totalWallets";
 
 /// (nome, tipo, ícone, cor) de cada carteira que todo espaço tem, como o app as mostra.
 const CARTEIRA_PADRAO: &str = "Conta corrente";
@@ -90,6 +92,15 @@ fn carteiras(tx: &Transaction) -> Result<Vec<String>, Erro> {
             criado.push(DINHEIRO_EM_PAPEL.0.to_string());
         }
         tx.execute("INSERT OR REPLACE INTO space_prefs (key, value) VALUES (?1, ?2)", (PAPEL, DINHEIRO_EM_PAPEL.0))?;
+    }
+    // Nada escolhido para o total (`TotalWallets`): o dinheiro em papel conta junto com a padrão, como dinheiro de
+    // gastar; sem isso o orçamento o pede como caixinha.
+    let escolhido: Option<String> = tx.query_row("SELECT value FROM space_prefs WHERE key = ?1", [TOTAL], |r| r.get(0)).optional()?.flatten();
+    if escolhido.as_deref().is_none_or(|t| serde_json::from_str::<Vec<String>>(t).map_or(true, |l| l.is_empty())) {
+        let padrao: String = tx.query_row("SELECT name FROM wallets WHERE is_default = 1 ORDER BY id LIMIT 1", [], |r| r.get(0))?;
+        let papel: String = tx.query_row("SELECT value FROM space_prefs WHERE key = ?1", [PAPEL], |r| r.get(0))?;
+        let nomes = if padrao.trim().eq_ignore_ascii_case(papel.trim()) { vec![padrao] } else { vec![padrao, papel] };
+        tx.execute("INSERT OR REPLACE INTO space_prefs (key, value) VALUES (?1, ?2)", (TOTAL, serde_json::to_string(&nomes).unwrap()))?;
     }
     if !tem(tx, "kind = 'emergency'")? {
         nova(tx, RESERVA, "emergency")?;
@@ -244,6 +255,8 @@ mod testes {
         );
         // A do dinheiro em papel fica marcada (`CashWallet`).
         assert_eq!(con.query_row("SELECT value FROM space_prefs WHERE key = 'cashWallet'", [], |r| r.get::<_, String>(0)).unwrap(), "Dinheiro em Papel");
+        // O dinheiro em papel é de gastar, como a carteira padrão: não é caixinha.
+        assert_eq!(total(&con).as_deref(), Some(r#"["Conta corrente","Dinheiro em Papel"]"#));
         let mae: String = con
             .query_row("SELECT color FROM categories WHERE name = 'Alimentação' AND category_type = 0", [], |r| r.get(0))
             .unwrap();
@@ -276,12 +289,25 @@ mod testes {
                 ("Reserva de Emergência".into(), "emergency".into(), false),
             ]
         );
+        assert_eq!(total(&con).as_deref(), Some(r#"["Carteira de Bia","Trocados"]"#));
         let cor: String = con.query_row("SELECT color FROM categories WHERE name = 'Padaria' AND category_type = 0", [], |r| r.get(0)).unwrap();
         assert_eq!(cor, "255:1:2:3");
         let antes = contar(&con, "change_log");
         assert!(garantir(&mut con).unwrap().is_empty());
         assert_eq!(contar(&con, "change_log"), antes);
         assert_eq!(contar(&con, "categories"), CATEGORIAS.len() as i64);
+    }
+
+    fn total(con: &Connection) -> Option<String> {
+        con.query_row("SELECT value FROM space_prefs WHERE key = 'totalWallets'", [], |r| r.get(0)).optional().unwrap()
+    }
+
+    #[test]
+    fn a_escolha_do_total_que_ja_existe_fica() {
+        let (_d, mut con) = banco();
+        con.execute("INSERT INTO space_prefs (key, value) VALUES ('totalWallets', '[\"Só Esta\"]')", []).unwrap();
+        garantir(&mut con).unwrap();
+        assert_eq!(total(&con).as_deref(), Some(r#"["Só Esta"]"#));
     }
 
     #[test]

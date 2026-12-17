@@ -48,7 +48,7 @@ Cada usuário grava só no próprio espaço (o primeiro dos seus escopos) e no `
 
 ## O que todo espaço tem
 
-Ao abrir os bancos, o servidor confere cada espaço de pessoa (não o `global`) e cria só o que falta, registrado no histórico como `servidor`: as categorias da Dinzo como o app cria num banco novo (`dinzoDefaultCategories`; a lista do Rust, em `server/api/src/padroes.rs`, tem um teste que a compara com a do app), a carteira padrão, a do dinheiro em papel (marcada em `cashWallet`), a reserva de emergência e a de investir. O que já existe fica como está; uma dessas carteiras arquivada volta na próxima vez.
+Ao abrir os bancos, o servidor confere cada espaço de pessoa (não o `global`) e cria só o que falta, registrado no histórico como `servidor`: as categorias da Dinzo como o app cria num banco novo (`dinzoDefaultCategories`; a lista do Rust, em `server/api/src/padroes.rs`, tem um teste que a compara com a do app), a carteira padrão, a do dinheiro em papel (marcada em `cashWallet`), a reserva de emergência e a de investir. Sem carteiras escolhidas para o total (`totalWallets`), escolhe a padrão e a do dinheiro em papel: as duas são dinheiro de gastar, não caixinha. O que já existe fica como está; uma dessas carteiras arquivada volta na próxima vez.
 
 ## Dinzo
 

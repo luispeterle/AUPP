@@ -56,9 +56,12 @@ void main() {
       await SpacePrefs.load();
       await PortablePrefs.setString(PreferencesKeys.people, '{"b":2}');
       await PortablePrefs.setBool(PreferencesKeys.disguiseEnabled, false);
-      // Besides the server's own (the paper money wallet).
-      final home = await ApiSql.forSpace('eu')
-          .query('space_prefs', where: "key != 'cashWallet'", orderBy: 'key');
+      // Besides the server's own (the paper money wallet, in the total).
+      final home = await ApiSql.forSpace('eu').query(
+        'space_prefs',
+        where: "key NOT IN ('cashWallet', 'totalWallets')",
+        orderBy: 'key',
+      );
       expect(
         {for (final r in home) r['key']: r['value']},
         {
@@ -67,8 +70,10 @@ void main() {
         },
       );
       expect(
-        await ApiSql.forSpace('p-outra')
-            .query('space_prefs', where: "key != 'cashWallet'"),
+        await ApiSql.forSpace('p-outra').query(
+          'space_prefs',
+          where: "key NOT IN ('cashWallet', 'totalWallets')",
+        ),
         isEmpty,
       );
       expect(PortablePrefs.getString(PreferencesKeys.people), '{"b":2}');
@@ -110,8 +115,10 @@ void main() {
       final global = await ApiSql.forSpace('global').query('space_prefs');
       expect(global.single['value'], '{"c":3}');
       expect(
-        await ApiSql.forSpace('eu')
-            .query('space_prefs', where: "key != 'cashWallet'"),
+        await ApiSql.forSpace('eu').query(
+          'space_prefs',
+          where: "key NOT IN ('cashWallet', 'totalWallets')",
+        ),
         isEmpty,
       );
       expect(PortablePrefs.getShared(PreferencesKeys.people), '{"c":3}');
