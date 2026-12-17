@@ -49,14 +49,32 @@ void main() {
         await FamiliaApi.adicionarCompra(n);
       }
     });
+    // A phone-tall screen: the whole list fits in the sheet.
+    t.view.physicalSize = const Size(800, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
     await t.pumpWidget(app());
     await esperar(t, () => find.text('e mais 2').evaluate().isNotEmpty);
     expect(find.text('a'), findsOneWidget);
     expect(find.text('f'), findsNothing);
 
+    // Only the checkbox marks: a tap on the name does nothing.
     await t.tap(find.text('a'));
+    await t.runAsync(() => Future.delayed(const Duration(milliseconds: 300)));
+    await t.pump();
+    expect(find.text('a'), findsOneWidget);
+    final caixa = find.descendant(
+      of: find.byKey(const ValueKey('marcar a')),
+      matching: find.byType(Checkbox),
+    );
+    // A hit beside the box, not on it, still marks.
+    await t.tapAt(
+      t.getTopLeft(find.byKey(const ValueKey('marcar a'))) + const Offset(4, 4),
+    );
+    expect(caixa, findsOneWidget);
     await esperar(t, () => find.text('a').evaluate().isEmpty);
 
+    // Enter adds and clears the field; "Pronto" adds what is still typed.
     await t.tap(find.byIcon(Icons.add));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'Pão');
@@ -64,17 +82,28 @@ void main() {
     await t.runAsync(() => Future.delayed(const Duration(milliseconds: 300)));
     await t.pump();
     expect(find.widgetWithText(TextField, 'Pão'), findsNothing);
+    await t.enterText(find.byType(TextField), 'Leite');
     await t.tap(find.text('Pronto'));
+    await t.runAsync(() => Future.delayed(const Duration(milliseconds: 300)));
     await t.pumpAndSettle();
     final todos = await t.runAsync(FamiliaApi.listarCompras);
-    expect(todos!.map((i) => i.nome), contains('Pão'));
+    expect(todos!.map((i) => i.nome), containsAll(['Pão', 'Leite']));
 
     await t.tap(find.text('Compras'));
     await esperar(t, () => find.byType(BottomSheet).evaluate().isNotEmpty);
     await esperar(t, () => find.text('Pão').evaluate().isNotEmpty);
     expect(find.text('a'), findsOneWidget); // comprado, riscado no fim
     await t.pumpAndSettle();
+
+    // Clearing asks first; "Cancelar" keeps the bought items.
     await t.tap(find.byTooltip('Limpar comprados'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cancelar'));
+    await t.pumpAndSettle();
+    expect(find.text('a'), findsOneWidget);
+    await t.tap(find.byTooltip('Limpar comprados'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Limpar'));
     await esperar(t, () => find.text('a').evaluate().isEmpty);
     final depois = await t.runAsync(FamiliaApi.listarCompras);
     expect(depois!.where((i) => i.comprado), isEmpty);

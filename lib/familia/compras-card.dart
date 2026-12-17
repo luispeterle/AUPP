@@ -50,12 +50,9 @@ class ComprasCard extends StatelessWidget {
               child: Column(
                 children: [
                   for (final i in itens)
-                    CheckboxListTile(
-                      dense: true,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      value: false,
-                      title: Text(i.nome),
-                      onChanged: (_) async {
+                    CompraLinha(
+                      item: i,
+                      onMarcar: (_) async {
                         if (await mudarNoServidor(
                           context,
                           () => FamiliaApi.marcarCompra(i.id, true),
