@@ -363,6 +363,42 @@ mod testes {
     }
 
     #[tokio::test]
+    async fn a_outra_pessoa_ve_a_compra_na_hora() {
+        let f = subir_familia().await;
+        let mut eu = conectar(&f.url, &f.teste).await.unwrap();
+        let mut ela = conectar(&f.url, &f.outra).await.unwrap();
+        pedir(&mut eu, 1, "eu", "compras.adicionar", json!({"nome": "Arroz"})).await;
+        resposta(&mut eu, 1).await;
+        let aviso = esperar(&mut ela, |v| v["ev"] == "mudou").await;
+        assert_eq!(aviso, json!({"ev": "mudou", "s": "p-outro", "t": ["familia"]}));
+        pedir(&mut ela, 2, "p-outro", "compras.listar", json!({})).await;
+        let r = resposta(&mut ela, 2).await;
+        assert_eq!(r["r"]["itens"][0]["nome"], "Arroz");
+        assert_eq!(r["r"]["itens"][0]["por"], "teste");
+    }
+
+    #[tokio::test]
+    async fn duas_pessoas_ao_mesmo_tempo_nao_perdem_itens() {
+        let f = subir_familia().await;
+        let mut eu = conectar(&f.url, &f.teste).await.unwrap();
+        let mut ela = conectar(&f.url, &f.outra).await.unwrap();
+        for i in 0..10u64 {
+            pedir(&mut eu, i, "eu", "compras.adicionar", json!({"nome": format!("eu {i}")})).await;
+            pedir(&mut ela, i, "p-outro", "compras.adicionar", json!({"nome": format!("ela {i}")})).await;
+        }
+        // As respostas vêm fora de ordem: só contar as 10 de cada um.
+        for ws in [&mut eu, &mut ela] {
+            for _ in 0..10 {
+                let r = esperar(ws, |v| v.get("id").is_some()).await;
+                assert!(r.get("r").is_some(), "{r}");
+            }
+        }
+        pedir(&mut eu, 99, "eu", "compras.listar", json!({})).await;
+        let r = resposta(&mut eu, 99).await;
+        assert_eq!(r["r"]["itens"].as_array().unwrap().len(), 20);
+    }
+
+    #[tokio::test]
     async fn pedido_ping_responde_pong() {
         let s = subir().await;
         let mut ws = conectar(&s.url, &s.token).await.unwrap();
