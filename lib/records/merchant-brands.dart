@@ -89,6 +89,11 @@ class MerchantBrands {
     return null;
   }
 
+  /// The brand a name says ("Anthropic", "CLOUDFLARE"), for what is not a
+  /// record: subscriptions.
+  static MerchantBrand? ofText(String text) =>
+      text.isEmpty ? null : _brandOfText(text);
+
   /// [title] without the store that [bankText] names: "Shopee - Cabide"
   /// bought at "SHOPEE *REALCABIDES" is "Cabide", the logo says the rest.
   /// Unchanged when the bank names no such store, so the logo never depends

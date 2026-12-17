@@ -1,10 +1,8 @@
+import 'package:aupp/dashboard/proximos.dart';
 import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/people/view-wallets.dart';
 import 'package:aupp/accounts/money-accounts.dart';
-import 'package:aupp/fiscal/fiscal-engine.dart';
-import 'package:aupp/fiscal/fiscal-page.dart';
-import 'package:aupp/fiscal/fiscal-store.dart';
 
 import 'dart:async';
 import 'dart:math' show max;
@@ -100,20 +98,20 @@ class DashboardPageState extends State<DashboardPage> {
   double _freePending = 0;
 
   /// Boleto / Pix occurrences still to pay this month or in the next
-  /// [_billsDays] days ([_inBillsWindow]; a [Record.billingTags]
+  /// [_billsDays] days ([naJanela]; a [Record.billingTags]
   /// recurrence, or any with a code pasted).
   List<Record> _duePayments = [];
 
-  /// Each company with its taxes due this month (last month's) and the
-  /// current month's so far.
-  List<(String, FiscalMonth, FiscalMonth)> _taxes = [];
+  /// The estimates still to pay in the same window ([estimativasNaJanela]),
+  /// the company's taxes among them; not the ones already a boleto above.
+  List<Record> _estimativas = [];
 
   /// Of those (and the stored ones of today), what is due today or overdue
   /// up to [_billsDays] days and not marked "Já paguei": the red alert.
   List<Record> _dueNow = [];
 
   /// "Próximas faturas" only shows what is due this soon.
-  static const _billsDays = 7;
+  static const _billsDays = Proximos.dias;
 
   /// The family's things (reminders, mood, shopping list), from the server.
   InicioFamilia? _familia;
@@ -295,28 +293,21 @@ class DashboardPageState extends State<DashboardPage> {
     // What is paid already leaves the list.
     final duePayments = bills
         .where((r) => !r.markedPaid && _daysUntil(r.dateTime) >= 0)
-        .where((r) => _inBillsWindow(r.dateTime))
+        .where((r) => naJanela(r.dateTime, now))
         .toList();
     final dueNow = bills.where((r) {
       final days = _daysUntil(r.dateTime);
       return !r.markedPaid && days <= 0 && days >= -_billsDays;
     }).toList();
 
-    final taxes = <(String, FiscalMonth, FiscalMonth)>[];
-    for (final company in MoneyAccounts.companies()) {
-      if (!company.fiscal.isSetUp) continue;
-      final loaded = await FiscalStore.load(company);
-      final now = FiscalStore.currentMonth;
-      taxes.add((
-        company.name,
-        loaded.engine.month(now.add(-1)),
-        loaded.engine.month(now),
-      ));
-    }
+    final estimativas = estimativasNaJanela(
+      upcoming,
+      now,
+    ).where((r) => !duePayments.contains(r)).toList();
 
     if (!mounted) return;
     setState(() {
-      _taxes = taxes;
+      _estimativas = estimativas;
       _duePayments = duePayments;
       _dueNow = dueNow;
       _month = month;
@@ -689,7 +680,7 @@ class DashboardPageState extends State<DashboardPage> {
         const <ActiveSubscription>[];
     if (!dinzo &&
         _duePayments.isEmpty &&
-        _taxes.isEmpty &&
+        _estimativas.isEmpty &&
         subs.isEmpty &&
         familia == null) {
       return const SizedBox.shrink();
@@ -697,15 +688,15 @@ class DashboardPageState extends State<DashboardPage> {
     final bills =
         (_data?.upcomingBills(person: PersonView.current) ??
                 const <UpcomingBill>[])
-            .where((b) => _inBillsWindow(b.dueDate))
+            .where((b) => naJanela(b.dueDate, today))
             .toList();
     final theme = Theme.of(context);
     final outros = familia?.outros ?? const <Pessoa>[];
     final rows = <(DateTime, Widget)>[
       for (final r in _duePayments) (r.dateTime, _buildDuePayment(r)),
       for (final b in bills) (b.dueDate, _buildCardBill(b)),
-      for (final t in _taxes) (t.$2.due, _buildTax(t)),
-      for (final sub in subs)
+      for (final r in _estimativas) (r.dateTime, _buildEstimativa(r)),
+      for (final sub in assinaturasNaJanela(subs, _estimativas, today))
         (sub.nextCharge(today) ?? DateTime(9999), _buildSubscription(sub)),
       for (final l in familia?.lembretes ?? const <Lembrete>[])
         (
@@ -753,15 +744,6 @@ class DashboardPageState extends State<DashboardPage> {
         ],
       ),
     );
-  }
-
-  /// "Próximas faturas" shows the rest of the month, or the next
-  /// [_billsDays] days when they go into the next month (on the 29th, what
-  /// is due on the 3rd).
-  static bool _inBillsWindow(DateTime due) {
-    final now = DateTime.now();
-    return _daysUntil(due) <= _billsDays ||
-        (due.year == now.year && due.month == now.month);
   }
 
   Widget _buildCardBill(UpcomingBill b) {
@@ -831,6 +813,27 @@ class DashboardPageState extends State<DashboardPage> {
         }
         await _openOccurrence(r);
       },
+    );
+  }
+
+  /// An estimate still to pay (the rent, the company's taxes): opens it.
+  Widget _buildEstimativa(Record r) {
+    final theme = Theme.of(context);
+    final title = r.title == null || r.title!.trim().isEmpty
+        ? r.category?.name ?? 'Estimativa'
+        : r.title!;
+    return ListTile(
+      leading: const CircleAvatar(
+        radius: 16,
+        child: Icon(Icons.event_note, size: 16),
+      ),
+      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text('${_dueLabel(r.dateTime)} · estimativa'),
+      trailing: Text(
+        _money(-(r.value ?? 0)),
+        style: theme.textTheme.titleMedium,
+      ),
+      onTap: () => _openOccurrence(r),
     );
   }
 
@@ -1167,30 +1170,6 @@ class DashboardPageState extends State<DashboardPage> {
   }
 
   /// A company's tax due this month, with the preview of the next one.
-  Widget _buildTax((String, FiscalMonth, FiscalMonth) tax) {
-    final (name, due, current) = tax;
-    return ListTile(
-      leading: const Icon(Icons.account_balance_outlined),
-      title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        '${_dueLabel(due.due)} · ${due.month.label}\n'
-        'Prévia de ${current.month.label}: ${_money(current.taxes)}',
-      ),
-      isThreeLine: true,
-      trailing: Text(
-        _money(due.taxes),
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-      onTap: () async {
-        await Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => FiscalPage(companyName: name)),
-        );
-        _loadLocal();
-      },
-    );
-  }
-
   Widget _buildSubscription(ActiveSubscription s) {
     final next = s.nextCharge(DateTime.now());
     return ListTile(
