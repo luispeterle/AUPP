@@ -407,7 +407,9 @@ mod testes {
         let mut ws = conectar(&f.url, &f.teste).await.unwrap();
         pedir(&mut ws, 1, "eu", "familia.pessoas", json!({})).await;
         let r = resposta(&mut ws, 1).await;
-        assert_eq!(r["r"], json!({"eu": "teste", "nome": "Teste", "outros": [{"usuario": "outra", "nome": "Outra"}]}));
+        assert_eq!((&r["r"]["eu"], &r["r"]["nome"]), (&json!("teste"), &json!("Teste")));
+        assert_eq!(r["r"]["outros"][0]["usuario"], "outra");
+        assert_eq!(r["r"]["outros"][0]["nome"], "Outra");
     }
 
     #[tokio::test]

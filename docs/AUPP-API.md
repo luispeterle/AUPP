@@ -11,7 +11,7 @@ O banco do AUPP mora num servidor em Rust (`server/api`, binário `aupp-api`) ne
 | Um banco por espaço | `~/.local/share/aupp-api/bancos/<espaço>.db` |
 | Sessões | `~/.local/share/aupp-api/servidor.db` |
 | Usuários | `~/.local/share/aupp-api/usuarios.json` (o mesmo formato de `private/web_users.json`) |
-| Serviços do systemd | `aupp-api` (porta 7450, só em 127.0.0.1) e `aupp-api-tunel` |
+| Serviços do systemd | `aupp-api` (porta 7450, só em 127.0.0.1), `aupp-api-tunel` e `aupp-api-bandeja` (o ícone do AUPP na bandeja, `aupp-api --bandeja`, com a sessão gráfica: pasta dos bancos, reiniciar e parar o servidor) |
 | Certificado e credenciais do túnel | `~/.config/aupp/segredos/cloudflared/` (`cert.pem`, `aupp-api.json`) |
 | Endereço público | `API_HOST` em `private/sync.env` |
 
@@ -65,14 +65,15 @@ A sincronização nunca apaga um lançamento porque a transação sumiu da Dinzo
 
 ## Família
 
-Quem tem o escopo `global` em `usuarios.json` é família, e tudo o que é de todos mora no espaço `global` (um banco só dele, que o servidor cria quando alguém tem o escopo; o agendador só faz o backup dele): a família e quem é quem na Dinzo (`pessoas`). Ao criar, o servidor leva para lá essas chaves de onde estavam. Sem `global`, a família é quem divide um espaço (fora `dinzo`), no primeiro que a pessoa divide com alguém. Os escopos valem como estão no arquivo: dar ou tirar um espaço não pede para entrar de novo. O nome que aparece no app é o `nome` do usuário no arquivo (sem ele, o usuário com maiúscula). Os métodos não usam o espaço do pedido: tudo fica nas `space_prefs` do espaço da família (`familia:lembretes`, `familia:compras`, `familia:humor`), e cada mudança avisa os aparelhos com a tabela `familia`. Código em `server/api/src/familia/`.
+Quem tem o escopo `global` em `usuarios.json` é família, e tudo o que é de todos mora no espaço `global` (um banco só dele, que o servidor cria quando alguém tem o escopo; o agendador só faz o backup dele): a família e quem é quem na Dinzo (`pessoas`). Ao criar, o servidor leva para lá essas chaves de onde estavam. Sem `global`, a família é quem divide um espaço (fora `dinzo`), no primeiro que a pessoa divide com alguém. Os escopos valem como estão no arquivo: dar ou tirar um espaço não pede para entrar de novo. O nome que aparece no app é o `nome` do usuário no arquivo (sem ele, o usuário com maiúscula). Os métodos não usam o espaço do pedido: tudo fica nas `space_prefs` do espaço da família (`familia:lembretes`, `familia:compras`, `familia:humor`, `familia:perfis`), e cada mudança avisa os aparelhos com a tabela `familia`. Código em `server/api/src/familia/`.
 
 | Método | O quê |
 |---|---|
-| `familia.pessoas`, `familia.inicio` | quem é a família; tudo o que o Início mostra num pedido |
+| `familia.pessoas`, `familia.inicio` | quem é a família, cada um com o emoji e a cor do perfil (`familia.pessoas` traz também as `opcoes`); tudo o que o Início mostra num pedido |
+| `familia.perfil` (`emoji`, `cor`) | o perfil de quem pede (`familia:perfis`): emoji vazio volta à inicial, cor é uma das `opcoes`; sem escolher, cada um tem uma cor pela ordem dos usuários |
 | `lembretes.listar`, `salvar`, `feito`, `apagar`, `dias` | os do usuário e os compartilhados com ele; `feito` devolve como era, para desfazer com `salvar`; `dias` é para o widget do calendário |
-| `compras.listar`, `adicionar`, `marcar`, `apagar`, `mover`, `limpar` | os itens de uma lista (`lista`; sem ela, o Mercado); `listar` traz também as listas com quantos itens abertos |
-| `compras.nova_lista`, `renomear_lista`, `apagar_lista` | as listas do casal (`familia:compras:listas`); o Mercado é a de sempre, a do Início, e não se apaga |
+| `compras.listar`, `adicionar`, `marcar`, `editar` (`id`, `nome`), `apagar`, `mover`, `limpar` | os itens de uma lista (`lista`; sem ela, o Mercado); `listar` traz também as listas com quantos itens abertos e o `total` dos valores escritos nos nomes depois de "R$" (`todos` e o que `falta` comprar; sem valor, `null`) |
+| `compras.nova_lista`, `renomear_lista`, `apagar_lista` | as listas do casal (`familia:compras:listas`); o Mercado é a de sempre, a do Início, e não se apaga. `so_minha` faz a lista ser só de quem pede (`dona`): todos veem, com o perfil dela na aba, e o app trava a lista para os outros (`travada`); o servidor só não deixa outro mudar de quem ela é, e o Mercado é de todos |
 | `humor.definir`, `humor.hoje` | o de hoje (dia de São Paulo) de cada um; os humores (número, emoji e nome) vêm do servidor em `humores`, na ordem da tela; o número gravado não muda quando entra um novo |
 
 ## Backups

@@ -9,9 +9,13 @@ cd "$(dirname "$0")/.."
 cargo build --release --manifest-path server/api/Cargo.toml
 mkdir -p "$HOME/Documents/AuppApi" "$HOME/.config/systemd/user"
 install -m755 server/api/target/release/aupp-api "$HOME/Documents/AuppApi/aupp-api"
-cp server/api/systemd/aupp-api.service server/api/systemd/aupp-api-tunel.service "$HOME/.config/systemd/user/"
+cp server/api/systemd/aupp-api.service server/api/systemd/aupp-api-tunel.service \
+  server/api/systemd/aupp-api-bandeja.service "$HOME/.config/systemd/user/"
 systemctl --user daemon-reload
 systemctl --user enable aupp-api >/dev/null 2>&1
+systemctl --user enable aupp-api-bandeja >/dev/null 2>&1
 systemctl --user restart aupp-api
+# O ícone só com sessão gráfica (por ssh, sem tela, fica para o próximo login).
+[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && systemctl --user restart aupp-api-bandeja || true
 sleep 1
 curl -fsS http://127.0.0.1:7450/v1/health >/dev/null && echo "AUPP API no ar (127.0.0.1:7450)"

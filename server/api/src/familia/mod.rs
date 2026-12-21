@@ -16,6 +16,7 @@ use crate::bancos::Erro;
 pub mod compras;
 pub mod humor;
 pub mod lembretes;
+pub mod perfil;
 
 /// O escopo da ponte da Dinzo: não é espaço de dados.
 const DINZO: &str = "dinzo";
@@ -24,6 +25,9 @@ const DINZO: &str = "dinzo";
 pub struct Pessoa {
     pub usuario: String,
     pub nome: String,
+    /// O espaço da pessoa (o primeiro dos escopos dela): o id dela na Dinzo (`pessoas`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub espaco: Option<String>,
 }
 
 fn escopos(usuarios: &Map<String, Value>, usuario: &str) -> Vec<String> {
@@ -56,7 +60,7 @@ pub fn familia(usuarios: &Map<String, Value>, usuario: &str) -> Vec<Pessoa> {
     outros.sort();
     std::iter::once(usuario)
         .chain(outros.into_iter().map(String::as_str))
-        .map(|u| Pessoa { usuario: u.to_string(), nome: nome(usuarios, u) })
+        .map(|u| Pessoa { usuario: u.to_string(), nome: nome(usuarios, u), espaco: escopos(usuarios, u).into_iter().next() })
         .collect()
 }
 
@@ -104,12 +108,38 @@ impl Contexto {
         self.pessoas.iter().map(|p| p.usuario.clone()).collect()
     }
 
+    /// Com o nome que cada um deu a si no perfil, no lugar do de `usuarios.json`.
+    fn com_perfis(&self, perfis: &perfil::Perfis) -> Contexto {
+        let pessoas = self
+            .pessoas
+            .iter()
+            .map(|p| Pessoa {
+                nome: perfis.get(&p.usuario).and_then(|x| x.nome.clone()).unwrap_or_else(|| p.nome.clone()),
+                ..p.clone()
+            })
+            .collect();
+        Contexto { usuario: self.usuario.clone(), espaco: self.espaco.clone(), pessoas, hoje: self.hoje }
+    }
+
+    pub fn espaco_de(&self, usuario: &str) -> Option<String> {
+        self.pessoas.iter().find(|p| p.usuario == usuario).and_then(|p| p.espaco.clone())
+    }
+
     pub fn nome_de(&self, usuario: &str) -> String {
         self.pessoas.iter().find(|p| p.usuario == usuario).map(|p| p.nome.clone()).unwrap_or_else(|| usuario.to_string())
     }
 
-    fn pessoas_json(&self) -> Value {
-        json!({"eu": self.usuario, "nome": self.nome_de(&self.usuario), "outros": self.pessoas.iter().filter(|p| p.usuario != self.usuario).collect::<Vec<_>>()})
+    /// Quem pede (`perfil`, e o nome para o "Bom dia") e os outros, cada um com o emoji e a cor do perfil.
+    fn pessoas_json(&self, con: &Connection) -> Result<Value, Erro> {
+        let perfis = perfil::perfis(con)?;
+        let outros: Vec<Value> =
+            self.pessoas.iter().filter(|p| p.usuario != self.usuario).map(|p| perfil::pessoa_json(&perfis, self, &p.usuario)).collect();
+        Ok(json!({
+            "eu": self.usuario,
+            "nome": self.nome_de(&self.usuario),
+            "perfil": perfil::pessoa_json(&perfis, self, &self.usuario),
+            "outros": outros,
+        }))
     }
 }
 
@@ -137,12 +167,19 @@ pub async fn pedido(estado: &Arc<Estado>, sessao: &Sessao, m: &str, a: &Value) -
 
 /// A resposta e se gravou.
 fn chamar(con: &mut Connection, ctx: &Contexto, m: &str, a: &Value) -> Result<(Value, bool), Erro> {
+    let ctx = &ctx.com_perfis(&perfil::perfis(con)?);
     match m.split('.').next().unwrap_or("") {
         "compras" => compras::chamar(con, ctx, m, a),
         "lembretes" => lembretes::chamar(con, ctx, m, a),
         "humor" => humor::chamar(con, ctx, m, a),
         _ => match m {
-            "familia.pessoas" => Ok((ctx.pessoas_json(), false)),
+            "familia.pessoas" => {
+                let mut v = ctx.pessoas_json(con)?;
+                v["opcoes"] = perfil::opcoes_json();
+                Ok((v, false))
+            }
+            "familia.perfil" => perfil::definir(con, ctx, a["emoji"].as_str(), a["cor"].as_str(), a["nome"].as_str())
+                .map(|_| (Value::Null, true)),
             "familia.inicio" => Ok((inicio(con, ctx)?, false)),
             _ => Err(Erro::NaoExiste(m.to_string())),
         },
@@ -157,7 +194,7 @@ pub fn inicio(con: &Connection, ctx: &Contexto) -> Result<Value, Erro> {
     let todos: Vec<lembretes::Lembrete> = ler(con, lembretes::CHAVE)?;
     let (itens, mais) = compras::do_inicio(con, COMPRAS_NO_INICIO)?;
     Ok(json!({
-        "pessoas": ctx.pessoas_json(),
+        "pessoas": ctx.pessoas_json(con)?,
         "lembretes": lembretes::proximos(&todos, ctx),
         "humor": humor::hoje_json(con, ctx)?,
         "humores": humor::opcoes_json(),
@@ -184,7 +221,7 @@ pub mod teste {
     }
 
     pub fn ctx(usuario: &str) -> Contexto {
-        let pessoas = ["ana", "bia"].map(|u| Pessoa { usuario: u.into(), nome: nome(&Map::new(), u) });
+        let pessoas = ["ana", "bia"].map(|u| Pessoa { usuario: u.into(), nome: nome(&Map::new(), u), espaco: Some(format!("p-{u}")) });
         Contexto {
             usuario: usuario.into(),
             espaco: "casa-x".into(),

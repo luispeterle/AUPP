@@ -43,6 +43,7 @@ import 'package:aupp/services/home-widget-service.dart';
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/familia/compras-card.dart';
 import 'package:aupp/familia/familia-api.dart';
+import 'package:aupp/familia/perfil.dart';
 import 'package:aupp/familia/humor-card.dart';
 import 'package:aupp/familia/lembretes-page.dart';
 
@@ -555,7 +556,16 @@ class DashboardPageState extends State<DashboardPage> {
                     ],
                   ),
                 ),
-                _walletsButton(shadow),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_familia?.eu case final eu?) ...[
+                      _perfilButton(eu),
+                      const SizedBox(height: 12),
+                    ],
+                    _walletsButton(shadow),
+                  ],
+                ),
               ],
             ),
           ),
@@ -563,6 +573,28 @@ class DashboardPageState extends State<DashboardPage> {
       ),
     );
   }
+
+  /// Who is logged in, by the profile's mark: edits it (mark and name), for
+  /// the whole app.
+  Widget _perfilButton(Pessoa eu) => Padding(
+    padding: const EdgeInsets.only(left: 12),
+    child: InkWell(
+      customBorder: const CircleBorder(),
+      onTap: () async {
+        if (await editarPerfil(context)) _loadFamilia();
+      },
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.withValues(alpha: 0.7)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(2),
+          child: AvatarPessoa(pessoa: eu, tamanho: 38),
+        ),
+      ),
+    ),
+  );
 
   /// The wallets live here instead of the bottom bar: a frosted round button
   /// over the picture.

@@ -1,12 +1,14 @@
 //! As listas de compras do casal (`familia:compras`, os nomes em `familia:compras:listas`). O Mercado é a lista de
 //! sempre (a do Início, não sai); as outras o casal cria. Em cada uma, os não comprados na ordem em que entraram,
-//! depois os comprados.
+//! depois os comprados. Uma lista pode ser só de uma pessoa: todos veem, com o emoji dela na aba, e só ela mexe
+//! (a trava é da tela; o servidor só não deixa outro mudar de quem ela é).
 
 use chrono::Utc;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::perfil::{self, Perfis};
 use super::{Contexto, gravar, ler, novo_id};
 use crate::bancos::Erro;
 
@@ -40,13 +42,16 @@ impl Item {
 pub struct Lista {
     pub id: String,
     pub nome: String,
+    /// De quem é, quando é só de uma pessoa.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dona: Option<String>,
 }
 
 /// As listas, o Mercado primeiro.
 fn listas(con: &Connection) -> Result<Vec<Lista>, Erro> {
     let mut v: Vec<Lista> = ler(con, LISTAS)?;
     if !v.iter().any(|l| l.id == MERCADO) {
-        v.insert(0, Lista { id: MERCADO.into(), nome: "Mercado".into() });
+        v.insert(0, Lista { id: MERCADO.into(), nome: "Mercado".into(), dona: None });
     }
     Ok(v)
 }
@@ -60,38 +65,59 @@ fn nome_limpo(nome: &str) -> Result<&str, Erro> {
     if nome.is_empty() { Err(Erro::Argumento("nome".into())) } else { Ok(nome) }
 }
 
-/// As listas para as abas, com quantos itens não comprados cada uma tem.
-pub fn listas_json(con: &Connection) -> Result<Value, Erro> {
+/// As listas para as abas, com quantos itens não comprados cada uma tem; a de uma pessoa só, com o perfil dela
+/// (`dona`) e `travada` para os outros.
+pub fn listas_json(con: &Connection, ctx: &Contexto, perfis: &Perfis) -> Result<Value, Erro> {
     let itens: Vec<Item> = ler(con, CHAVE)?;
     Ok(listas(con)?
         .into_iter()
         .map(|l| {
             let abertos = itens.iter().filter(|i| !i.comprado && i.de(&l.id)).count();
-            json!({"id": l.id, "nome": l.nome, "abertos": abertos})
+            let mut v = json!({"id": l.id, "nome": l.nome, "abertos": abertos});
+            if let Some(dona) = &l.dona {
+                v["dona"] = perfil::pessoa_json(perfis, ctx, dona);
+                v["travada"] = json!(*dona != ctx.usuario);
+            }
+            v
         })
         .collect())
 }
 
-/// A lista nova, ou a que já tem esse nome.
-pub fn nova_lista(con: &Connection, nome: &str) -> Result<String, Erro> {
+/// O dono que [so_minha] pede para a lista: o Mercado é de todos; a de outra pessoa ninguém muda.
+fn dona(ctx: &Contexto, id: &str, atual: Option<&str>, so_minha: bool) -> Result<Option<String>, Erro> {
+    if atual.is_some_and(|d| d != ctx.usuario) {
+        return Err(Erro::Negado);
+    }
+    if !so_minha {
+        return Ok(None);
+    }
+    if id == MERCADO { Err(Erro::Negado) } else { Ok(Some(ctx.usuario.clone())) }
+}
+
+/// A lista nova (só de quem pede, com [so_minha]), ou a que já tem esse nome.
+pub fn nova_lista(con: &Connection, ctx: &Contexto, nome: &str, so_minha: bool) -> Result<String, Erro> {
     let nome = nome_limpo(nome)?;
     let mut v = listas(con)?;
     if let Some(l) = v.iter().find(|l| l.nome.to_lowercase() == nome.to_lowercase()) {
         return Ok(l.id.clone());
     }
     let id = novo_id();
-    v.push(Lista { id: id.clone(), nome: nome.to_string() });
+    v.push(Lista { id: id.clone(), nome: nome.to_string(), dona: dona(ctx, &id, None, so_minha)? });
     gravar(con, LISTAS, &v)?;
     Ok(id)
 }
 
-pub fn renomear_lista(con: &Connection, id: &str, nome: &str) -> Result<(), Erro> {
+/// Muda o nome e, com [so_minha], se é só de quem pede.
+pub fn renomear_lista(con: &Connection, ctx: &Contexto, id: &str, nome: &str, so_minha: Option<bool>) -> Result<(), Erro> {
     let nome = nome_limpo(nome)?;
     let mut v = listas(con)?;
     if v.iter().any(|l| l.id != id && l.nome.to_lowercase() == nome.to_lowercase()) {
         return Err(Erro::JaExiste(nome.to_string()));
     }
     let Some(l) = v.iter_mut().find(|l| l.id == id) else { return Err(Erro::NaoExiste(format!("lista {id}"))) };
+    if let Some(so_minha) = so_minha {
+        l.dona = dona(ctx, id, l.dona.as_deref(), so_minha)?;
+    }
     l.nome = nome.to_string();
     gravar(con, LISTAS, &v)
 }
@@ -117,6 +143,25 @@ pub fn listar(con: &Connection, lista: &str) -> Result<Vec<Item>, Erro> {
         (comprado_a, _) => comprado_a.cmp(&b.comprado),
     });
     Ok(itens)
+}
+
+/// O valor escrito no nome, depois de "R$" ("Mapa · R$ 2.400,50" é 2400,5).
+pub fn valor(nome: &str) -> Option<f64> {
+    let resto = nome[nome.find("R$")? + 2..].trim_start();
+    let numero: String = resto.chars().take_while(|c| c.is_ascii_digit() || *c == '.' || *c == ',').collect();
+    let numero = numero.trim_end_matches(['.', ',']).replace('.', "").replace(',', ".");
+    numero.parse().ok()
+}
+
+/// A soma dos valores escritos nos itens (`todos`) e a dos que faltam comprar (`falta`); sem nenhum valor, `null`.
+pub fn total_json(itens: &[Item]) -> Value {
+    let com: Vec<(f64, bool)> = itens.iter().filter_map(|i| valor(&i.nome).map(|v| (v, i.comprado))).collect();
+    if com.is_empty() {
+        return Value::Null;
+    }
+    let todos: f64 = com.iter().map(|(v, _)| v).sum();
+    let falta: f64 = com.iter().filter(|(_, c)| !c).map(|(v, _)| v).sum();
+    json!({"todos": todos, "falta": falta})
 }
 
 /// O Mercado no Início: as [n] primeiras na ordem da lista, a marcada riscada no mesmo lugar até limpar, e quantas
@@ -162,6 +207,12 @@ pub fn marcar(con: &Connection, id: &str, comprado: bool) -> Result<(), Erro> {
     mudar(con, id, |itens, i| itens[i].comprado = comprado)
 }
 
+/// Muda o nome do item.
+pub fn editar(con: &Connection, id: &str, nome: &str) -> Result<(), Erro> {
+    let nome = nome_limpo(nome)?.to_string();
+    mudar(con, id, |itens, i| itens[i].nome = nome)
+}
+
 pub fn apagar(con: &Connection, id: &str) -> Result<(), Erro> {
     mudar(con, id, |itens, i| {
         itens.remove(i);
@@ -186,14 +237,25 @@ pub fn chamar(con: &Connection, ctx: &Contexto, m: &str, a: &Value) -> Result<(V
     let id = || texto("id");
     let lista = || a["lista"].as_str().unwrap_or(MERCADO).to_string();
     match m {
-        "compras.listar" => Ok((json!({"itens": listar(con, &lista())?, "listas": listas_json(con)?}), false)),
+        "compras.listar" => {
+            let perfis = perfil::perfis(con)?;
+            let listas = listas_json(con, ctx, &perfis)?;
+            let itens = listar(con, &lista())?;
+            let total = total_json(&itens);
+            Ok((json!({"itens": itens, "listas": listas, "total": total, "eu": perfil::pessoa_json(&perfis, ctx, &ctx.usuario)}), false))
+        }
         "compras.adicionar" => Ok((json!({"id": adicionar(con, ctx, &texto("nome"), &lista())?}), true)),
         "compras.marcar" => marcar(con, &id(), a["comprado"].as_bool().unwrap_or(true)).map(|_| (Value::Null, true)),
+        "compras.editar" => editar(con, &id(), &texto("nome")).map(|_| (Value::Null, true)),
         "compras.apagar" => apagar(con, &id()).map(|_| (Value::Null, true)),
         "compras.mover" => mover(con, &id(), &lista()).map(|_| (Value::Null, true)),
         "compras.limpar" => limpar(con, &lista()).map(|_| (Value::Null, true)),
-        "compras.nova_lista" => Ok((json!({"id": nova_lista(con, &texto("nome"))?}), true)),
-        "compras.renomear_lista" => renomear_lista(con, &id(), &texto("nome")).map(|_| (Value::Null, true)),
+        "compras.nova_lista" => {
+            Ok((json!({"id": nova_lista(con, ctx, &texto("nome"), a["so_minha"].as_bool().unwrap_or(false))?}), true))
+        }
+        "compras.renomear_lista" => {
+            renomear_lista(con, ctx, &id(), &texto("nome"), a["so_minha"].as_bool()).map(|_| (Value::Null, true))
+        }
         "compras.apagar_lista" => apagar_lista(con, &id()).map(|_| (Value::Null, true)),
         _ => Err(Erro::NaoExiste(m.to_string())),
     }
@@ -240,6 +302,36 @@ mod testes {
         marcar(&con, &a, true).unwrap();
         limpar(&con, MERCADO).unwrap();
         assert_eq!(nomes(&con), [("Feijão".to_string(), false)]);
+    }
+
+    #[test]
+    fn editar_muda_o_nome() {
+        let con = banco();
+        let a = adicionar(&con, &ctx("ana"), "Leite", MERCADO).unwrap();
+        editar(&con, &a, " Leite integral ").unwrap();
+        assert_eq!(nomes(&con), [("Leite integral".to_string(), false)]);
+        assert_eq!(editar(&con, &a, " ").unwrap_err().codigo(), "argumento");
+        assert_eq!(editar(&con, "nada", "x").unwrap_err().codigo(), "nao_existe");
+    }
+
+    #[test]
+    fn valor_do_nome() {
+        assert_eq!(valor("Mapa · R$ 2.400"), Some(2400.0));
+        assert_eq!(valor("Tag R$12,50"), Some(12.5));
+        assert_eq!(valor("Algo · R$ 1.234,56."), Some(1234.56));
+        assert_eq!(valor("Leite"), None);
+        assert_eq!(valor("R$ caro"), None);
+    }
+
+    #[test]
+    fn total_de_tudo_e_do_que_falta() {
+        let con = banco();
+        assert_eq!(total_json(&listar(&con, MERCADO).unwrap()), Value::Null);
+        let a = adicionar(&con, &ctx("ana"), "Pneu · R$ 400", MERCADO).unwrap();
+        adicionar(&con, &ctx("ana"), "Óleo · R$ 50,50", MERCADO).unwrap();
+        adicionar(&con, &ctx("ana"), "Leite", MERCADO).unwrap();
+        marcar(&con, &a, true).unwrap();
+        assert_eq!(total_json(&listar(&con, MERCADO).unwrap()), json!({"todos": 450.5, "falta": 50.5}));
     }
 
     #[test]
@@ -296,7 +388,7 @@ mod testes {
     #[test]
     fn cada_lista_com_os_seus_itens() {
         let con = banco();
-        let farmacia = nova_lista(&con, "Farmácia").unwrap();
+        let farmacia = nova_lista(&con, &ctx("ana"), "Farmácia", false).unwrap();
         adicionar(&con, &ctx("ana"), "Leite", MERCADO).unwrap();
         let a = adicionar(&con, &ctx("ana"), "Sabão", MERCADO).unwrap();
         let b = adicionar(&con, &ctx("ana"), "Sabão", &farmacia).unwrap();
@@ -307,14 +399,14 @@ mod testes {
         assert_eq!(da(&farmacia), ["Sabão", "Dipirona"]);
         // O Início é só o Mercado.
         assert_eq!(do_inicio(&con, 5).unwrap().0.len(), 2);
-        let l = listas_json(&con).unwrap();
+        let l = listas_json(&con, &ctx("ana"), &Perfis::new()).unwrap();
         assert_eq!(l, json!([{"id": MERCADO, "nome": "Mercado", "abertos": 2}, {"id": farmacia, "nome": "Farmácia", "abertos": 2}]));
     }
 
     #[test]
     fn limpar_e_so_da_lista_aberta() {
         let con = banco();
-        let casa = nova_lista(&con, "Casa").unwrap();
+        let casa = nova_lista(&con, &ctx("ana"), "Casa", false).unwrap();
         let a = adicionar(&con, &ctx("ana"), "Arroz", MERCADO).unwrap();
         let b = adicionar(&con, &ctx("ana"), "Lâmpada", &casa).unwrap();
         marcar(&con, &a, true).unwrap();
@@ -327,7 +419,7 @@ mod testes {
     #[test]
     fn mover_para_outra_lista() {
         let con = banco();
-        let farmacia = nova_lista(&con, "Farmácia").unwrap();
+        let farmacia = nova_lista(&con, &ctx("ana"), "Farmácia", false).unwrap();
         let a = adicionar(&con, &ctx("ana"), "Dipirona", MERCADO).unwrap();
         mover(&con, &a, &farmacia).unwrap();
         assert!(nomes(&con).is_empty());
@@ -340,19 +432,42 @@ mod testes {
     #[test]
     fn lista_nova_renomeia_e_apaga_com_os_itens() {
         let con = banco();
-        assert_eq!(nova_lista(&con, " ").unwrap_err().codigo(), "argumento");
-        let a = nova_lista(&con, "Presentes").unwrap();
-        assert_eq!(nova_lista(&con, " presentes ").unwrap(), a);
-        assert_eq!(renomear_lista(&con, &a, "Mercado").unwrap_err().codigo(), "ja_existe");
-        renomear_lista(&con, &a, "Natal").unwrap();
-        renomear_lista(&con, MERCADO, "Feira").unwrap();
+        assert_eq!(nova_lista(&con, &ctx("ana"), " ", false).unwrap_err().codigo(), "argumento");
+        let a = nova_lista(&con, &ctx("ana"), "Presentes", false).unwrap();
+        assert_eq!(nova_lista(&con, &ctx("ana"), " presentes ", false).unwrap(), a);
+        assert_eq!(renomear_lista(&con, &ctx("ana"), &a, "Mercado", None).unwrap_err().codigo(), "ja_existe");
+        renomear_lista(&con, &ctx("ana"), &a, "Natal", None).unwrap();
+        renomear_lista(&con, &ctx("ana"), MERCADO, "Feira", None).unwrap();
         adicionar(&con, &ctx("ana"), "Livro", &a).unwrap();
         adicionar(&con, &ctx("ana"), "Pão", MERCADO).unwrap();
         assert_eq!(apagar_lista(&con, MERCADO).unwrap_err().codigo(), "negado");
         apagar_lista(&con, &a).unwrap();
-        assert_eq!(listas_json(&con).unwrap(), json!([{"id": MERCADO, "nome": "Feira", "abertos": 1}]));
+        assert_eq!(listas_json(&con, &ctx("ana"), &Perfis::new()).unwrap(), json!([{"id": MERCADO, "nome": "Feira", "abertos": 1}]));
         assert_eq!(adicionar(&con, &ctx("ana"), "Livro", &a).unwrap_err().codigo(), "nao_existe");
         let todos: Vec<Item> = ler(&con, CHAVE).unwrap();
         assert_eq!(todos.len(), 1);
+    }
+
+    #[test]
+    fn lista_so_minha_todos_veem_com_o_perfil_da_dona() {
+        let con = banco();
+        let carro = nova_lista(&con, &ctx("ana"), "Carro", true).unwrap();
+        perfil::definir(&con, &ctx("ana"), Some("🦊"), None, None).unwrap();
+        let p = perfil::perfis(&con).unwrap();
+        let da_bia = listas_json(&con, &ctx("bia"), &p).unwrap();
+        assert_eq!(da_bia[1]["dona"]["emoji"], "🦊");
+        assert_eq!(da_bia[1]["travada"], true);
+        let da_ana = listas_json(&con, &ctx("ana"), &p).unwrap();
+        assert_eq!(da_ana[1]["travada"], false);
+        assert!(da_ana[0].get("dona").is_none());
+        // Só a dona muda de quem ela é; o Mercado é de todos.
+        assert_eq!(renomear_lista(&con, &ctx("bia"), &carro, "Carro", Some(false)).unwrap_err().codigo(), "negado");
+        assert_eq!(renomear_lista(&con, &ctx("ana"), MERCADO, "Mercado", Some(true)).unwrap_err().codigo(), "negado");
+        renomear_lista(&con, &ctx("ana"), &carro, "Carro", Some(false)).unwrap();
+        assert!(listas_json(&con, &ctx("bia"), &p).unwrap()[1].get("dona").is_none());
+        // Renomear sem dizer de quem mantém.
+        renomear_lista(&con, &ctx("ana"), &carro, "Carro", Some(true)).unwrap();
+        renomear_lista(&con, &ctx("ana"), &carro, "Moto", None).unwrap();
+        assert_eq!(listas_json(&con, &ctx("bia"), &p).unwrap()[1]["dona"]["usuario"], "ana");
     }
 }

@@ -1,5 +1,4 @@
 import 'package:aupp/components/ocupado.dart';
-import 'package:aupp/services/database/reload-on-data-change.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:aupp/components/known-tags.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
@@ -7,79 +6,83 @@ import 'package:aupp/fiscal/fiscal-page.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:flutter/material.dart';
 
-/// The main person's accounts and those of each company, each with a switch
-/// (what the Extrato shows), and the names and documents of each one (how
-/// the Dinzo sync tells money between own accounts). A section of the
-/// accounts page ([AccountsPage]).
-class ExtratoAccounts extends StatefulWidget {
-  const ExtratoAccounts({super.key});
-
-  @override
-  State<ExtratoAccounts> createState() => _ExtratoAccountsState();
-}
-
-class _ExtratoAccountsState extends State<ExtratoAccounts>
-    with ReloadOnDataChange<ExtratoAccounts> {
-  @override
-  Future<void> reloadData() async => await _load();
-
+/// What the Extrato shows, for the accounts page ([AccountsPage]): every
+/// bank the records have, whether it is shown, which company it belongs to
+/// (none: personal), and the names and documents of the main person and of
+/// each company (how the Dinzo sync tells money between own accounts). The
+/// page shows each bank once: in its connection's card, else under the main
+/// person or under its company.
+class ExtratoContas extends ChangeNotifier {
   /// Every bank account the records have, by catalogue name.
-  List<String> _banks = [];
-  List<Company> _companies = [];
+  List<String> banks = [];
+  List<Company> companies = [];
 
-  /// The person's names and documents (the companies keep their own).
-  List<String> _personalIds = [];
-  bool _loaded = false;
+  /// The main person's names and documents (the companies keep their own).
+  List<String> personalIds = [];
+  bool loaded = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
+  Future<void> load() async {
     final tags = await ServiceConfig.database.getAllTags();
-    final banks = <String>{
+    final all = <String>{
       for (final tag in tags)
         if (KnownTag.of(tag)?.kind == KnownTagKind.bank) KnownTag.of(tag)!.name,
     };
-    final companies = MoneyAccounts.companies(known: banks);
-    for (final company in companies) {
-      banks.addAll(company.banks);
+    final found = MoneyAccounts.companies(known: all);
+    for (final company in found) {
+      all.addAll(company.banks);
     }
     final allIds = DinzoSyncService.loadConfig().selfIdentifiers;
-    if (!mounted) return;
-    setState(() {
-      _personalIds = MoneyAccounts.personalIds(allIds, companies);
-      _banks = banks.toList()
-        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-      _companies = companies;
-      _loaded = true;
-    });
+    personalIds = MoneyAccounts.personalIds(allIds, found);
+    banks = all.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    companies = found;
+    loaded = true;
+    notifyListeners();
   }
 
-  List<String> get _personal => [
-    for (final bank in _banks)
-      if (MoneyAccounts.companyOf(bank, _companies) == null) bank,
+  /// The bank of the records with this name ([bank] as a connection names
+  /// it), or null.
+  String? bankNamed(String bank) {
+    final low = bank.toLowerCase();
+    return banks.where((b) => b.toLowerCase() == low).firstOrNull;
+  }
+
+  /// The personal banks, "Sem banco" last.
+  List<String> get personal => [
+    for (final bank in banks)
+      if (MoneyAccounts.companyOf(bank, companies) == null) bank,
     MoneyAccounts.noBank,
   ];
 
   /// Saves the companies, and every name and document into the Dinzo
   /// config the sync reads.
-  Future<void> _saveCompanies() async {
-    if (!mounted) return;
+  Future<void> _save(BuildContext context) async {
+    if (!context.mounted) return;
     await Ocupado.rodar(context, () async {
-      await MoneyAccounts.saveCompanies(_companies);
+      await MoneyAccounts.saveCompanies(companies);
       final config = DinzoSyncService.loadConfig();
-      config.selfIdentifiers = MoneyAccounts.allIds(_personalIds, _companies);
+      config.selfIdentifiers = MoneyAccounts.allIds(personalIds, companies);
       await DinzoSyncService.saveConfig(config);
     });
-    if (mounted) setState(() {});
+    notifyListeners();
   }
 
-  Future<void> _editIds(String group, List<String> ids) async {
+  Future<void> setShown(
+    BuildContext context,
+    Iterable<String> banks,
+    bool shown,
+  ) async {
+    await Ocupado.rodar(context, () => MoneyAccounts.setHidden(banks, !shown));
+    notifyListeners();
+  }
+
+  Future<void> editIds(
+    BuildContext context,
+    String group,
+    List<String> ids,
+  ) async {
     final controller = TextEditingController(text: ids.join('\n'));
-    final isPerson = identical(ids, _personalIds);
+    final isPerson = identical(ids, personalIds);
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -121,21 +124,20 @@ class _ExtratoAccountsState extends State<ExtratoAccounts>
     );
     final text = controller.text;
     controller.dispose();
-    if (ok != true) return;
+    if (ok != true || !context.mounted) return;
     ids
       ..clear()
       ..addAll(
         text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty),
       );
-    await _saveCompanies();
+    await _save(context);
   }
 
-  Future<void> _setShown(Iterable<String> banks, bool shown) async {
-    await Ocupado.rodar(context, () => MoneyAccounts.setHidden(banks, !shown));
-    if (mounted) setState(() {});
-  }
-
-  Future<String?> _askName(String title, {String initial = ''}) {
+  Future<String?> _askName(
+    BuildContext context,
+    String title, {
+    String initial = '',
+  }) {
     final controller = TextEditingController(text: initial);
     return showDialog<String>(
       context: context,
@@ -162,33 +164,33 @@ class _ExtratoAccountsState extends State<ExtratoAccounts>
     );
   }
 
-  Future<void> _newCompany({String? withBank}) async {
-    final name = (await _askName('Nova empresa'))?.trim();
-    if (name == null || name.isEmpty) return;
-    _companies.add(Company(name, [?withBank]));
-    if (withBank != null) _removeFromOthers(withBank, keep: _companies.last);
-    await _saveCompanies();
+  Future<void> newCompany(BuildContext context, {String? withBank}) async {
+    final name = (await _askName(context, 'Nova empresa'))?.trim();
+    if (name == null || name.isEmpty || !context.mounted) return;
+    companies.add(Company(name, [?withBank]));
+    if (withBank != null) _removeFromOthers(withBank, keep: companies.last);
+    await _save(context);
   }
 
   void _removeFromOthers(String bank, {Company? keep}) {
-    for (final company in _companies) {
+    for (final company in companies) {
       if (identical(company, keep)) continue;
       company.banks.removeWhere((b) => b.toLowerCase() == bank.toLowerCase());
     }
   }
 
-  Future<void> _openTaxes(Company company) async {
+  Future<void> openTaxes(BuildContext context, Company company) async {
     // The taxes keep their own copy of the companies: save this one first.
-    await Ocupado.rodar(context, () => MoneyAccounts.saveCompanies(_companies));
-    if (!mounted) return;
+    await Ocupado.rodar(context, () => MoneyAccounts.saveCompanies(companies));
+    if (!context.mounted) return;
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => FiscalPage(companyName: company.name)),
     );
-    await _load();
+    await load();
   }
 
-  Future<void> _companyMenu(Company company) async {
+  Future<void> companyMenu(BuildContext context, Company company) async {
     final choice = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -211,23 +213,25 @@ class _ExtratoAccountsState extends State<ExtratoAccounts>
         ),
       ),
     );
+    if (!context.mounted) return;
     if (choice == 'rename') {
       final name = (await _askName(
+        context,
         'Renomear empresa',
         initial: company.name,
       ))?.trim();
-      if (name == null || name.isEmpty) return;
+      if (name == null || name.isEmpty || !context.mounted) return;
       company.name = name;
-      await _saveCompanies();
+      await _save(context);
     } else if (choice == 'delete') {
-      _companies.remove(company);
-      _personalIds.addAll(company.ids);
-      await _saveCompanies();
+      companies.remove(company);
+      personalIds.addAll(company.ids);
+      await _save(context);
     }
   }
 
-  Future<void> _moveMenu(String bank) async {
-    final current = MoneyAccounts.companyOf(bank, _companies);
+  Future<void> moveMenu(BuildContext context, String bank) async {
+    final current = MoneyAccounts.companyOf(bank, companies);
     final choice = await showModalBottomSheet<Object>(
       context: context,
       showDragHandle: true,
@@ -248,7 +252,7 @@ class _ExtratoAccountsState extends State<ExtratoAccounts>
               selected: current == null,
               onTap: () => Navigator.pop(context, 'pessoal'),
             ),
-            for (final company in _companies)
+            for (final company in companies)
               ListTile(
                 leading: const Icon(Icons.business_outlined),
                 title: Text(company.name),
@@ -264,20 +268,120 @@ class _ExtratoAccountsState extends State<ExtratoAccounts>
         ),
       ),
     );
-    if (choice == null) return;
-    if (choice == 'nova') return _newCompany(withBank: bank);
+    if (choice == null || !context.mounted) return;
+    if (choice == 'nova') return newCompany(context, withBank: bank);
     if (choice == 'pessoal') {
       _removeFromOthers(bank);
     } else if (choice is Company && !identical(choice, current)) {
       _removeFromOthers(bank, keep: choice);
       choice.banks.add(bank);
     }
-    await _saveCompanies();
+    await _save(context);
   }
+}
+
+/// The names and documents row of a group (the main person or a company).
+class ExtratoIds extends StatelessWidget {
+  const ExtratoIds({
+    super.key,
+    required this.contas,
+    required this.group,
+    required this.ids,
+  });
+
+  final ExtratoContas contas;
+  final String group;
+  final List<String> ids;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: const EdgeInsets.only(left: 32, right: 16),
+    leading: const Icon(Icons.badge_outlined),
+    title: const Text('Nomes e documentos'),
+    subtitle: Text(
+      ids.isEmpty
+          ? 'Nenhum: Pix entre suas contas não é reconhecido'
+          : ids.join(' · '),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    ),
+    trailing: const Icon(Icons.edit_outlined),
+    onTap: () => contas.editIds(context, group, ids),
+  );
+}
+
+/// A bank's place in the Extrato: shown or not, and to which company it
+/// belongs. [title] null: the row of a connection's card ("No Extrato").
+class ExtratoBanco extends StatelessWidget {
+  const ExtratoBanco({
+    super.key,
+    required this.contas,
+    required this.bank,
+    this.title,
+    this.dense = false,
+  });
+
+  final ExtratoContas contas;
+  final String bank;
+  final Widget? title;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
-    if (!_loaded) {
+    final known = KnownTag.of(bank);
+    final isNoBank = bank == MoneyAccounts.noBank;
+    final company = MoneyAccounts.companyOf(bank, contas.companies);
+    return ListTile(
+      dense: dense,
+      contentPadding: const EdgeInsets.only(left: 32, right: 16),
+      leading: title == null
+          ? const Icon(Icons.receipt_long_outlined)
+          : isNoBank || known == null
+          ? const Icon(Icons.payments_outlined)
+          : BankMark(known, size: 28),
+      title: title ?? const Text('No Extrato'),
+      subtitle: isNoBank
+          ? const Text('Dinheiro, caixinhas e lançamentos à mão')
+          : company == null
+          ? null
+          : Text(company.name),
+      onLongPress: isNoBank ? null : () => contas.moveMenu(context, bank),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!isNoBank)
+            IconButton(
+              icon: const Icon(Icons.drive_file_move_outline),
+              tooltip: 'Mover para outra empresa',
+              onPressed: () => contas.moveMenu(context, bank),
+            ),
+          Switch(
+            value: !MoneyAccounts.isHidden(bank),
+            onChanged: (v) => contas.setShown(context, [bank], v),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The companies, each with its Extrato switch, names and documents and the
+/// banks no connection card shows ([inCards]), then "Nova empresa".
+class ExtratoEmpresas extends StatelessWidget {
+  const ExtratoEmpresas({
+    super.key,
+    required this.contas,
+    required this.inCards,
+  });
+
+  final ExtratoContas contas;
+
+  /// The banks (lowercase) a connection card of the page already shows.
+  final Set<String> inCards;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!contas.loaded) {
       return const Padding(
         padding: EdgeInsets.all(32),
         child: Center(child: CircularProgressIndicator()),
@@ -286,27 +390,13 @@ class _ExtratoAccountsState extends State<ExtratoAccounts>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ..._group(
-          title: 'Pessoal',
-          icon: Icons.person_outline,
-          banks: _personal,
-          ids: _personalIds,
-        ),
-        for (final company in _companies)
-          ..._group(
-            title: company.name,
-            icon: Icons.business_outlined,
-            banks: company.banks,
-            ids: company.ids,
-            onMenu: () => _companyMenu(company),
-            onOpen: () => _openTaxes(company),
-          ),
+        for (final company in contas.companies) ..._company(context, company),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              onPressed: () => _newCompany(),
+              onPressed: () => contas.newCompany(context),
               icon: const Icon(Icons.add),
               label: const Text('Nova empresa'),
             ),
@@ -316,91 +406,45 @@ class _ExtratoAccountsState extends State<ExtratoAccounts>
     );
   }
 
-  List<Widget> _group({
-    required String title,
-    required IconData icon,
-    required List<String> banks,
-    required List<String> ids,
-    VoidCallback? onMenu,
-    VoidCallback? onOpen,
-  }) {
+  List<Widget> _company(BuildContext context, Company company) {
+    final banks = company.banks;
     final anyShown = banks.any((b) => !MoneyAccounts.isHidden(b));
     return [
       const Divider(height: 8),
       ListTile(
-        leading: Icon(icon),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: onOpen == null
-            ? null
-            : const Text('Impostos, notas e Fator R'),
-        onTap: onOpen ?? onMenu,
+        leading: const Icon(Icons.business_outlined),
+        title: Text(
+          company.name,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        subtitle: const Text('Impostos, notas e Fator R'),
+        onTap: () => contas.openTaxes(context, company),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (onMenu != null)
-              IconButton(
-                icon: const Icon(Icons.more_vert),
-                tooltip: 'Opções da empresa',
-                onPressed: onMenu,
-              ),
+            IconButton(
+              icon: const Icon(Icons.more_vert),
+              tooltip: 'Opções da empresa',
+              onPressed: () => contas.companyMenu(context, company),
+            ),
             Switch(
               value: banks.isNotEmpty && anyShown,
-              onChanged: banks.isEmpty ? null : (v) => _setShown(banks, v),
+              onChanged: banks.isEmpty
+                  ? null
+                  : (v) => contas.setShown(context, banks, v),
             ),
           ],
         ),
       ),
-      ListTile(
-        contentPadding: const EdgeInsets.only(left: 32, right: 16),
-        leading: const Icon(Icons.badge_outlined),
-        title: const Text('Nomes e documentos'),
-        subtitle: Text(
-          ids.isEmpty
-              ? 'Nenhum: Pix entre suas contas não é reconhecido'
-              : ids.join(' · '),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: const Icon(Icons.edit_outlined),
-        onTap: () => _editIds(title, ids),
-      ),
+      ExtratoIds(contas: contas, group: company.name, ids: company.ids),
       if (banks.isEmpty)
         const Padding(
           padding: EdgeInsets.fromLTRB(72, 0, 24, 8),
           child: Text('Nenhuma conta. Mova uma conta para cá.'),
         ),
-      for (final bank in banks) _account(bank),
+      for (final bank in banks)
+        if (!inCards.contains(bank.toLowerCase()))
+          ExtratoBanco(contas: contas, bank: bank, title: Text(bank)),
     ];
-  }
-
-  Widget _account(String bank) {
-    final known = KnownTag.of(bank);
-    final isNoBank = bank == MoneyAccounts.noBank;
-    return ListTile(
-      contentPadding: const EdgeInsets.only(left: 32, right: 16),
-      leading: isNoBank || known == null
-          ? const Icon(Icons.payments_outlined)
-          : BankMark(known, size: 28),
-      title: Text(isNoBank ? 'Sem banco' : bank),
-      subtitle: isNoBank
-          ? const Text('Dinheiro, caixinhas e lançamentos à mão')
-          : null,
-      onLongPress: isNoBank ? null : () => _moveMenu(bank),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (!isNoBank)
-            IconButton(
-              icon: const Icon(Icons.drive_file_move_outline),
-              tooltip: 'Mover para outra empresa',
-              onPressed: () => _moveMenu(bank),
-            ),
-          Switch(
-            value: !MoneyAccounts.isHidden(bank),
-            onChanged: (v) => _setShown([bank], v),
-          ),
-        ],
-      ),
-    );
   }
 }

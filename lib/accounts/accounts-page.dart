@@ -2,6 +2,11 @@ import 'package:aupp/dinzo/pergunta-sincronizar.dart';
 import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
+
+import 'dart:async';
+
+import 'package:aupp/familia/familia-api.dart';
+import 'package:aupp/familia/perfil.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/accounts/extrato-accounts.dart';
 import 'package:aupp/accounts/money-accounts.dart';
@@ -22,10 +27,12 @@ import 'package:aupp/people/person-view.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:flutter/material.dart';
 
-/// The people, the Dinzo connections of each one (whose a connection is,
-/// what each bank holds as everyday money, who uses each card), what this
-/// install shows, and the Extrato's accounts and companies. Opened from the
-/// person button and from the Dinzo settings.
+/// The people, each with the family profile's mark, the Dinzo connections of
+/// each one (whose a connection is, what each bank holds as everyday money,
+/// who uses each card, whether the Extrato shows it), what this install
+/// shows, and the companies. Each bank shows once: in its connection's card,
+/// else under the main person or its company. Opened from the person button
+/// and from the Dinzo settings.
 class AccountsPage extends StatefulWidget {
   const AccountsPage({super.key});
 
@@ -41,7 +48,10 @@ class AccountsPage extends StatefulWidget {
 class _AccountsPageState extends State<AccountsPage>
     with ReloadOnDataChange<AccountsPage> {
   @override
-  Future<void> reloadData() async => await _load();
+  Future<void> reloadData() async {
+    await _load();
+    await _extrato.load();
+  }
 
   static final _logger = Logger.withClass(AccountsPage);
   static const _together = '*';
@@ -51,6 +61,13 @@ class _AccountsPageState extends State<AccountsPage>
   List<DinzoInvestment> _positions = const [];
   bool _refreshing = false;
 
+  final _extrato = ExtratoContas();
+
+  /// The family's profiles by space (a person's id), and who is logged in.
+  Map<String, Pessoa> _perfis = const {};
+  String? _eu;
+  StreamSubscription<void>? _familiaMudou;
+
   /// The owner's install (it holds the main person's space): people and
   /// owners are managed here, nowhere else.
   static bool get _owner => Spaces.here.contains(People.mainId);
@@ -58,7 +75,52 @@ class _AccountsPageState extends State<AccountsPage>
   @override
   void initState() {
     super.initState();
+    _extrato.addListener(_extratoMudou);
     _load();
+    _extrato.load();
+    if (ApiClient.instance != null) {
+      _familiaMudou = FamiliaApi.mudou.listen((_) => _loadPerfis());
+      _loadPerfis();
+    }
+  }
+
+  @override
+  void dispose() {
+    _familiaMudou?.cancel();
+    _extrato
+      ..removeListener(_extratoMudou)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _extratoMudou() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _loadPerfis() async {
+    try {
+      final f = await FamiliaApi.pessoas();
+      if (!mounted) return;
+      setState(() {
+        _eu = f.eu.usuario;
+        _perfis = {
+          for (final p in [f.eu, ...f.outros])
+            if (p.espaco != null) p.espaco!: p,
+        };
+      });
+    } catch (e, st) {
+      _logger.handle(e, st, 'Failed to load the family profiles');
+    }
+  }
+
+  /// The profile of who is logged in edits her mark and her name.
+  bool _meu(Person person) => _perfis[person.id]?.usuario == _eu && _eu != null;
+
+  Future<void> _perfil() async {
+    if (await editarPerfil(context)) {
+      await _loadPerfis();
+      _changed();
+    }
   }
 
   Future<void> _load() async {
@@ -168,6 +230,10 @@ class _AccountsPageState extends State<AccountsPage>
   }
 
   Future<void> _personMenu(Person person, String choice) async {
+    if (choice == 'rename' && _meu(person)) {
+      await _perfil();
+      return;
+    }
     if (choice == 'rename') {
       final name = (await _askName('Renomear', initial: person.name))?.trim();
       if (name == null || name.isEmpty || !mounted) return;
@@ -296,9 +362,14 @@ class _AccountsPageState extends State<AccountsPage>
             People.ownerOfAccount(a.id) == person.id)
           a,
     ];
+    final perfil = _perfis[person.id];
+    final main = person.id == People.mainPerson;
     return [
       ListTile(
-        leading: const Icon(Icons.person_outline),
+        leading: perfil == null
+            ? const Icon(Icons.person_outline)
+            : AvatarPessoa(pessoa: perfil, tamanho: 32),
+        onTap: _meu(person) ? _perfil : null,
         title: Text(
           person.name,
           style: const TextStyle(fontWeight: FontWeight.bold),
@@ -318,7 +389,13 @@ class _AccountsPageState extends State<AccountsPage>
                 ],
               ),
       ),
-      if (person.id != People.mainPerson)
+      if (main)
+        ExtratoIds(
+          contas: _extrato,
+          group: person.name,
+          ids: _extrato.personalIds,
+        )
+      else
         ListTile(
           contentPadding: const EdgeInsets.only(left: 32, right: 16),
           leading: const Icon(Icons.badge_outlined),
@@ -333,7 +410,7 @@ class _AccountsPageState extends State<AccountsPage>
           trailing: const Icon(Icons.edit_outlined),
           onTap: () => _editDocuments(person),
         ),
-      if (connections.isEmpty && loose.isEmpty)
+      if (connections.isEmpty && loose.isEmpty && !main)
         Padding(
           padding: const EdgeInsets.fromLTRB(72, 0, 16, 8),
           child: Text('Nenhuma conta', style: theme.textTheme.bodySmall),
@@ -352,6 +429,35 @@ class _AccountsPageState extends State<AccountsPage>
             onPick: (id) => _moved(() => OwnerMove.account(a.id, id)),
           ),
         ),
+      if (main) ..._personalBanks(),
+    ];
+  }
+
+  /// The Extrato's bank of a connection's card, when the card is the main
+  /// person's (the Extrato is hers).
+  String? _extratoBank(DinzoConnection c) {
+    if (_ownerOf(c) != People.mainPerson) return null;
+    final name = c.connectorName ?? '';
+    return _extrato.bankNamed(KnownTag.bankIn(name)?.name ?? name);
+  }
+
+  /// The banks (lowercase) the connection cards already show.
+  Set<String> get _inCards => {
+    for (final c in _connections)
+      if (c.accountIds.isNotEmpty) ?_extratoBank(c)?.toLowerCase(),
+  };
+
+  /// The main person's banks no card shows, and "Sem banco".
+  List<Widget> _personalBanks() {
+    final inCards = _inCards;
+    return [
+      for (final bank in _extrato.personal)
+        if (!inCards.contains(bank.toLowerCase()))
+          ExtratoBanco(
+            contas: _extrato,
+            bank: bank,
+            title: Text(bank == MoneyAccounts.noBank ? 'Sem banco' : bank),
+          ),
     ];
   }
 
@@ -419,6 +525,8 @@ class _AccountsPageState extends State<AccountsPage>
     }
     final status = _status(c.status);
     final theme = Theme.of(context);
+    final extrato = _extratoBank(c);
+    final fora = extrato != null && MoneyAccounts.isHidden(extrato);
     // The owner's choices at this bank.
     final key = DailyBanks.keyFor(bank, owner);
     return Card(
@@ -439,7 +547,13 @@ class _AccountsPageState extends State<AccountsPage>
               ),
           ],
         ),
-        subtitle: Text([?status, _summary(key, products.keys)].join(' · ')),
+        subtitle: Text(
+          [
+            ?status,
+            _summary(key, products.keys),
+            if (fora) 'Fora do Extrato',
+          ].join(' · '),
+        ),
         // An install of one person has no one to give it to.
         trailing: !_owner
             ? null
@@ -460,6 +574,8 @@ class _AccountsPageState extends State<AccountsPage>
               (daily) => _daily(() => DailyBanks.choose(key, daily)),
             ),
           ),
+          if (extrato != null)
+            ExtratoBanco(contas: _extrato, bank: extrato, dense: true),
           for (final MapEntry(key: product, value: total) in products.entries)
             ListTile(
               dense: true,
@@ -573,8 +689,19 @@ class _AccountsPageState extends State<AccountsPage>
                 ),
               ),
             ),
+          // Without the main person's section, her banks and names go here.
+          if (!people.any((p) => p.id == People.mainPerson) &&
+              _extrato.loaded) ...[
+            const Divider(),
+            ExtratoIds(
+              contas: _extrato,
+              group: 'Pessoal',
+              ids: _extrato.personalIds,
+            ),
+            ..._personalBanks(),
+          ],
           const Divider(),
-          const ExtratoAccounts(),
+          ExtratoEmpresas(contas: _extrato, inCards: _inCards),
         ],
       ),
     );

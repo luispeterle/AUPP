@@ -142,6 +142,7 @@ void main() {
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).last, 'Farmácia');
     await t.tap(find.text('Criar'));
+    await esperar(t, () => find.byType(AlertDialog).evaluate().isEmpty);
     await esperar(t, () => find.text('Farmácia').evaluate().isNotEmpty);
     await esperar(t, () => find.text('Pão').evaluate().isEmpty);
 
@@ -156,13 +157,25 @@ void main() {
     );
     expect(daFarmacia!.itens.map((i) => i.nome), ['Dipirona']);
 
-    // Volta ao Mercado; segurar o item move para a Farmácia.
+    // Volta ao Mercado; segurar o item edita e move para a Farmácia.
     await t.tap(find.textContaining('Mercado'));
     await esperar(t, () => find.text('Pão').evaluate().isNotEmpty);
     await t.longPress(find.text('Pão'));
     await t.pumpAndSettle();
+    await t.tap(find.text('Editar'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, 'Pão · R\$ 12,50');
+    await t.tap(find.text('Salvar'));
+    // The total of the values written in the names, on the title row.
+    await esperar(t, () => find.text('R\$ 12,50').evaluate().isNotEmpty);
+    await t.pumpAndSettle();
+    expect(find.text('Pão · R\$ 12,50'), findsOneWidget);
+    await t.longPress(find.text('Pão · R\$ 12,50'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Mover'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Farmácia').last);
-    await esperar(t, () => find.text('Pão').evaluate().isEmpty);
+    await esperar(t, () => find.text('Pão · R\$ 12,50').evaluate().isEmpty);
 
     // Segurar a aba: apagar pergunta e leva os itens junto.
     await t.pumpAndSettle();
