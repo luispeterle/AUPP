@@ -56,6 +56,16 @@ fn sem_id(w: &serde_json::Map<String, Value>) -> serde_json::Map<String, Value> 
     w.iter().filter(|(k, _)| k.as_str() != "id").map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
+/// O nome e o saldo da carteira [id], se existe e não está arquivada.
+pub fn nome_e_saldo(con: &Connection, id: i64) -> Result<Option<(String, f64)>, Erro> {
+    let linha: Option<(String, f64, Option<i64>)> = con
+        .query_row(&com_saldo("", "", "WHERE w.id = ?1", ""), [id], |r| {
+            Ok((r.get("name")?, r.get::<_, Option<f64>>("balance")?.unwrap_or(0.0), r.get("is_archived")?))
+        })
+        .optional()?;
+    Ok(linha.filter(|(_, _, arquivada)| *arquivada != Some(1)).map(|(n, s, _)| (n, s)))
+}
+
 pub fn chamar(con: &mut Connection, m: &str, a: &Value, ctx: &Contexto) -> Option<Result<Resposta, Erro>> {
     Some(match m {
         "getAllWallets" => linhas(con, &com_saldo("", "", "", "ORDER BY w.sort_order"), []).map(Resposta::leitura),

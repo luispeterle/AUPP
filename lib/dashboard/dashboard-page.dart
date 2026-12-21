@@ -334,7 +334,7 @@ class DashboardPageState extends State<DashboardPage> {
   double _offset = 0;
 
   /// Lower on the computer: the picture is much wider there.
-  double get _heroHeight => isWideLayout(context) ? 220 : 270;
+  double get _heroHeight => isWideLayout(context) ? 190 : 230;
 
   static const _weekdays = [
     'segunda',
@@ -402,19 +402,8 @@ class DashboardPageState extends State<DashboardPage> {
                   ? SystemUiOverlayStyle.light
                   : SystemUiOverlayStyle.dark),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-              child: _data == null
-                  ? const SizedBox.shrink()
-                  : Text(
-                      DateFormat('HH:mm').format(_data!.fetchedAt),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: overImage ? Colors.white70 : null,
-                      ),
-                    ),
-            ),
-          ),
+          // Who is logged in, over the Carteiras button.
+          if (_familia?.eu case final eu?) _perfilButton(eu, overImage),
         ],
       ),
       body: NotificationListener<ScrollNotification>(
@@ -504,7 +493,7 @@ class DashboardPageState extends State<DashboardPage> {
           Positioned(
             left: 20,
             right: 16,
-            bottom: 48,
+            bottom: 40,
             child: Row(
               children: [
                 Expanded(
@@ -556,16 +545,7 @@ class DashboardPageState extends State<DashboardPage> {
                     ],
                   ),
                 ),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_familia?.eu case final eu?) ...[
-                      _perfilButton(eu),
-                      const SizedBox(height: 12),
-                    ],
-                    _walletsButton(shadow),
-                  ],
-                ),
+                _walletsButton(shadow),
               ],
             ),
           ),
@@ -576,21 +556,26 @@ class DashboardPageState extends State<DashboardPage> {
 
   /// Who is logged in, by the profile's mark: edits it (mark and name), for
   /// the whole app.
-  Widget _perfilButton(Pessoa eu) => Padding(
-    padding: const EdgeInsets.only(left: 12),
-    child: InkWell(
-      customBorder: const CircleBorder(),
-      onTap: () async {
-        if (await editarPerfil(context)) _loadFamilia();
-      },
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white.withValues(alpha: 0.7)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(2),
-          child: AvatarPessoa(pessoa: eu, tamanho: 38),
+  Widget _perfilButton(Pessoa eu, bool overImage) => Padding(
+    // Lined up with the Carteiras button below it.
+    padding: const EdgeInsets.only(right: 20),
+    child: Center(
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () async {
+          if (await editarPerfil(context)) _loadFamilia();
+        },
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: overImage
+                ? Border.all(color: Colors.white.withValues(alpha: 0.7))
+                : null,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(2),
+            child: AvatarPessoa(pessoa: eu, tamanho: 34),
+          ),
         ),
       ),
     ),

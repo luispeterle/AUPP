@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:aupp/familia/familia-api.dart';
+import 'package:aupp/wallets/caixinhas-vinculadas.dart';
 import 'package:flutter/material.dart';
 import 'package:aupp/components/ocupado.dart';
 import 'package:aupp/components/wallet_icon_square.dart';
@@ -33,10 +37,33 @@ class _WalletsListState extends State<WalletsList> {
   DatabaseInterface database = ServiceConfig.database;
   late List<Wallet> _wallets;
 
+  /// The caixinhas linked to someone else's (her balance and the total).
+  Map<int, VinculoCaixinha> _vinculos = const {};
+  StreamSubscription<void>? _familiaMudou;
+
   @override
   void initState() {
     super.initState();
     _wallets = List.from(widget.wallets);
+    if (CaixinhasVinculadas.disponivel) {
+      _familiaMudou = FamiliaApi.mudou.listen((_) => _loadVinculos());
+      _loadVinculos();
+    }
+  }
+
+  @override
+  void dispose() {
+    _familiaMudou?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadVinculos() async {
+    try {
+      final c = await CaixinhasVinculadas.listar();
+      if (mounted) setState(() => _vinculos = c.vinculos);
+    } catch (_) {
+      // Without the server the wallets still show, without the pills.
+    }
   }
 
   @override
@@ -44,6 +71,8 @@ class _WalletsListState extends State<WalletsList> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.wallets != widget.wallets) {
       _wallets = List.from(widget.wallets);
+      // A balance changed: the totals too.
+      if (CaixinhasVinculadas.disponivel) _loadVinculos();
     }
   }
 
@@ -188,6 +217,9 @@ class _WalletsListState extends State<WalletsList> {
                       overlayIcon: wallet.isPredefined ? Icons.check : null,
                     ),
               title: Text(wallet.name, style: const TextStyle(fontSize: 18)),
+              subtitle: _vinculos[wallet.id] == null
+                  ? null
+                  : PillVinculo(vinculo: _vinculos[wallet.id]!),
               trailing: _buildWalletBalanceWidget(wallet),
               onTap: () => _openEdit(wallet),
               onLongPress: () => _showPredefinedSheet(wallet),

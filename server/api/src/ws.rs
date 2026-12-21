@@ -413,6 +413,50 @@ mod testes {
     }
 
     #[tokio::test]
+    async fn caixinha_vinculada_mostra_a_outra_e_o_total() {
+        let f = subir_familia().await;
+        let mut eu = conectar(&f.url, &f.teste).await.unwrap();
+        let mut ela = conectar(&f.url, &f.outra).await.unwrap();
+        let caixinha = |nome: &str, inicial: f64| {
+            json!({"wallet": {"name": nome, "color": null, "icon": 1, "icon_emoji": null, "initial_amount": inicial, "is_archived": 0,
+                   "is_default": 0, "is_predefined": 0, "sort_order": 0, "kind": "normal", "person": null}})
+        };
+        pedir(&mut eu, 1, "eu", "addWallet", caixinha("Viagem", 1500.0)).await;
+        let minha = resposta(&mut eu, 1).await["r"].as_i64().unwrap();
+        pedir(&mut ela, 2, "p-outro", "addWallet", caixinha("Viagem dela", 800.0)).await;
+        let dela = resposta(&mut ela, 2).await["r"].as_i64().unwrap();
+
+        // Sem marcar, ela não vê a minha para vincular.
+        pedir(&mut ela, 3, "p-outro", "caixinhas.disponiveis", json!({"espaco": "p-outro"})).await;
+        assert_eq!(resposta(&mut ela, 3).await["r"], json!([]));
+        // Ela não marca caixinha no meu espaço.
+        pedir(&mut ela, 4, "p-outro", "caixinhas.vinculavel", json!({"espaco": "eu", "id": minha, "sim": true})).await;
+        assert_eq!(resposta(&mut ela, 4).await["e"]["code"], "negado");
+        pedir(&mut eu, 5, "eu", "caixinhas.vinculavel", json!({"espaco": "eu", "id": minha, "sim": true})).await;
+        resposta(&mut eu, 5).await;
+        pedir(&mut ela, 6, "p-outro", "caixinhas.disponiveis", json!({"espaco": "p-outro"})).await;
+        let d = resposta(&mut ela, 6).await["r"].clone();
+        assert_eq!((&d[0]["nome"], &d[0]["espaco"], &d[0]["pessoa"]["usuario"]), (&json!("Viagem"), &json!("eu"), &json!("teste")));
+
+        pedir(&mut ela, 7, "p-outro", "caixinhas.vincular", json!({"espaco": "p-outro", "id": dela, "outra_espaco": "eu", "outra_id": minha})).await;
+        assert_eq!(resposta(&mut ela, 7).await["e"], Value::Null);
+        pedir(&mut eu, 8, "eu", "caixinhas.listar", json!({"espaco": "eu"})).await;
+        let l = resposta(&mut eu, 8).await["r"].clone();
+        assert_eq!(l["vinculaveis"], json!([minha]));
+        assert_eq!(l["vinculos"][0]["outra"]["saldo"], 800.0);
+        assert_eq!(l["vinculos"][0]["outra"]["pessoa"]["nome"], "Outra");
+        assert_eq!(l["vinculos"][0]["total"], 2300.0);
+        // Ela vê o mesmo do lado dela.
+        pedir(&mut ela, 9, "p-outro", "caixinhas.listar", json!({"espaco": "p-outro"})).await;
+        assert_eq!(resposta(&mut ela, 9).await["r"]["vinculos"][0]["outra"]["saldo"], 1500.0);
+        // Vinculada, não desmarca mais; ela não lê o meu espaço.
+        pedir(&mut eu, 10, "eu", "caixinhas.vinculavel", json!({"espaco": "eu", "id": minha, "sim": false})).await;
+        assert_eq!(resposta(&mut eu, 10).await["e"]["code"], "negado");
+        pedir(&mut ela, 11, "p-outro", "caixinhas.listar", json!({"espaco": "eu"})).await;
+        assert_eq!(resposta(&mut ela, 11).await["e"]["code"], "negado");
+    }
+
+    #[tokio::test]
     async fn a_outra_pessoa_ve_a_compra_na_hora() {
         let f = subir_familia().await;
         let mut eu = conectar(&f.url, &f.teste).await.unwrap();

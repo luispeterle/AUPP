@@ -13,6 +13,7 @@ use crate::Estado;
 use crate::acesso::Sessao;
 use crate::bancos::Erro;
 
+pub mod caixinhas;
 pub mod compras;
 pub mod humor;
 pub mod lembretes;
@@ -147,7 +148,7 @@ impl Contexto {
 /// importa: tudo fica no espaço da família de quem pede, e toda escrita avisa os aparelhos dele com `familia`.
 pub async fn pedido(estado: &Arc<Estado>, sessao: &Sessao, m: &str, a: &Value) -> Option<Result<Value, Erro>> {
     let grupo = m.split('.').next().unwrap_or("");
-    if !matches!(grupo, "familia" | "lembretes" | "compras" | "humor") {
+    if !matches!(grupo, "familia" | "lembretes" | "compras" | "humor" | "caixinhas") {
         return None;
     }
     let usuarios = estado.acesso.usuarios();
@@ -158,6 +159,9 @@ pub async fn pedido(estado: &Arc<Estado>, sessao: &Sessao, m: &str, a: &Value) -
         espaco,
         hoje: hoje_em(Utc::now()),
     };
+    if grupo == "caixinhas" {
+        return Some(caixinhas::pedido(estado, sessao, &ctx, m, a));
+    }
     let r = estado.bancos.com(&ctx.espaco.clone(), |con| chamar(con, &ctx, m, a));
     if let Ok((_, true)) = &r {
         estado.avisos.avisar(&ctx.espaco, &["familia"]);

@@ -20,6 +20,8 @@ import 'package:aupp/services/cash-wallet.dart';
 import 'package:aupp/services/total-wallets.dart';
 import 'package:aupp/wallets/wallet-picker-page.dart';
 import 'package:aupp/wallets/wallet-sections.dart';
+import 'package:aupp/wallets/caixinhas-vinculadas.dart';
+import 'package:aupp/familia/perfil.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 
 enum _WalletDeletionChoice { deleteAll, moveToWallet, keepInDefault }
@@ -59,12 +61,127 @@ class _EditWalletPageState extends State<EditWalletPage> {
   /// There is one wallet to invest.
   bool _otherToInvest = false;
 
-  /// Paper money: manual records go here ([CashWallet]).
+  /// Paper money: manual records go here ([CashWallet]). Every space is
+  /// born with it (the server makes it), and it stays that one: never
+  /// archived nor deleted here.
   bool _isCash = false;
+
+  /// Linking to someone else's caixinha ([CaixinhasVinculadas]): whether
+  /// this one can be linked (as it was and as it is now), its link, the
+  /// others' it can link to and the one picked (saved with the wallet).
+  bool _vinculavelAntes = false;
+  bool _vinculavel = false;
+  VinculoCaixinha? _vinculo;
+  List<CaixinhaDisponivel> _disponiveis = const [];
+  CaixinhaDisponivel? _vincularCom;
+
+  Future<void> _loadVinculo() async {
+    try {
+      final c = await CaixinhasVinculadas.listar();
+      final d = await CaixinhasVinculadas.disponiveis();
+      if (!mounted) return;
+      final id = passedWallet?.id;
+      setState(() {
+        _vinculavelAntes = _vinculavel = c.vinculaveis.contains(id);
+        _vinculo = c.vinculos[id];
+        _disponiveis = d;
+      });
+    } catch (e, st) {
+      _logger.handle(e, st, 'Failed to load the linked caixinhas');
+    }
+  }
+
+  /// A caixinha (not the default, the paper money nor a reserve) of one
+  /// person's space.
+  bool get _caixinha =>
+      CaixinhasVinculadas.disponivel &&
+      wallet.kind == WalletKind.normal &&
+      !(passedWallet?.isDefault ?? false) &&
+      !_isCash;
+
+  Future<void> _escolherVinculo() async {
+    final escolha = await showModalBottomSheet<CaixinhaDisponivel>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final c in _disponiveis)
+              ListTile(
+                leading: AvatarPessoa(pessoa: c.pessoa, tamanho: 32),
+                title: Text(c.nome),
+                subtitle: Text(c.pessoa.nome),
+                selected:
+                    c.espaco == _vincularCom?.espaco &&
+                    c.id == _vincularCom?.id,
+                onTap: () => Navigator.pop(context, c),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (escolha != null) setState(() => _vincularCom = escolha);
+  }
+
+  Widget _getVinculoSection() {
+    if (!_caixinha) return const SizedBox.shrink();
+    final vinculo = _vinculo;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _getPageSeparatorLabel('Vínculo'),
+        Divider(thickness: 0.5),
+        if (vinculo != null)
+          ListTile(
+            leading: vinculo.pessoa == null
+                ? const Icon(Icons.link)
+                : AvatarPessoa(pessoa: vinculo.pessoa!, tamanho: 32),
+            title: Text(vinculo.nome),
+            subtitle: Text(
+              '${formatMoney(vinculo.saldoDela)} · juntos '
+              '${formatMoney(vinculo.total)}',
+            ),
+            trailing: const Icon(Icons.lock_outline),
+          )
+        else ...[
+          SwitchListTile(
+            secondary: const Icon(Icons.link),
+            title: const Text('Vinculável'),
+            value: _vinculavel || _vincularCom != null,
+            onChanged: _vincularCom != null
+                ? null
+                : (v) => setState(() => _vinculavel = v),
+          ),
+          if (_disponiveis.isNotEmpty)
+            ListTile(
+              leading: _vincularCom == null
+                  ? const Icon(Icons.add_link)
+                  : AvatarPessoa(pessoa: _vincularCom!.pessoa, tamanho: 32),
+              title: Text(
+                _vincularCom == null
+                    ? 'Vincular a outra caixinha'
+                    : _vincularCom!.nome,
+              ),
+              trailing: _vincularCom == null
+                  ? null
+                  : IconButton(
+                      tooltip: 'Tirar',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() => _vincularCom = null),
+                    ),
+              onTap: _escolherVinculo,
+            ),
+        ],
+      ],
+    );
+  }
 
   @override
   void initState() {
     super.initState();
+    if (CaixinhasVinculadas.disponivel) _loadVinculo();
     ServiceConfig.database.getAllWallets().then((wallets) {
       if (!mounted) return;
       setState(() {
@@ -234,15 +351,6 @@ class _EditWalletPageState extends State<EditWalletPage> {
               },
             ),
           ),
-          SwitchListTile(
-            title: const Text('Dinheiro em papel'),
-            subtitle: const Text(
-              'Lançamentos manuais sempre entram e saem desta carteira, '
-              'nunca da padrão.',
-            ),
-            value: _isCash,
-            onChanged: (value) => setState(() => _isCash = value),
-          ),
         ],
       ],
     );
@@ -253,7 +361,7 @@ class _EditWalletPageState extends State<EditWalletPage> {
       title: Text(passedWallet == null ? 'Nova caixinha' : 'Editar carteira'),
       leading: BackButton(onPressed: () => Navigator.pop(context)),
       actions: [
-        if (passedWallet != null && !_managed)
+        if (passedWallet != null && !_managed && !_isCash)
           IconButton(
             icon: passedWallet!.isArchived
                 ? const Icon(Icons.unarchive)
@@ -284,7 +392,10 @@ class _EditWalletPageState extends State<EditWalletPage> {
               });
             },
           ),
-        if (passedWallet != null && !passedWallet!.isDefault && !_managed)
+        if (passedWallet != null &&
+            !passedWallet!.isDefault &&
+            !_managed &&
+            !_isCash)
           PopupMenuButton<int>(
             icon: Icon(Icons.more_vert),
             shape: RoundedRectangleBorder(
@@ -407,21 +518,30 @@ class _EditWalletPageState extends State<EditWalletPage> {
       _logger.info(
         'Creating new wallet "${wallet.name}" (initialAmount: ${wallet.initialAmount})',
       );
-      await database.addWallet(wallet);
+      final id = await database.addWallet(wallet);
+      await _salvarVinculo(id);
     } else {
       _logger.info(
         'Updating wallet "${wallet.name}" (ID ${passedWallet!.id}, initialAmount: ${wallet.initialAmount})',
       );
       await database.updateWallet(passedWallet!.id!, wallet);
       await TotalWallets.rename(passedWallet!.name, wallet.name);
-      if (_isCash) {
-        await CashWallet.save(wallet);
-      } else if (CashWallet.isCash(passedWallet!)) {
-        await CashWallet.save(null);
-      }
+      await _salvarVinculo(passedWallet!.id!);
+      // The paper money is known by its name: it follows a rename.
+      if (_isCash) await CashWallet.save(wallet);
     }
 
     if (mounted) Navigator.of(context).pop();
+  }
+
+  /// The link picked or whether it can be linked, once the wallet has its id.
+  Future<void> _salvarVinculo(int id) async {
+    if (!_caixinha || _vinculo != null) return;
+    if (_vincularCom != null) {
+      await CaixinhasVinculadas.vincular(id, _vincularCom!);
+    } else if (_vinculavel != _vinculavelAntes) {
+      await CaixinhasVinculadas.marcar(id, _vinculavel);
+    }
   }
 
   @override
@@ -443,6 +563,7 @@ class _EditWalletPageState extends State<EditWalletPage> {
               Divider(thickness: 0.5),
               _getBalanceField(),
               _getKindSection(),
+              _getVinculoSection(),
               // Color + Icon (shared component, sections are collapsible internally)
               IconColorPickerSection(
                 initialIconEmoji: wallet.iconEmoji,
