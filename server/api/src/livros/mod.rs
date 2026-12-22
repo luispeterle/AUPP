@@ -51,27 +51,15 @@ async fn talvez(l: &Livros, u: &str, caminho: &str) -> Value {
 }
 
 /// Quantos livros cabem num pedido de `stats/activity/books` (`MAX_ACTIVITY_BOOKS`).
-const LIVROS_POR_PEDIDO: usize = 50;
-
-/// `progress`, `stats/summary` com o tempo das sessões do X3 ([contas::com_sessoes]) e `stats/activity`.
+/// `progress`, `stats/summary` e `stats/activity`. O resumo já soma o tempo de todos os aparelhos, Kindle e X3.
 async fn base(l: &Livros, u: &str) -> Result<(Value, Value, Value), Falha> {
     let atividade = format!("stats/activity?tz={TZ}");
-    let (p, s, a) = tokio::try_join!(
+    let r = tokio::try_join!(
         l.pegar(u, "progress", TEMPO_TELA),
         l.pegar(u, "stats/summary", TEMPO_TELA),
         l.pegar(u, &atividade, TEMPO_TELA),
     )?;
-    let mut docs: Vec<&str> = p["items"].as_array().into_iter().flatten().chain(a["books"].as_array().into_iter().flatten())
-        .filter_map(|b| b["document"].as_str())
-        .filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-        .collect();
-    docs.sort_unstable();
-    docs.dedup();
-    let caminhos: Vec<String> = docs.chunks(LIVROS_POR_PEDIDO).map(|c| format!("stats/activity/books?tz={TZ}&documents={}", c.join(","))).collect();
-    // Sem resposta, fica o tempo do resumo.
-    let livros = futures_util::future::join_all(caminhos.iter().map(|c| talvez(l, u, c))).await;
-    let s = contas::com_sessoes(&s, &livros);
-    Ok((p, s, a))
+    Ok(r)
 }
 
 /// O card do Início de [usuario], em até [tempo]; nulo sem conta ou sem resposta.
