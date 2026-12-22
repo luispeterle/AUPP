@@ -70,7 +70,7 @@ class AuppCalendarWidgetProvider : HomeWidgetProvider() {
                 )
                 appWidgetManager.updateAppWidget(id, views)
             } catch (e: Exception) {
-                android.util.Log.e(AuppWidgetProvider.TAG, "Failed to update calendar $id", e)
+                android.util.Log.e("AuppWidget", "Failed to update calendar $id", e)
             }
         }
         scheduleMidnight(context)

@@ -31,8 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 
 /**
- * Livros widgets: the book being read, the reading streak and the year's
- * goal. The AUPP API does the sums (`GET /v1/livros/widget`); here only the
+ * The Livros widget: the book being read and the Início card's line. The AUPP API does the sums (`GET /v1/livros/widget`); here only the
  * drawing and, as days pass with no network, the streak from the read days.
  *
  * Dart saves `livros_api`, `livros_token` and the last `livros_dados` in
@@ -40,11 +39,9 @@ import kotlin.math.max
  * 30 min) fetch again in the background, and a failure keeps the last
  * drawing.
  */
-open class LeituraWidget : AppWidgetProvider() {
-    protected open val foco = "leitura"
-
+class LeituraWidget : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
-        manager.updateAppWidget(id, desenhar(context, manager, id, foco))
+        manager.updateAppWidget(id, desenhar(context, manager, id))
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -55,14 +52,14 @@ open class LeituraWidget : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        ids.forEach { manager.updateAppWidget(it, desenhar(context, manager, it, foco)) }
+        ids.forEach { manager.updateAppWidget(it, desenhar(context, manager, it)) }
         if (!buscando.compareAndSet(false, true)) return
         val pendente = goAsync()
         Thread {
             try {
                 if (buscar(context)) redesenhar(context)
             } catch (e: Exception) {
-                android.util.Log.w(AuppWidgetProvider.TAG, "Livros: mantém o último desenho", e)
+                android.util.Log.w("AuppWidget", "Livros: mantém o último desenho", e)
             } finally {
                 buscando.set(false)
                 pendente.finish()
@@ -75,11 +72,6 @@ open class LeituraWidget : AppWidgetProvider() {
         private const val DADOS = "livros_dados"
         private val trava = Any()
         private val buscando = AtomicBoolean(false)
-        private val provedores = listOf(
-            LeituraWidget::class.java to "leitura",
-            SequenciaWidget::class.java to "sequencia",
-            MetaWidget::class.java to "meta",
-        )
 
         private fun prefs(context: Context): SharedPreferences =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -88,6 +80,14 @@ open class LeituraWidget : AppWidgetProvider() {
             SimpleDateFormat("yyyy-MM-dd", Locale.US).format(c.time)
 
         private fun ano(): Int = Calendar.getInstance().get(Calendar.YEAR)
+
+        /** The API's line, or, when the data is from an earlier day, the streak counted here and the year's books. */
+        private fun linha(d: JSONObject): String {
+            if (d.optString("dia") == dia()) return d.optString("estatistica")
+            val n = sequenciaHoje(d)
+            val t = if (d.optString("dia").startsWith("${ano()}-")) d.optInt("terminados_ano") else 0
+            return listOfNotNull("🔥 $n ${if (n == 1) "dia" else "dias"}", if (t > 0) "$t em ${ano()}" else null).joinToString(" · ")
+        }
 
         /** The streak as of today, from the read days, when the data is from an earlier day. */
         private fun sequenciaHoje(d: JSONObject): Int {
@@ -129,10 +129,8 @@ open class LeituraWidget : AppWidgetProvider() {
 
         fun redesenhar(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
-            provedores.forEach { (tipo, foco) ->
-                manager.getAppWidgetIds(ComponentName(context, tipo)).forEach { id ->
-                    manager.updateAppWidget(id, desenhar(context, manager, id, foco))
-                }
+            manager.getAppWidgetIds(ComponentName(context, LeituraWidget::class.java)).forEach { id ->
+                manager.updateAppWidget(id, desenhar(context, manager, id))
             }
         }
 
@@ -150,7 +148,7 @@ open class LeituraWidget : AppWidgetProvider() {
             }.getOrNull()
         }
 
-        private fun desenhar(context: Context, manager: AppWidgetManager, id: Int, foco: String): RemoteViews {
+        private fun desenhar(context: Context, manager: AppWidgetManager, id: Int): RemoteViews {
             val v = RemoteViews(context.packageName, R.layout.livros_widget)
             val d = synchronized(trava) {
                 prefs(context).getString(DADOS, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
@@ -160,13 +158,13 @@ open class LeituraWidget : AppWidgetProvider() {
             val alto = opcoes.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) >= 220
             val baixo = opcoes.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) < 145
             var destino = "0"
-            for (oculto in listOf(R.id.livros_cover, R.id.livros_progress, R.id.livros_progress_row, R.id.livros_author, R.id.livros_history, R.id.livros_detail)) {
+            for (oculto in listOf(R.id.livros_cover, R.id.livros_progress, R.id.livros_progress_row, R.id.livros_author)) {
                 v.setViewVisibility(oculto, View.GONE)
             }
             v.setTextViewText(R.id.livros_author, "")
             v.setTextViewText(R.id.livros_percent, "")
             v.setTextViewText(R.id.livros_stats, "")
-            v.setTextViewTextSize(R.id.livros_title, TypedValue.COMPLEX_UNIT_SP, if (foco == "leitura") (if (alto) 22f else 16f) else (if (estreito) 28f else 36f))
+            v.setTextViewTextSize(R.id.livros_title, TypedValue.COMPLEX_UNIT_SP, if (alto) 22f else 16f)
             v.setInt(R.id.livros_title, "setMaxLines", if (alto) 4 else 2)
             fun aviso(titulo: String) {
                 v.setTextViewText(R.id.livros_label, "LIVROS")
@@ -182,14 +180,14 @@ open class LeituraWidget : AppWidgetProvider() {
             when {
                 d == null -> aviso("Abra o AUPP")
                 d.optString("situacao") == "sem_conta" -> aviso("Sem conta no sync")
-                foco == "leitura" -> {
+                else -> {
                     v.setTextViewText(R.id.livros_label, d.optString("rotulo"))
                     v.setTextViewText(R.id.livros_title, d.optString("titulo"))
                     if (!baixo && d.optString("autor").isNotEmpty()) {
                         v.setViewVisibility(R.id.livros_author, View.VISIBLE)
                         v.setTextViewText(R.id.livros_author, d.optString("autor"))
                     }
-                    v.setTextViewText(R.id.livros_stats, d.optString("estatistica"))
+                    v.setTextViewText(R.id.livros_stats, linha(d))
                     v.setViewVisibility(R.id.livros_stats, if (baixo) View.GONE else View.VISIBLE)
                     val pct = d.optInt("percentual", -1)
                     if (pct >= 0) progresso(100, pct, "$pct%")
@@ -199,40 +197,6 @@ open class LeituraWidget : AppWidgetProvider() {
                         v.setImageViewBitmap(R.id.livros_cover, bmp)
                     }
                     if (!d.isNull("doc")) destino = "livro:" + d.optString("doc")
-                    if (alto && d.optBoolean("historico_conhecido")) dias(context, v, d, 35)
-                }
-                foco == "sequencia" -> {
-                    destino = "2"
-                    v.setTextViewText(R.id.livros_label, "SEQUÊNCIA DE LEITURA")
-                    if (d.optBoolean("historico_conhecido")) {
-                        val n = sequenciaHoje(d)
-                        val maior = max(n, d.optInt("maior_sequencia"))
-                        v.setTextViewText(R.id.livros_title, "$n ${if (n == 1) "dia" else "dias"}")
-                        v.setTextViewText(R.id.livros_stats, "Maior: $maior ${if (maior == 1) "dia" else "dias"}")
-                        dias(context, v, d, if (alto) 35 else 7)
-                    } else {
-                        v.setTextViewText(R.id.livros_title, "Seus dias de leitura")
-                        v.setTextViewTextSize(R.id.livros_title, TypedValue.COMPLEX_UNIT_SP, 18f)
-                    }
-                }
-                else -> {
-                    destino = "2"
-                    val meta = d.optJSONObject("meta")?.takeIf { it.optInt("ano") == ano() }
-                    if (meta == null) {
-                        v.setTextViewText(R.id.livros_label, "META DE ${ano()}")
-                        val t = d.optInt("terminados_ano")
-                        v.setTextViewText(R.id.livros_title, "$t ${if (t == 1) "terminado" else "terminados"}")
-                    } else {
-                        val alvo = meta.optInt("alvo", 1).coerceAtLeast(1)
-                        val feitos = meta.optInt("feitos")
-                        val faltam = max(0, alvo - feitos)
-                        v.setTextViewText(R.id.livros_label, "META DE ${ano()}")
-                        v.setTextViewText(R.id.livros_title, "$feitos de $alvo")
-                        v.setTextViewText(R.id.livros_author, "livros terminados")
-                        v.setViewVisibility(R.id.livros_author, View.VISIBLE)
-                        progresso(alvo, feitos, "")
-                        v.setTextViewText(R.id.livros_stats, if (faltam == 0) "Meta cumprida" else "Faltam $faltam ${if (faltam == 1) "livro" else "livros"}")
-                    }
                 }
             }
             val abrir = Intent(context, MainActivity::class.java).apply {
@@ -247,38 +211,8 @@ open class LeituraWidget : AppWidgetProvider() {
             return v
         }
 
-        /** The last [n] days, a week a row, the read ones filled. */
-        private fun dias(context: Context, v: RemoteViews, d: JSONObject, n: Int) {
-            val lista = d.optJSONArray("dias_lidos")
-            val lidos = if (lista == null) emptySet() else (0 until lista.length()).map { lista.optString(it) }.toSet()
-            v.setViewVisibility(R.id.livros_history, View.VISIBLE)
-            v.removeAllViews(R.id.livros_history)
-            for (semana in 0 until n / 7) {
-                val linha = RemoteViews(context.packageName, R.layout.livros_history_row)
-                for (dds in 0..6) {
-                    val c = Calendar.getInstance().apply { add(Calendar.DATE, semana * 7 + dds - n + 1) }
-                    val lido = lidos.contains(dia(c))
-                    val cel = RemoteViews(context.packageName, R.layout.livros_day)
-                    cel.setTextViewText(R.id.livros_day, c.get(Calendar.DAY_OF_MONTH).toString())
-                    cel.setTextColor(R.id.livros_day, context.getColor(if (lido) R.color.livros_day_text else R.color.livros_ink))
-                    cel.setInt(R.id.livros_day, "setBackgroundResource", if (lido) R.drawable.livros_day_read else R.drawable.livros_day_empty)
-                    cel.setContentDescription(R.id.livros_day, "${dia(c)}: ${if (lido) "leu" else "sem leitura"}")
-                    linha.addView(R.id.livros_history_row, cel)
-                }
-                v.addView(R.id.livros_history, linha)
-            }
-        }
-
         /** The intent action and extra MainActivity forwards to Dart as `livros:<destino>`. */
         const val ACAO = "app.aupp.LIVROS"
         const val EXTRA = "livros_destino"
     }
-}
-
-class SequenciaWidget : LeituraWidget() {
-    override val foco = "sequencia"
-}
-
-class MetaWidget : LeituraWidget() {
-    override val foco = "meta"
 }

@@ -1,31 +1,68 @@
 import 'package:flutter/material.dart';
 
+import 'edicoes-livros.dart';
 import 'livros-api.dart';
 import 'livros-comum.dart';
 import 'livros-tema.dart';
 
 /// Opens the book [doc] over the Livros screen.
 Future<void> abrirLivro(BuildContext context, String doc) =>
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => Theme(data: Theme.of(context), child: LivroPage(doc: doc))));
+    Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => Theme(data: Theme.of(context), child: LivroPage(doc: doc))));
 
-const _status = {'lendo': 'Lendo', 'pausado': 'Pausado', 'terminado': 'Terminado', 'abandonado': 'Abandonado'};
-
-/// The panel's Book page (`Book.jsx`), only to read: no status picker, no
-/// menu, no editing.
-class LivroPage extends StatelessWidget {
-  const LivroPage({super.key, required this.doc, this.carregar});
+/// The panel's Book page (`Book.jsx`): the status picker, the menu (edit
+/// details, merge a duplicate) and each clipping's actions.
+class LivroPage extends StatefulWidget {
+  const LivroPage({super.key, required this.doc, this.carregar, this.edicoes = const EdicoesLivros()});
 
   final String doc;
   final Future<LivroDetalhe> Function(String doc)? carregar;
+  final EdicoesLivros edicoes;
+
+  @override
+  State<LivroPage> createState() => _LivroPageState();
+}
+
+class _LivroPageState extends State<LivroPage> {
+  LivroResumo? _livro;
+  Future<void> Function()? _recarregar;
+
+  Future<void> _menu(String acao) async {
+    final l = _livro;
+    if (l == null) return;
+    final e = widget.edicoes;
+    if (acao == 'detalhes') {
+      final d = await pedirDetalhes(context, l);
+      if (d == null || !mounted) return;
+      await aplicarEdicao(context, e.info(l.doc, titulo: d.titulo, autor: d.autor), recarregar: _recarregar);
+    } else {
+      final outro = await escolherDuplicado(context, l, e.outrosLivros(l.doc));
+      if (outro == null || !mounted) return;
+      await aplicarEdicao(context, e.juntar(outro.doc, l.doc), recarregar: _recarregar);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(toolbarHeight: 44),
+    appBar: AppBar(
+      toolbarHeight: 44,
+      actions: [
+        PopupMenuButton<String>(
+          tooltip: 'Mais',
+          onSelected: _menu,
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'detalhes', child: ListTile(leading: Icon(Icons.edit_outlined), title: Text('Editar detalhes'), contentPadding: EdgeInsets.zero)),
+            PopupMenuItem(value: 'juntar', child: ListTile(leading: Icon(Icons.merge), title: Text('Juntar um duplicado'), contentPadding: EdgeInsets.zero)),
+          ],
+        ),
+      ],
+    ),
     body: Carregando<LivroDetalhe>(
-      carregar: () => (carregar ?? LivrosApi.livro)(doc),
+      carregar: () => (widget.carregar ?? LivrosApi.livro)(widget.doc),
       situacao: (d) => d.situacao,
       construir: (context, d, recarregar) {
         final l = d.livro;
+        _livro = l;
+        _recarregar = recarregar;
         if (l == null) {
           return ListView(padding: const EdgeInsets.all(16), children: const [Vazio(icone: Icons.search_off, titulo: 'Livro não encontrado')]);
         }
@@ -41,7 +78,12 @@ class LivroPage extends StatelessWidget {
           child: ListView(
             padding: EdgeInsets.fromLTRB(largo ? 32 : 16, 8, largo ? 32 : 16, 24),
             children: [
-              _Cabecalho(d, l, largo: largo),
+              _Cabecalho(
+                d,
+                l,
+                largo: largo,
+                onStatus: (s) => aplicarEdicao(context, widget.edicoes.status(l.doc, s), recarregar: recarregar),
+              ),
               if (d.sobre case final s?) _Sobre(s),
               if (largo)
                 Wrap(
@@ -57,7 +99,7 @@ class LivroPage extends StatelessWidget {
               if (d.grifos.isEmpty)
                 Padding(padding: const EdgeInsets.only(top: 12), child: Text('Nenhum grifo neste livro', style: estiloPequeno(context, tamanho: 14)))
               else
-                for (final g in d.grifos) _Grifo(g),
+                for (final g in d.grifos) _Grifo(g, menu: MenuGrifo(grifo: g, livro: l, edicoes: widget.edicoes, recarregar: recarregar)),
             ],
           ),
         );
@@ -67,10 +109,11 @@ class LivroPage extends StatelessWidget {
 }
 
 class _Cabecalho extends StatelessWidget {
-  const _Cabecalho(this.d, this.l, {required this.largo});
+  const _Cabecalho(this.d, this.l, {required this.largo, required this.onStatus});
   final LivroDetalhe d;
   final LivroResumo l;
   final bool largo;
+  final ValueChanged<String?> onStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -104,14 +147,8 @@ class _Cabecalho extends StatelessWidget {
                   ],
                 ),
               ],
-              if (_status[l.status] case final s?) ...[
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(color: c.b(50), borderRadius: BorderRadius.circular(99)),
-                  child: Text(s, style: estiloPequeno(context, cor: c.b(700), peso: FontWeight.w600)),
-                ),
-              ],
+              const SizedBox(height: 12),
+              SeloStatus(status: l.status, onEscolher: onStatus),
               const SizedBox(height: 12),
               Text.rich(
                 TextSpan(
@@ -284,8 +321,9 @@ class _Proximo extends StatelessWidget {
 }
 
 class _Grifo extends StatelessWidget {
-  const _Grifo(this.g);
+  const _Grifo(this.g, {required this.menu});
   final Grifo g;
+  final Widget menu;
 
   @override
   Widget build(BuildContext context) {
@@ -301,7 +339,12 @@ class _Grifo extends StatelessWidget {
             const SizedBox(height: 12),
             Text(n, style: TextStyle(fontFamily: FontesLivros.mao, fontSize: 18, color: c.b(700))),
           ],
-          if (g.legenda.isNotEmpty) ...[const SizedBox(height: 8), Text(g.legenda, style: estiloPequeno(context))],
+          Row(
+            children: [
+              Expanded(child: Text(g.legenda, style: estiloPequeno(context))),
+              menu,
+            ],
+          ),
         ],
       ),
     );

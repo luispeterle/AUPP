@@ -158,6 +158,7 @@ class Grifo {
     required this.texto,
     this.nota,
     this.legenda = '',
+    this.capitulo,
     this.livro,
   });
 
@@ -165,6 +166,7 @@ class Grifo {
   final String doc;
   final String texto;
   final String? nota;
+  final String? capitulo;
 
   /// "Cap. 1 · 21 dez".
   final String legenda;
@@ -178,6 +180,7 @@ class Grifo {
     texto: _str(j['texto']),
     nota: j['nota'] as String?,
     legenda: _str(j['legenda']),
+    capitulo: (j['capitulo'] as String?)?.trim().isEmpty ?? true ? null : j['capitulo'] as String,
     livro: j['livro'] == null ? null : LivroResumo.fromJson(j['livro'] as _J),
   );
 }
@@ -483,6 +486,89 @@ class LivroDetalhe {
   }
 }
 
+/// The stats card to share (`StatsShare`): a week, a month or a year.
+class CardCompartilhar {
+  const CardCompartilhar({
+    required this.situacao,
+    this.titulo = '',
+    this.nome = '',
+    this.numeros = const [],
+    this.capas = const [],
+    this.humores = const [],
+    this.graficoRotulo = '',
+    this.barras = const [],
+    this.texto = '',
+    this.podeVoltar = false,
+  });
+
+  final Situacao situacao;
+
+  /// "2026 em livros".
+  final String titulo;
+
+  /// "2026", "Dezembro", "Esta semana".
+  final String nome;
+  final List<Bloco> numeros;
+
+  /// Docs of the finished books, then the ones read, newest first.
+  final List<String> capas;
+  final List<String> humores;
+  final String graficoRotulo;
+  final List<({int paginas, bool atual})> barras;
+
+  /// The text that goes with the image.
+  final String texto;
+  final bool podeVoltar;
+
+  factory CardCompartilhar.fromJson(_J j) => CardCompartilhar(
+    situacao: situacaoDe(j),
+    titulo: _str(j['titulo']),
+    nome: _str(j['nome']),
+    numeros: _lista(j['numeros'], Bloco.fromJson),
+    capas: [for (final c in (j['capas'] as List? ?? const [])) c as String],
+    humores: [for (final h in (j['humores'] as List? ?? const [])) h as String],
+    graficoRotulo: _str((j['grafico'] as _J?)?['rotulo']),
+    barras: _lista((j['grafico'] as _J?)?['barras'], (b) => (paginas: _int(b['paginas']), atual: b['atual'] == true)),
+    texto: _str(j['texto']),
+    podeVoltar: j['pode_voltar'] == true,
+  );
+}
+
+/// What the Livros screens change, by the routes the panel uses; the tests
+/// give a fake. Each one answers whether the crosspoint took it.
+class EdicoesLivros {
+  const EdicoesLivros();
+
+  Future<bool> status(String doc, String? status) => LivrosApi.editar('livros.status', {'doc': doc, 'status': status});
+
+  Future<bool> info(String doc, {required String titulo, required String autor}) =>
+      LivrosApi.editar('livros.info', {'doc': doc, 'titulo': titulo, 'autor': autor});
+
+  /// [doc] becomes part of [em]: its progress, clippings and stats move there.
+  Future<bool> juntar(String doc, String em) => LivrosApi.editar('livros.juntar', {'doc': doc, 'em': em});
+
+  /// No [alvo] removes the year's goal.
+  Future<bool> meta(int ano, int? alvo) => LivrosApi.editar('livros.meta', {'ano': ano, 'alvo': alvo});
+
+  Future<bool> apagarGrifo(String doc, String id) => LivrosApi.editar('livros.apagar_grifo', {'doc': doc, 'id': id});
+
+  Future<bool> notaGrifo(String doc, String id, String? nota) =>
+      LivrosApi.editar('livros.nota_grifo', {'doc': doc, 'id': id, 'nota': nota});
+
+  Future<Uint8List?> capa(String doc) => LivrosApi.capa(doc);
+
+  /// The other books, to merge one into the open book.
+  Future<List<LivroResumo>> outrosLivros(String doc) async {
+    final b = await LivrosApi.biblioteca();
+    final vistos = <String>{doc};
+    return [
+      for (final a in b.abas)
+        for (final l in a.livros)
+          if (vistos.add(l.doc)) l,
+    ];
+  }
+}
+
 /// The Livros screens, each one request to the AUPP API (`livros.*`), which
 /// asks the crosspoint-sync with the account of who is logged in.
 class LivrosApi {
@@ -507,6 +593,18 @@ class LivrosApi {
   static Future<Grifos> grifos() async => Grifos.fromJson(await _call('livros.grifos'));
 
   static Future<_J> widget() => _call('livros.widget');
+
+  static Future<CardCompartilhar> compartilhar({String periodo = 'ano', int voltar = 0}) async =>
+      CardCompartilhar.fromJson(await _call('livros.compartilhar', {'periodo': periodo, 'voltar': voltar}));
+
+  /// An edit; true when the crosspoint took it.
+  static Future<bool> editar(String method, Map<String, Object?> args) async {
+    try {
+      return situacaoDe(await _call(method, args)) == Situacao.ok;
+    } catch (_) {
+      return false;
+    }
+  }
 
   static final Map<String, Future<Uint8List?>> _capas = {};
 

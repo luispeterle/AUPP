@@ -60,7 +60,74 @@ Estatisticas _est(String escala, {bool tempo = false}) => Estatisticas.fromJson(
   'aparelhos': [],
 });
 
+class _Metas extends EdicoesLivros {
+  final feitas = <String>[];
+  @override
+  Future<bool> meta(int ano, int? alvo) async => (feitas..add('meta $ano $alvo')).isNotEmpty;
+}
+
+const _card = CardCompartilhar(situacao: Situacao.ok, titulo: '2026 em livros', nome: '2026', numeros: [Bloco('páginas lidas', '60')]);
+
 void main() {
+  testWidgets('compartilhar abre a folha com o período', (tester) async {
+    final pedidos = <String>[];
+    await tester.pumpWidget(_app(EstatisticasView(
+      carregar: (e, v) async => _est(e),
+      carregarCompartilhar: (p, v) async {
+        pedidos.add('$p/$v');
+        return _card;
+      },
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Compartilhar estatísticas'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Compartilhar estatísticas'), findsOneWidget);
+    expect(find.text('2026'), findsOneWidget);
+    await tester.tap(find.text('Semana'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(pedidos, ['ano/0', 'semana/0']);
+  });
+
+  testWidgets('tocar na meta edita a meta do ano', (tester) async {
+    final e = _Metas();
+    await tester.pumpWidget(_app(EstatisticasView(carregar: (es, v) async => _est(es), edicoes: e)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2 de 12 livros'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '20');
+    await tester.pump();
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(e.feitas, ['meta 2026 20']);
+  });
+
+  testWidgets('sem meta dá para definir uma', (tester) async {
+    final e = _Metas();
+    final semMeta = Estatisticas(situacao: Situacao.ok, calendario: _est('ano').calendario);
+    await tester.pumpWidget(_app(EstatisticasView(carregar: (es, v) async => semMeta, edicoes: e)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Definir meta'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '5');
+    await tester.pump();
+    await tester.tap(find.text('Salvar'));
+    await tester.pumpAndSettle();
+    expect(e.feitas, ['meta ${DateTime.now().year} 5']);
+  });
+
+  testWidgets('o calendário se compartilha como imagem', (tester) async {
+    await tester.pumpWidget(_app(EstatisticasView(carregar: (e, v) async => _est(e))));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byTooltip('Compartilhar dias de leitura'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.byTooltip('Compartilhar dias de leitura'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Compartilhar dias de leitura'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Compartilhar dias de leitura'), findsOneWidget);
+  });
+
   testWidgets('visão geral sem tempo medido', (tester) async {
     await tester.pumpWidget(_app(EstatisticasView(carregar: (e, v) async => _est(e))));
     await tester.pumpAndSettle();

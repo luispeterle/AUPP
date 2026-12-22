@@ -83,30 +83,7 @@ class HomeWidgetsPageState extends State<HomeWidgetsPage> {
       appBar: AppBar(title: Text('Widgets da tela inicial')),
       body: ListView(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text(
-              'Fixe widgets que mostram seus totais. Eles seguem o intervalo de tempo da página inicial e são atualizados ao abrir o app.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
           if (_pinSupported) ...[
-            _PinRow(
-              title: 'Visão geral',
-              onPin: () => _pin(HomeWidgetService.overviewProvider),
-            ),
-            _PinRow(
-              title: 'Rendas',
-              onPin: () => _pin(HomeWidgetService.incomeProvider),
-            ),
-            _PinRow(
-              title: 'Despesas',
-              onPin: () => _pin(HomeWidgetService.expensesProvider),
-            ),
-            _PinRow(
-              title: 'Saldo',
-              onPin: () => _pin(HomeWidgetService.balanceProvider),
-            ),
             // Looks like a plain calendar; the colored days are the
             // ones something is due (HomeWidgetService.saveDueDays).
             _PinRow(
@@ -116,14 +93,6 @@ class HomeWidgetsPageState extends State<HomeWidgetsPage> {
             _PinRow(
               title: 'Livro em leitura',
               onPin: () => _pin(HomeWidgetService.livrosLeituraProvider),
-            ),
-            _PinRow(
-              title: 'Sequência de leitura',
-              onPin: () => _pin(HomeWidgetService.livrosSequenciaProvider),
-            ),
-            _PinRow(
-              title: 'Meta de leitura',
-              onPin: () => _pin(HomeWidgetService.livrosMetaProvider),
             ),
           ] else
             Padding(

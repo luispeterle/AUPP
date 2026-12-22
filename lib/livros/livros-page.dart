@@ -6,9 +6,10 @@ import 'grifos-view.dart';
 import 'livros-tema.dart';
 
 /// Opens the Livros screen on the tab [aba] (0 Biblioteca, 1 Grifos,
-/// 2 Estatísticas).
+/// 2 Estatísticas), over the whole app: the root navigator, not the tab's,
+/// so the app's own bottom bar goes under it.
 Future<void> abrirLivros(BuildContext context, {int aba = 0}) =>
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => LivrosPage(aba: aba)));
+    Navigator.of(context, rootNavigator: true).push(MaterialPageRoute(builder: (_) => LivrosPage(aba: aba)));
 
 /// The whole Livros screen, in the crosspoint-sync panel's look, with its
 /// own bottom bar: Biblioteca, Grifos, Estatísticas.

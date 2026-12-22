@@ -8,7 +8,4 @@
     <color name="livros_brand_text">#FF3D6652</color>
     <color name="livros_track">#FFE7E5E4</color>
     <color name="livros_fill">#FF4A7A62</color>
-    <color name="livros_day_empty">#FFE7E5E4</color>
-    <color name="livros_day_fill">#FF4A7A62</color>
-    <color name="livros_day_text">#FFFAFAF9</color>
 </resources>

@@ -8,11 +8,12 @@ import 'livros-tema.dart';
 
 /// The panel's `Card`: surface, small radius, a faint ring.
 class Cartao extends StatelessWidget {
-  const Cartao({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.margem = const EdgeInsets.only(top: 16)});
+  const Cartao({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.margem = const EdgeInsets.only(top: 16), this.onTap});
 
   final Widget child;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry margem;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +26,12 @@ class Cartao extends StatelessWidget {
           borderRadius: BorderRadius.circular(6),
           border: Border.all(color: c.s(950).withValues(alpha: 0.05)),
         ),
-        child: Padding(padding: padding, child: child),
+        child: onTap == null
+            ? Padding(padding: padding, child: child)
+            : Material(
+                type: MaterialType.transparency,
+                child: InkWell(borderRadius: BorderRadius.circular(6), onTap: onTap, child: Padding(padding: padding, child: child)),
+              ),
       ),
     );
   }
@@ -343,7 +349,9 @@ class _CarregandoState<T> extends State<Carregando<T>> {
 
   Future<void> _recarregar() async {
     final f = widget.carregar();
-    setState(() => _f = f);
+    setState(() {
+      _f = f;
+    });
     await f.catchError((_) => null as T);
   }
 
@@ -351,7 +359,8 @@ class _CarregandoState<T> extends State<Carregando<T>> {
   Widget build(BuildContext context) => FutureBuilder<T>(
     future: _f,
     builder: (context, s) {
-      if (s.connectionState != ConnectionState.done) {
+      // Asking again keeps what is on screen until the answer comes.
+      if (s.connectionState != ConnectionState.done && !s.hasData) {
         return Center(child: Padding(padding: const EdgeInsets.all(48), child: CircularProgressIndicator(color: CoresLivros.of(context).b(500))));
       }
       final dados = s.data;

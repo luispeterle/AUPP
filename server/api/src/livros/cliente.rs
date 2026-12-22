@@ -74,6 +74,26 @@ impl Cliente {
         }
     }
 
+    /// `{metodo} {base}/api/v1/{caminho}` com [corpo] em JSON: as edições, como o painel manda.
+    pub async fn enviar(&self, conta: &Conta, metodo: reqwest::Method, caminho: &str, corpo: Option<&Value>, tempo: Duration) -> Result<Value, Falha> {
+        let mut pedido = self
+            .http
+            .request(metodo, format!("{}/api/v1/{}", self.base, caminho))
+            .header("x-auth-user", &conta.usuario)
+            .header("x-auth-key", &conta.chave)
+            .timeout(tempo);
+        if let Some(c) = corpo {
+            pedido = pedido.json(c);
+        }
+        let resposta = pedido.send().await.map_err(|_| Falha::ForaDoAr)?;
+        if !resposta.status().is_success() {
+            tracing::warn!("crosspoint: {} ao mudar {}", resposta.status(), caminho.split('?').next().unwrap_or(""));
+            return Err(Falha::ForaDoAr);
+        }
+        let b = resposta.bytes().await.map_err(|_| Falha::ForaDoAr)?;
+        Ok(serde_json::from_slice(&b).unwrap_or(Value::Null))
+    }
+
     /// Os bytes e o tipo de `GET {base}/api/v1/{caminho}` (as capas); `Ok(None)` quando não existe (404).
     pub async fn arquivo(&self, conta: &Conta, caminho: &str, tempo: Duration) -> Result<Option<(String, Vec<u8>)>, Falha> {
         match self.bytes(conta, caminho, tempo).await {
@@ -150,6 +170,20 @@ impl Livros {
         cache.retain(|_, (quando, _)| quando.elapsed() < VALIDADE);
         cache.insert(chave, (Instant::now(), v.clone()));
         Ok(v)
+    }
+
+    /// [caminho] da conta de [usuario_aupp], sem passar pela memória.
+    pub async fn pegar_agora(&self, usuario_aupp: &str, caminho: &str, tempo: Duration) -> Result<Value, Falha> {
+        let conta = self.conta(usuario_aupp).ok_or(Falha::SemConta)?;
+        self.cliente.pegar(&conta, caminho, tempo).await
+    }
+
+    /// Uma edição na conta de [usuario_aupp]; depois dela, as telas da pessoa pedem tudo de novo.
+    pub async fn mudar(&self, usuario_aupp: &str, metodo: reqwest::Method, caminho: &str, corpo: Option<&Value>, tempo: Duration) -> Result<Value, Falha> {
+        let conta = self.conta(usuario_aupp).ok_or(Falha::SemConta)?;
+        let r = self.cliente.enviar(&conta, metodo, caminho, corpo, tempo).await;
+        self.cache.lock().retain(|(u, _), _| u != usuario_aupp);
+        r
     }
 }
 

@@ -1,14 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="aupp_overview_widget_description">AUPP income, expenses and balance</string>
-    <string name="aupp_income_widget_description">AUPP income total</string>
-    <string name="aupp_expenses_widget_description">AUPP expenses total</string>
-    <string name="aupp_balance_widget_description">AUPP balance total</string>
     <string name="aupp_calendar_widget_description">Calendário</string>
     <string name="livros_leitura_widget_name">Livro em leitura</string>
-    <string name="livros_sequencia_widget_name">Sequência de leitura</string>
-    <string name="livros_meta_widget_name">Meta de leitura</string>
     <string name="livros_leitura_widget_description">O livro que você está lendo</string>
-    <string name="livros_sequencia_widget_description">Dias seguidos de leitura</string>
-    <string name="livros_meta_widget_description">Livros terminados no ano</string>
 </resources>

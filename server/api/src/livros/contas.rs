@@ -7,6 +7,7 @@ use base64::Engine;
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Timelike, Utc};
 use chrono_tz::America::Sao_Paulo;
 use serde::Deserialize;
+use serde_json::Value;
 
 /// O `tz` que o crosspoint pede: minutos a somar ao horário local para chegar ao UTC (`getTimezoneOffset()`).
 pub const TZ: i32 = 180;
@@ -132,8 +133,49 @@ pub struct Resumo {
 impl Resumo {
     /// Há tempo de leitura medido que vale mostrar (`hasReadingTime`).
     pub fn tem_tempo(&self) -> bool {
-        !self.devices.is_empty() && self.seconds >= 60.0
+        (!self.devices.is_empty() || self.daily.iter().any(|d| d.seconds > 0.0)) && self.seconds >= 60.0
     }
+}
+
+/// [resumo] (`stats/summary`) com o tempo das sessões medidas. O X3 manda sessões, que o resumo não soma; o tempo
+/// por livro (`stats/activity/books`, em [livros]) já junta sessões e aparelhos. Por dia vale o maior entre o resumo
+/// e a soma dos livros, para o mesmo minuto não contar duas vezes; a diferença entra no total e no dia da semana.
+pub fn com_sessoes(resumo: &Value, livros: &[Value]) -> Value {
+    use std::collections::BTreeMap;
+    let mut por_dia: BTreeMap<String, f64> = BTreeMap::new();
+    for resposta in livros {
+        for livro in resposta["books"].as_array().into_iter().flatten() {
+            for d in livro["days"].as_array().into_iter().flatten() {
+                if let (Some(dia), Some(s)) = (d["day"].as_str(), d["seconds"].as_f64()) {
+                    *por_dia.entry(dia.to_string()).or_default() += s;
+                }
+            }
+        }
+    }
+    let mut diario: BTreeMap<String, f64> = BTreeMap::new();
+    for d in resumo["daily"].as_array().into_iter().flatten() {
+        if let Some(dia) = d["date"].as_str() {
+            *diario.entry(dia.to_string()).or_default() += d["seconds"].as_f64().unwrap_or(0.0);
+        }
+    }
+    let mut dow: Vec<f64> = (0..7).map(|i| resumo["dow"][i].as_f64().unwrap_or(0.0)).collect();
+    let mut extra = 0.0;
+    for (dia, s) in por_dia {
+        let antes = diario.entry(dia.clone()).or_default();
+        if s > *antes {
+            let a_mais = s - *antes;
+            *antes = s;
+            extra += a_mais;
+            if let Ok(data) = NaiveDate::parse_from_str(&dia, "%Y-%m-%d") {
+                dow[data.weekday().num_days_from_monday() as usize] += a_mais;
+            }
+        }
+    }
+    let mut v = resumo.clone();
+    v["seconds"] = serde_json::json!(resumo["seconds"].as_f64().unwrap_or(0.0) + extra);
+    v["dow"] = serde_json::json!(dow);
+    v["daily"] = diario.into_iter().map(|(date, seconds)| serde_json::json!({"date": date, "seconds": seconds})).collect();
+    v
 }
 
 /// Uma meta de `account/reading-goals`.
@@ -239,14 +281,13 @@ pub fn duracao(segundos: f64) -> String {
 
 /// A saudação pela hora (`greeting`).
 pub fn saudacao(hora: f64) -> &'static str {
+    // As faixas do Início do app, para as duas telas falarem igual.
     if (5.0..12.0).contains(&hora) {
         "Bom dia"
-    } else if (12.0..16.5).contains(&hora) {
+    } else if (12.0..18.0).contains(&hora) {
         "Boa tarde"
-    } else if (16.5..22.0).contains(&hora) {
-        "Boa noite"
     } else {
-        "Olá, coruja"
+        "Boa noite"
     }
 }
 
@@ -449,13 +490,48 @@ mod testes {
     }
 
     #[test]
+    fn com_sessoes_soma_o_tempo_do_x3_sem_contar_em_dobro() {
+        // 2026-12-20 é domingo; 2026-12-21, segunda. O Kindle mediu 859 s no dia 20 e 31 s no 21.
+        let resumo = json!({"seconds": 12607.0, "dow": [100, 0, 0, 0, 0, 0, 859], "devices": [{"device": "Kindle"}],
+            "daily": [{"date": "2026-12-20", "seconds": 859.0}, {"date": "2026-12-21", "seconds": 31.0}]});
+        // Os livros: no dia 20 o X3 (3501 s) e o Kindle (52 s) em livros diferentes; no 21 só o X3.
+        let livros = json!({"books": [
+            {"document": "a", "days": [{"day": "2026-12-20", "seconds": 3501}, {"day": "2026-12-21", "seconds": 2922}]},
+            {"document": "b", "days": [{"day": "2026-12-20", "seconds": 52}, {"day": "2026-12-19", "seconds": 10}]},
+        ]});
+        let v = com_sessoes(&resumo, &[livros]);
+        let r: Resumo = serde_json::from_value(v.clone()).unwrap();
+        let dia = |d: &str| r.daily.iter().find(|x| x.date == d).map(|x| x.seconds);
+        assert_eq!(dia("2026-12-20"), Some(3553.0), "o maior entre o resumo e a soma dos livros");
+        assert_eq!(dia("2026-12-21"), Some(2922.0));
+        assert_eq!(dia("2026-12-19"), Some(10.0), "dia que o resumo não tinha entra");
+        let extra = (3553.0 - 859.0) + (2922.0 - 31.0) + 10.0;
+        assert_eq!(r.seconds, 12607.0 + extra);
+        assert_eq!(r.dow[6], 859.0 + (3553.0 - 859.0), "domingo");
+        assert_eq!(r.dow[0], 100.0 + (2922.0 - 31.0), "segunda");
+        assert_eq!(r.dow[5], 10.0, "sábado");
+        assert_eq!(r.daily.windows(2).all(|w| w[0].date < w[1].date), true, "em ordem");
+        assert_eq!(v["devices"], resumo["devices"], "o resto fica");
+    }
+
+    #[test]
+    fn com_sessoes_mostra_tempo_de_quem_so_tem_o_x3() {
+        let resumo = json!({"seconds": 0, "dow": [], "daily": [], "devices": []});
+        let livros = json!({"books": [{"document": "a", "days": [{"day": "2026-12-21", "seconds": 600}]}]});
+        let r: Resumo = serde_json::from_value(com_sessoes(&resumo, &[livros])).unwrap();
+        assert!(r.tem_tempo(), "10 min do X3 contam como tempo medido");
+        assert_eq!(r.dow.len(), 7);
+    }
+
+    #[test]
     fn saudacao_por_hora() {
-        assert_eq!(saudacao(4.9), "Olá, coruja");
+        // As mesmas faixas do Início do app.
+        assert_eq!(saudacao(4.9), "Boa noite");
         assert_eq!(saudacao(5.0), "Bom dia");
         assert_eq!(saudacao(12.0), "Boa tarde");
-        assert_eq!(saudacao(16.49), "Boa tarde");
-        assert_eq!(saudacao(16.5), "Boa noite");
-        assert_eq!(saudacao(22.0), "Olá, coruja");
+        assert_eq!(saudacao(17.99), "Boa tarde");
+        assert_eq!(saudacao(18.0), "Boa noite");
+        assert_eq!(saudacao(22.5), "Boa noite");
     }
 
     #[test]

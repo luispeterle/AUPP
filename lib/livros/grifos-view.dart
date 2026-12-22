@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 
+import 'edicoes-livros.dart';
 import 'livro-page.dart';
 import 'livros-api.dart';
 import 'livros-comum.dart';
 import 'livros-tema.dart';
 
-/// The panel's Clippings (`Clippings.jsx`), only to read: the clipping of
-/// the day, a search, then every clipping by book.
+/// The panel's Clippings (`Clippings.jsx`): the clipping of the day, a
+/// search, then every clipping by book, each with share, note and delete.
 class GrifosView extends StatefulWidget {
-  const GrifosView({super.key, this.carregar});
+  const GrifosView({super.key, this.carregar, this.edicoes = const EdicoesLivros()});
 
   final Future<Grifos> Function()? carregar;
+  final EdicoesLivros edicoes;
 
   @override
   State<GrifosView> createState() => _GrifosViewState();
@@ -63,7 +65,7 @@ class _GrifosViewState extends State<GrifosView> {
               for (final grupo in grupos) ...[
                 const SizedBox(height: 24),
                 _CabecalhoLivro(grupo.livro),
-                for (final x in grupo.grifos) _Grifo(x),
+                for (final x in grupo.grifos) _Grifo(x, menu: MenuGrifo(grifo: x, livro: grupo.livro, edicoes: widget.edicoes, recarregar: recarregar)),
               ],
             ],
           ],
@@ -125,8 +127,9 @@ class _CabecalhoLivro extends StatelessWidget {
 }
 
 class _Grifo extends StatelessWidget {
-  const _Grifo(this.grifo);
+  const _Grifo(this.grifo, {required this.menu});
   final Grifo grifo;
+  final Widget menu;
 
   @override
   Widget build(BuildContext context) {
@@ -142,7 +145,7 @@ class _Grifo extends StatelessWidget {
             const SizedBox(height: 12),
             Text(n, style: TextStyle(fontFamily: FontesLivros.mao, fontSize: 18, height: 1.3, color: c.b(700))),
           ],
-          if (grifo.legenda.isNotEmpty) ...[const SizedBox(height: 8), Text(grifo.legenda, style: estiloPequeno(context))],
+          Row(children: [Expanded(child: Text(grifo.legenda, style: estiloPequeno(context))), menu]),
         ],
       ),
     );

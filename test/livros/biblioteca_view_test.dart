@@ -72,6 +72,7 @@ void main() {
     expect(find.text('Trecho do dia'), findsNWidgets(2));
     expect(find.text('minha nota'), findsOneWidget);
     expect(find.text('Cap. 1'), findsOneWidget);
+    expect(find.byTooltip('Ações do grifo'), findsWidgets, reason: 'cada grifo da lista tem compartilhar, nota e apagar');
     await tester.enterText(find.byType(TextField), 'outro');
     await tester.pumpAndSettle();
     expect(find.text('Trecho do C'), findsNothing);

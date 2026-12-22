@@ -97,12 +97,15 @@ flutter:
     - assets/images/crypto/
     - assets/adblock/
     - assets/darkreader/
+    - assets/livros/
 
   # As fontes do painel do crosspoint-sync, para a tela de Livros (OFL, licenças em assets/fonts/livros/).
   fonts:
     - family: LivrosLora
       fonts:
         - asset: assets/fonts/livros/lora-400.ttf
+        - asset: assets/fonts/livros/lora-400-italic.ttf
+          style: italic
         - asset: assets/fonts/livros/lora-600.ttf
           weight: 600
     - family: LivrosInter

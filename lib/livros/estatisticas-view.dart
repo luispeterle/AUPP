@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'calendario-leitura.dart';
+import 'compartilhar-livros.dart';
+import 'edicoes-livros.dart';
 import 'graficos-livros.dart';
 import 'livro-page.dart';
 import 'livros-api.dart';
@@ -9,10 +11,12 @@ import 'livros-tema.dart';
 
 /// The panel's Stats (`Stats.jsx`): "Visão geral" and "Linha do tempo".
 class EstatisticasView extends StatefulWidget {
-  const EstatisticasView({super.key, this.carregar, this.carregarLinha});
+  const EstatisticasView({super.key, this.carregar, this.carregarLinha, this.carregarCompartilhar, this.edicoes = const EdicoesLivros()});
 
   final Future<Estatisticas> Function(String escala, int voltar)? carregar;
   final Future<LinhaDoTempo> Function(int pagina)? carregarLinha;
+  final Future<CardCompartilhar> Function(String periodo, int voltar)? carregarCompartilhar;
+  final EdicoesLivros edicoes;
 
   @override
   State<EstatisticasView> createState() => _EstatisticasViewState();
@@ -25,7 +29,16 @@ class _EstatisticasViewState extends State<EstatisticasView> {
   Widget build(BuildContext context) {
     final largo = MediaQuery.sizeOf(context).width >= 768;
     final cabecalho = [
-      Text('Como você lê', style: estiloTitulo(context, largo ? 36 : 30)),
+      Row(
+        children: [
+          Expanded(child: Text('Como você lê', style: estiloTitulo(context, largo ? 36 : 30))),
+          IconButton(
+            tooltip: 'Compartilhar estatísticas',
+            icon: Icon(Icons.ios_share, color: CoresLivros.of(context).s(600)),
+            onPressed: () => abrirCompartilhar(context, FolhaEstatisticas(carregar: widget.carregarCompartilhar, capa: widget.edicoes.capa)),
+          ),
+        ],
+      ),
       const SizedBox(height: 12),
       SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -45,6 +58,7 @@ class _EstatisticasViewState extends State<EstatisticasView> {
           carregar: widget.carregar ?? (e, v) => LivrosApi.estatisticas(escala: e, voltar: v),
           cabecalho: cabecalho,
           padding: padding,
+          edicoes: widget.edicoes,
         ),
         _linha
             ? _Linha(carregar: widget.carregarLinha ?? (p) => LivrosApi.linhaDoTempo(pagina: p), cabecalho: cabecalho, padding: padding)
@@ -80,10 +94,11 @@ class _Aba extends StatelessWidget {
 /// Overview. A new calendar scale or period asks again, but the page stays
 /// in place with the old numbers until the new ones arrive.
 class _VisaoGeral extends StatefulWidget {
-  const _VisaoGeral({required this.carregar, required this.cabecalho, required this.padding});
+  const _VisaoGeral({required this.carregar, required this.cabecalho, required this.padding, required this.edicoes});
   final Future<Estatisticas> Function(String escala, int voltar) carregar;
   final List<Widget> cabecalho;
   final EdgeInsets padding;
+  final EdicoesLivros edicoes;
 
   @override
   State<_VisaoGeral> createState() => _VisaoGeralState();
@@ -119,6 +134,13 @@ class _VisaoGeralState extends State<_VisaoGeral> {
     });
   }
 
+  Future<void> _meta(Meta? atual) async {
+    final ano = atual?.ano ?? DateTime.now().year;
+    final r = await pedirMeta(context, ano, atual?.alvo);
+    if (r == null || !mounted) return;
+    await aplicarEdicao(context, widget.edicoes.meta(ano, r.alvo), recarregar: _buscar);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = CoresLivros.of(context);
@@ -146,7 +168,18 @@ class _VisaoGeralState extends State<_VisaoGeral> {
         padding: widget.padding,
         children: [
           ...widget.cabecalho,
-          if (e.meta case final m?) _Meta(m),
+          if (e.meta case final m?)
+            _Meta(m, onTap: () => _meta(m))
+          else
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: c.b(600)),
+                onPressed: () => _meta(null),
+                icon: const Icon(Icons.flag_outlined, size: 18),
+                label: Text('Definir meta de ${DateTime.now().year}'),
+              ),
+            ),
           const TituloSecao('Páginas e livros'),
           if (e.paginasELivros.isNotEmpty) Blocos(e.paginasELivros, colunas: largo ? 3 : 2),
           if (e.paginasPorSemana.isNotEmpty) PaginasPorSemana(e.paginasPorSemana),
@@ -219,13 +252,15 @@ class _VisaoGeralState extends State<_VisaoGeral> {
 
 /// `ReadingGoalCard`.
 class _Meta extends StatelessWidget {
-  const _Meta(this.meta);
+  const _Meta(this.meta, {required this.onTap});
   final Meta meta;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = CoresLivros.of(context);
     return Cartao(
+      onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

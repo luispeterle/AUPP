@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'compartilhar-livros.dart';
 import 'livros-api.dart';
 import 'livros-comum.dart';
 import 'livros-tema.dart';
@@ -40,6 +41,23 @@ class CalendarioLeitura extends StatelessWidget {
                     Text(cal.rotulo, style: estiloPequeno(context)),
                   ],
                 ),
+              ),
+              IconButton(
+                tooltip: 'Compartilhar dias de leitura',
+                onPressed: () => abrirCompartilhar(
+                  context,
+                  FolhaCompartilhar(
+                    titulo: 'Compartilhar dias de leitura',
+                    chave: cal,
+                    arquivo: 'Dias de leitura ${cal.rotulo}.png',
+                    texto: [
+                      if (cal.resumo.isNotEmpty) '${cal.resumo.first.valor} ${cal.resumo.first.rotulo}, ${cal.rotulo}.' else '${cal.rotulo}.',
+                      'Registrado com o CrossPoint Sync.',
+                    ].join(' '),
+                    desenhar: () => imagemCalendario(cal),
+                  ),
+                ),
+                icon: Icon(Icons.ios_share, size: 20, color: c.s(600)),
               ),
               IconButton(
                 tooltip: 'Período anterior',

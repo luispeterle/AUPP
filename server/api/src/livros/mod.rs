@@ -50,18 +50,36 @@ async fn talvez(l: &Livros, u: &str, caminho: &str) -> Value {
     l.pegar(u, caminho, TEMPO_TELA).await.unwrap_or(Value::Null)
 }
 
+/// Quantos livros cabem num pedido de `stats/activity/books` (`MAX_ACTIVITY_BOOKS`).
+const LIVROS_POR_PEDIDO: usize = 50;
+
+/// `progress`, `stats/summary` com o tempo das sessões do X3 ([contas::com_sessoes]) e `stats/activity`.
+async fn base(l: &Livros, u: &str) -> Result<(Value, Value, Value), Falha> {
+    let atividade = format!("stats/activity?tz={TZ}");
+    let (p, s, a) = tokio::try_join!(
+        l.pegar(u, "progress", TEMPO_TELA),
+        l.pegar(u, "stats/summary", TEMPO_TELA),
+        l.pegar(u, &atividade, TEMPO_TELA),
+    )?;
+    let mut docs: Vec<&str> = p["items"].as_array().into_iter().flatten().chain(a["books"].as_array().into_iter().flatten())
+        .filter_map(|b| b["document"].as_str())
+        .filter(|d| !d.is_empty() && d.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .collect();
+    docs.sort_unstable();
+    docs.dedup();
+    let caminhos: Vec<String> = docs.chunks(LIVROS_POR_PEDIDO).map(|c| format!("stats/activity/books?tz={TZ}&documents={}", c.join(","))).collect();
+    // Sem resposta, fica o tempo do resumo.
+    let livros = futures_util::future::join_all(caminhos.iter().map(|c| talvez(l, u, c))).await;
+    let s = contas::com_sessoes(&s, &livros);
+    Ok((p, s, a))
+}
+
 /// O card do Início de [usuario], em até [tempo]; nulo sem conta ou sem resposta.
 pub async fn card(estado: &Arc<Estado>, usuario: &str, espaco: &str, tempo: Duration) -> Value {
     let hoje = contas::hoje_sp(Utc::now());
     let (e, u) = (estado.clone(), usuario.to_string());
     let mut busca = tokio::spawn(async move {
-        let l = &e.livros;
-        let atividade = format!("stats/activity?tz={TZ}");
-        let (p, s, a) = tokio::try_join!(
-            l.pegar(&u, "progress", TEMPO_TELA),
-            l.pegar(&u, "stats/summary", TEMPO_TELA),
-            l.pegar(&u, &atividade, TEMPO_TELA),
-        )?;
+        let (p, s, a) = base(&e.livros, &u).await?;
         Ok::<_, Falha>(telas::inicio(&p, &s, &a, hoje))
     });
     match tokio::time::timeout(tempo, &mut busca).await {
@@ -131,14 +149,9 @@ fn b64(b: &[u8]) -> String {
 pub async fn widget(estado: &Estado, usuario: &str) -> Value {
     let l = &estado.livros;
     let hoje = contas::hoje_sp(Utc::now());
-    let (atividade, metas) = (format!("stats/activity?tz={TZ}"), format!("account/reading-goals?tz={TZ}"));
+    let metas = format!("account/reading-goals?tz={TZ}");
     let r = async {
-        let (p, s, a, m) = tokio::try_join!(
-            l.pegar(usuario, "progress", TEMPO_TELA),
-            l.pegar(usuario, "stats/summary", TEMPO_TELA),
-            l.pegar(usuario, &atividade, TEMPO_TELA),
-            async { Ok(talvez(l, usuario, &metas).await) },
-        )?;
+        let ((p, s, a), m) = tokio::try_join!(base(l, usuario), async { Ok(talvez(l, usuario, &metas).await) })?;
         let mut v = telas::widget(&p, &s, &a, &m, hoje);
         if let Some(doc) = v["doc"].as_str().map(str::to_string)
             && let Ok(Some((_, bytes))) = capa(estado, usuario, &doc).await
@@ -160,10 +173,8 @@ async fn tela(estado: &Estado, usuario: &str, m: &str, a: &Value) -> Result<Resu
     }
     let atividade = format!("stats/activity?tz={TZ}");
     Ok(match m {
-        "livros.inicio" => tokio::try_join!(l.pegar(usuario, "progress", TEMPO_TELA), l.pegar(usuario, "stats/summary", TEMPO_TELA), l.pegar(usuario, &atividade, TEMPO_TELA))
-            .map(|(p, s, at)| telas::inicio(&p, &s, &at, hoje)),
-        "livros.biblioteca" => tokio::try_join!(l.pegar(usuario, "progress", TEMPO_TELA), l.pegar(usuario, "stats/summary", TEMPO_TELA), l.pegar(usuario, &atividade, TEMPO_TELA))
-            .map(|(p, s, at)| telas::biblioteca(&p, &s, &at, agora)),
+        "livros.inicio" => base(l, usuario).await.map(|(p, s, at)| telas::inicio(&p, &s, &at, hoje)),
+        "livros.biblioteca" => base(l, usuario).await.map(|(p, s, at)| telas::biblioteca(&p, &s, &at, agora)),
         "livros.livro" => {
             let doc = doc_de(a)?;
             let p = l.pegar(usuario, "progress", TEMPO_TELA).await;
@@ -196,13 +207,17 @@ async fn tela(estado: &Estado, usuario: &str, m: &str, a: &Value) -> Result<Resu
             };
             let voltar = a["voltar"].as_i64().unwrap_or(0).clamp(0, 100);
             let metas = format!("account/reading-goals?tz={TZ}");
-            let r = tokio::try_join!(
-                l.pegar(usuario, "progress", TEMPO_TELA),
-                l.pegar(usuario, "stats/summary", TEMPO_TELA),
-                l.pegar(usuario, &atividade, TEMPO_TELA),
-                async { Ok(talvez(l, usuario, &metas).await) },
-            );
-            r.map(|(p, s, at, metas)| telas::estatisticas(&p, &s, &at, &metas, escala, voltar, hoje))
+            let r = tokio::try_join!(base(l, usuario), async { Ok(talvez(l, usuario, &metas).await) });
+            r.map(|((p, s, at), metas)| telas::estatisticas(&p, &s, &at, &metas, escala, voltar, hoje))
+        }
+        "livros.compartilhar" => {
+            let periodo = match a["periodo"].as_str() {
+                Some(p @ ("semana" | "mes" | "ano")) => p,
+                None => "ano",
+                Some(_) => return Err(Erro::Argumento("periodo".into())),
+            };
+            let voltar = a["voltar"].as_i64().unwrap_or(0).clamp(0, 100);
+            base(l, usuario).await.map(|(p, s, at)| telas::compartilhar(&p, &s, &at, periodo, voltar, hoje))
         }
         "livros.linha_do_tempo" => {
             let pagina = a["pagina"].as_u64().unwrap_or(0).min(10_000) as usize;
@@ -219,8 +234,122 @@ async fn tela(estado: &Estado, usuario: &str, m: &str, a: &Value) -> Result<Resu
             })
         }
         "livros.widget" => return Ok(Ok(widget(estado, usuario).await)),
-        _ => return Err(Erro::NaoExiste(m.to_string())),
+        _ => return editar(l, usuario, m, a).await,
     })
+}
+
+fn texto_de(a: &Value, campo: &str) -> Result<String, Erro> {
+    match a[campo].as_str().map(str::trim) {
+        Some(t) if !t.is_empty() && t.chars().count() <= 500 => Ok(t.to_string()),
+        _ => Err(Erro::Argumento(campo.into())),
+    }
+}
+
+/// O id de um grifo: texto ou número, como veio da lista.
+fn grifo_de(a: &Value) -> Result<Value, Erro> {
+    match &a["id"] {
+        Value::String(s) if !s.is_empty() && s.len() <= 128 => Ok(a["id"].clone()),
+        Value::Number(_) => Ok(a["id"].clone()),
+        _ => Err(Erro::Argumento("id".into())),
+    }
+}
+
+/// O grifo [id] de [doc], com todos os campos que o `PUT clippings` pede, ou `None` quando sumiu.
+async fn grifo_inteiro(l: &Livros, u: &str, doc: &str, id: &Value) -> Result<Option<Value>, Falha> {
+    let mut desde = 0i64;
+    for _ in 0..100 {
+        let pagina = l.pegar_agora(u, &format!("clippings/{doc}?since={desde}&limit=100"), TEMPO_TELA).await?;
+        if let Some(g) = pagina["items"].as_array().into_iter().flatten().find(|g| &g["id"] == id && g["deleted"].as_i64().unwrap_or(0) == 0) {
+            let mut g = g.clone();
+            if let Some(o) = g.as_object_mut() {
+                for k in ["revision", "deleted", "updated_at"] {
+                    o.remove(k);
+                }
+            }
+            return Ok(Some(g));
+        }
+        match pagina["until"].as_i64() {
+            Some(ate) if pagina["more"].as_bool() == Some(true) && ate > desde => desde = ate,
+            _ => break,
+        }
+    }
+    Ok(None)
+}
+
+/// As edições (`livros.status`, `.info`, `.juntar`, `.meta`, `.apagar_grifo`, `.nota_grifo`), pelas rotas que o painel usa.
+async fn editar(l: &Livros, u: &str, m: &str, a: &Value) -> Result<Result<Value, Falha>, Erro> {
+    use reqwest::Method;
+    let (metodo, caminho, corpo) = match m {
+        "livros.status" => {
+            let status = match &a["status"] {
+                Value::Null => Value::Null,
+                Value::String(s) => match s.as_str() {
+                    "lendo" => json!("reading"),
+                    "pausado" => json!("paused"),
+                    "terminado" => json!("finished"),
+                    "abandonado" => json!("dnf"),
+                    _ => return Err(Erro::Argumento("status".into())),
+                },
+                _ => return Err(Erro::Argumento("status".into())),
+            };
+            (Method::PUT, format!("documents/{}/status", doc_de(a)?), Some(json!({"status": status})))
+        }
+        "livros.info" => {
+            let doc = doc_de(a)?;
+            let mut corpo = json!({"title": texto_de(a, "titulo")?});
+            if !a["autor"].is_null() {
+                corpo["author"] = match a["autor"].as_str().map(str::trim) {
+                    Some("") => Value::Null,
+                    _ => json!(texto_de(a, "autor")?),
+                };
+            }
+            (Method::PUT, format!("documents/{doc}/info"), Some(corpo))
+        }
+        "livros.juntar" => {
+            let doc = doc_de(a)?;
+            let em = doc_de(&json!({"doc": a["em"]}))?;
+            if em == doc {
+                return Err(Erro::Argumento("em".into()));
+            }
+            (Method::POST, "documents/merge".to_string(), Some(json!({"document": doc, "into": em, "stats": true})))
+        }
+        "livros.meta" => {
+            let ano = a["ano"].as_i64().filter(|a| (2000..=9999).contains(a)).ok_or_else(|| Erro::Argumento("ano".into()))?;
+            let caminho = format!("account/reading-goals/{ano}?tz={TZ}");
+            match &a["alvo"] {
+                Value::Null => (Method::DELETE, caminho, None),
+                v => {
+                    let alvo = v.as_i64().filter(|n| (1..=10_000).contains(n)).ok_or_else(|| Erro::Argumento("alvo".into()))?;
+                    (Method::PUT, caminho, Some(json!({"target": alvo})))
+                }
+            }
+        }
+        "livros.apagar_grifo" => {
+            let doc = doc_de(a)?;
+            (Method::PUT, format!("clippings/{doc}"), Some(json!({"items": [{"id": grifo_de(a)?, "deleted": 1}]})))
+        }
+        "livros.nota_grifo" => {
+            let doc = doc_de(a)?;
+            let id = grifo_de(a)?;
+            let nota = match &a["nota"] {
+                Value::Null => None,
+                Value::String(n) => Some(n.trim()).filter(|n| !n.is_empty()),
+                _ => return Err(Erro::Argumento("nota".into())),
+            };
+            if nota.is_some_and(|n| n.len() > 4000) {
+                return Err(Erro::Argumento("nota".into()));
+            }
+            let mut grifo = match grifo_inteiro(l, u, &doc, &id).await {
+                Ok(Some(g)) => g,
+                Ok(None) => return Err(Erro::NaoExiste("grifo".into())),
+                Err(f) => return Ok(Err(f)),
+            };
+            grifo["note"] = json!(nota);
+            (Method::PUT, format!("clippings/{doc}"), Some(json!({"items": [grifo]})))
+        }
+        _ => return Err(Erro::NaoExiste(m.to_string())),
+    };
+    Ok(l.mudar(u, metodo, &caminho, corpo.as_ref(), TEMPO_TELA).await.map(|_| json!({})))
 }
 
 /// Os métodos `livros.*`; `None` para os outros. A conta do sync sai só da sessão.
@@ -388,5 +517,99 @@ mod testes {
         let v: Value = com.json().await.unwrap();
         assert_eq!(v["titulo"], "Livro da Ana");
         assert_eq!(v["situacao"], "ok");
+    }
+
+    /// Um crosspoint falso que anota cada pedido (`MÉTODO caminho?consulta corpo`); `clippings/d1` tem um grifo.
+    async fn crosspoint_que_anota() -> (String, Arc<parking_lot::Mutex<Vec<String>>>) {
+        let anotados = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let a = anotados.clone();
+        let app = axum::Router::new().route(
+            "/sync/api/v1/{*resto}",
+            axum::routing::any(move |metodo: axum::http::Method, uri: axum::http::Uri, corpo: String| {
+                let a = a.clone();
+                async move {
+                    let caminho = uri.path_and_query().map(|p| p.as_str()).unwrap_or("").trim_start_matches("/sync/api/v1/").to_string();
+                    a.lock().push(format!("{metodo} {caminho} {corpo}").trim_end().to_string());
+                    if metodo == axum::http::Method::GET && caminho.starts_with("clippings/d1") {
+                        return axum::Json(json!({"more": false, "until": 5, "items": [
+                            {"id": "c1", "revision": 9, "spine": 2, "start_page": 1, "end_page": 1, "pages": 300, "start_word": 3, "end_word": 9,
+                             "words": 6, "para": 4, "chapter": "Um", "text": "Trecho", "note": null, "color": null, "created_at": 100,
+                             "deleted": 0, "updated_at": 101, "layout_signature": "x", "start_offset": 1, "end_offset": 7},
+                        ]}));
+                    }
+                    axum::Json(json!({}))
+                }
+            }),
+        );
+        let ouvinte = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let porta = ouvinte.local_addr().unwrap().port();
+        tokio::spawn(async move { axum::serve(ouvinte, app).await.unwrap() });
+        (format!("http://127.0.0.1:{porta}/sync"), anotados)
+    }
+
+    #[tokio::test]
+    async fn edicoes_chegam_ao_crosspoint_como_o_painel_manda() {
+        let dir = tempfile::tempdir().unwrap();
+        let (base, anotados) = crosspoint_que_anota().await;
+        let e = estado(&base, dir.path());
+        let ana = sessao("ana");
+        let pedir = |m: &'static str, a: Value| {
+            let (e, ana) = (e.clone(), ana.clone());
+            async move { pedido(&e, &ana, m, &a).await.unwrap() }
+        };
+        assert_eq!(pedir("livros.status", json!({"doc": "d1", "status": "abandonado"})).await.unwrap()["situacao"], "ok");
+        pedir("livros.status", json!({"doc": "d1", "status": null})).await.unwrap();
+        pedir("livros.info", json!({"doc": "d1", "titulo": " Título ", "autor": "Autora"})).await.unwrap();
+        pedir("livros.juntar", json!({"doc": "d2", "em": "d1"})).await.unwrap();
+        pedir("livros.meta", json!({"ano": 2026, "alvo": 12})).await.unwrap();
+        pedir("livros.meta", json!({"ano": 2026, "alvo": null})).await.unwrap();
+        pedir("livros.apagar_grifo", json!({"doc": "d1", "id": "c1"})).await.unwrap();
+        pedir("livros.nota_grifo", json!({"doc": "d1", "id": "c1", "nota": "Lindo"})).await.unwrap();
+        let v = anotados.lock().clone();
+        assert_eq!(v[0], r#"PUT documents/d1/status {"status":"dnf"}"#);
+        assert_eq!(v[1], r#"PUT documents/d1/status {"status":null}"#);
+        let corpo = |linha: &str, inicio: &str| -> Value { serde_json::from_str(linha.strip_prefix(inicio).unwrap_or_else(|| panic!("{linha}"))).unwrap() };
+        assert_eq!(corpo(&v[2], "PUT documents/d1/info "), json!({"title": "Título", "author": "Autora"}));
+        assert_eq!(corpo(&v[3], "POST documents/merge "), json!({"document": "d2", "into": "d1", "stats": true}));
+        assert_eq!(v[4], r#"PUT account/reading-goals/2026?tz=180 {"target":12}"#);
+        assert_eq!(v[5], "DELETE account/reading-goals/2026?tz=180");
+        assert_eq!(corpo(&v[6], "PUT clippings/d1 "), json!({"items": [{"id": "c1", "deleted": 1}]}));
+        assert!(v[7].starts_with("GET clippings/d1?"), "{}", v[7]);
+        let nota: Value = serde_json::from_str(v[8].trim_start_matches("PUT clippings/d1 ")).unwrap();
+        let item = &nota["items"][0];
+        assert_eq!(item["note"], "Lindo");
+        assert_eq!(item["text"], "Trecho");
+        assert_eq!(item["spine"], 2);
+        assert!(item.get("revision").is_none() && item.get("deleted").is_none() && item.get("updated_at").is_none());
+    }
+
+    #[tokio::test]
+    async fn edicao_recusa_valor_estranho_sem_chamar_o_crosspoint() {
+        let dir = tempfile::tempdir().unwrap();
+        let (base, anotados) = crosspoint_que_anota().await;
+        let e = estado(&base, dir.path());
+        for (m, a) in [
+            ("livros.status", json!({"doc": "d1", "status": "lido"})),
+            ("livros.juntar", json!({"doc": "d1", "em": "d1"})),
+            ("livros.meta", json!({"ano": 2026, "alvo": 0})),
+            ("livros.info", json!({"doc": "d1", "titulo": "  "})),
+            ("livros.nota_grifo", json!({"doc": "../x", "id": "c1", "nota": ""})),
+            ("livros.compartilhar", json!({"periodo": "dia"})),
+        ] {
+            assert!(pedido(&e, &sessao("ana"), m, &a).await.unwrap().is_err(), "{m} {a}");
+        }
+        assert!(anotados.lock().is_empty());
+    }
+
+    #[tokio::test]
+    async fn depois_de_editar_a_tela_pede_de_novo() {
+        let dir = tempfile::tempdir().unwrap();
+        let (base, anotados) = crosspoint_que_anota().await;
+        let e = estado(&base, dir.path());
+        pedido(&e, &sessao("ana"), "livros.grifos", &json!({})).await.unwrap().unwrap();
+        pedido(&e, &sessao("ana"), "livros.apagar_grifo", &json!({"doc": "d1", "id": "c1"})).await.unwrap().unwrap();
+        pedido(&e, &sessao("ana"), "livros.grifos", &json!({})).await.unwrap().unwrap();
+        let grifos = anotados.lock().iter().filter(|l| l.starts_with("GET clippings ") || l.as_str() == "GET clippings").count();
+        assert_eq!(grifos, 2, "a memória de 60 s some depois da edição");
     }
 }

@@ -79,9 +79,10 @@ Quem tem o escopo `global` em `usuarios.json` é família, e tudo o que é de to
 
 ## Livros
 
-A leitura do crosspoint-sync (o Docker do `~/Documents/GitHub/books-sync`), em `server/api/src/livros/`. O AUPP API pede à API dele (`AUPP_CROSSPOINT`, padrão `http://localhost:8084/sync`, a porta do `livros-admin`) só com `GET`, faz as contas do painel e devolve cada tela pronta: `livros.inicio`, `livros.biblioteca`, `livros.livro`, `livros.estatisticas`, `livros.linha_do_tempo`, `livros.grifos`, `livros.capa` e `livros.widget`. O card do Início vem dentro do `familia.inicio`, com no máximo 1,5 s de espera. Toda resposta traz `situacao`: `ok`, `sem_conta` ou `fora_do_ar`.
+A leitura do crosspoint-sync (o Docker do `~/Documents/GitHub/books-sync`), em `server/api/src/livros/`. O AUPP API pede à API dele (`AUPP_CROSSPOINT`, padrão `http://localhost:8084/sync`, a porta do `livros-admin`), faz as contas do painel e devolve cada tela pronta: `livros.inicio`, `livros.biblioteca`, `livros.livro`, `livros.estatisticas`, `livros.linha_do_tempo`, `livros.grifos`, `livros.capa`, `livros.widget` e `livros.compartilhar` (o card de estatísticas para compartilhar: semana, mês ou ano). As edições usam as mesmas rotas do painel: `livros.status`, `livros.info` (título e autor), `livros.juntar`, `livros.meta`, `livros.apagar_grifo` e `livros.nota_grifo`. Depois de uma edição, a memória da pessoa é apagada. O card do Início vem dentro do `familia.inicio`, com no máximo 1,5 s de espera. Toda resposta traz `situacao`: `ok`, `sem_conta` ou `fora_do_ar`.
 
 - **Conta de cada um**: `~/.config/aupp/segredos/crosspoint/<usuário do AUPP>.txt` com `usuario:senha` do sync (a linha `sync` de `books-sync/deploy/secrets/credentials.txt`). Sem o arquivo, a pessoa não vê Livros. A conta sai só da sessão.
+- **Tempo de leitura**: o `stats/summary` não soma as sessões que o X3 mede; o AUPP API soma o tempo por livro (`stats/activity/books`) e, em cada dia, fica com o maior entre os dois.
 - **Respostas** ficam 60 s na memória; **capas**, 7 dias em `~/.local/share/aupp-api/capas/<usuário>/<doc>` (baixadas do endereço que o crosspoint informa).
 - **Widgets**: `GET /v1/livros/widget` com `Authorization: Bearer <token da sessão>`, para o widget Android buscar sozinho.
 

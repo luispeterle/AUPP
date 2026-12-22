@@ -81,6 +81,19 @@ fn segundos_hoje(resumo: &Resumo, hoje: NaiveDate) -> f64 {
     resumo.daily.iter().filter(|d| d.date == chave).map(|d| d.seconds).sum()
 }
 
+/// "🔥 6 dias · 35 min hoje · 4 em 2026", a linha do card do Início; as partes zeradas saem.
+fn linha_do_inicio(sequencia: i64, segundos_hoje: f64, terminados: i64, ano: i32) -> String {
+    let minutos = (segundos_hoje / 60.0).round() as i64;
+    let mut partes = vec![format!("🔥 {}", dias_texto(sequencia))];
+    if minutos > 0 {
+        partes.push(format!("{minutos} min hoje"));
+    }
+    if terminados > 0 {
+        partes.push(format!("{terminados} em {ano}"));
+    }
+    partes.join(" · ")
+}
+
 /// O card do Início.
 pub fn inicio(progress: &Value, resumo: &Value, atividade: &Value, hoje: NaiveDate) -> Value {
     let (livros, resumo, atividade) = (livros(progress), de::<Resumo>(resumo), de::<Atividade>(atividade));
@@ -497,6 +510,136 @@ fn data_utc(t: Option<i64>) -> Option<String> {
     t.filter(|t| *t > 0).and_then(|t| DateTime::from_timestamp(t, 0)).map(|t| data_longa(t.date_naive()))
 }
 
+/// O período do card de compartilhar (`sharePeriod`): começo, fim, até onde conta, nome, rótulo do gráfico e as
+/// fatias do gráfico (a chave de cada uma e se é a atual). `voltar` 0 é o período até hoje.
+fn periodo_compartilhar(periodo: &str, voltar: i64, hoje: NaiveDate) -> (NaiveDate, NaiveDate, NaiveDate, String, &'static str, Vec<(String, bool)>) {
+    let (inicio, fim) = match periodo {
+        "semana" => {
+            let s = segunda_de(hoje) - Duration::days(7 * voltar);
+            (s, s + Duration::days(6))
+        }
+        "mes" => {
+            let meses = hoje.year() * 12 + hoje.month0() as i32 - voltar as i32;
+            let p = NaiveDate::from_ymd_opt(meses.div_euclid(12), meses.rem_euclid(12) as u32 + 1, 1).unwrap();
+            (p, p.checked_add_months(chrono::Months::new(1)).unwrap() - Duration::days(1))
+        }
+        _ => {
+            let ano = hoje.year() - voltar as i32;
+            (NaiveDate::from_ymd_opt(ano, 1, 1).unwrap(), NaiveDate::from_ymd_opt(ano, 12, 31).unwrap())
+        }
+    };
+    let ate = if voltar > 0 { fim } else { hoje };
+    let outro_ano = inicio.year() != hoje.year();
+    let nome = match periodo {
+        "semana" => match voltar {
+            0 => "Esta semana".to_string(),
+            1 => "Semana passada".to_string(),
+            _ => format!("Semana de {}", if outro_ano { format!("{} {} {}", inicio.day(), mes_curto(inicio.month()), inicio.year()) } else { format!("{} {}", inicio.day(), mes_curto(inicio.month())) }),
+        },
+        "mes" => {
+            let n = MESES_LONGOS[inicio.month0() as usize];
+            if outro_ano { format!("{n} de {}", inicio.year()) } else { n.to_string() }
+        }
+        _ => inicio.year().to_string(),
+    };
+    let fatias = if periodo == "ano" {
+        let atual = format!("{}-{:02}", hoje.year(), hoje.month());
+        (1..=12).map(|m| format!("{}-{m:02}", inicio.year())).map(|k| (k.clone(), voltar == 0 && k == atual)).collect()
+    } else {
+        let dias = (fim - inicio).num_days() + 1;
+        (0..dias).map(|i| inicio + Duration::days(i)).map(|d| (chave(d), voltar == 0 && d == hoje)).collect()
+    };
+    (inicio, fim, ate, nome, if periodo == "ano" { "PÁGINAS POR MÊS" } else { "PÁGINAS POR DIA" }, fatias)
+}
+
+/// O card de compartilhar as estatísticas (`StatsShare`): números, capas, humores e o gráfico de páginas.
+pub fn compartilhar(progress: &Value, resumo: &Value, atividade: &Value, periodo: &str, voltar: i64, hoje: NaiveDate) -> Value {
+    let (livros, resumo, atividade) = (livros(progress), de::<Resumo>(resumo), de::<Atividade>(atividade));
+    let (inicio, _, ate, nome, rotulo, fatias) = periodo_compartilhar(periodo, voltar, hoje);
+    let (de_, ate_) = (chave(inicio), chave(ate));
+    let no_periodo = |dia: &str| dia >= de_.as_str() && dia <= ate_.as_str();
+    let na_biblioteca: BTreeSet<&str> = livros.iter().map(|l| l.document.as_str()).collect();
+    let mut terminados: Vec<&AtividadeLivro> = atividade.books.iter()
+        .filter(|b| na_biblioteca.contains(b.document.as_str()) && b.finished_at.is_some_and(|t| no_periodo(&chave(dia_de(t)))))
+        .collect();
+    terminados.sort_by_key(|b| std::cmp::Reverse(b.finished_at.unwrap_or(0)));
+    let dias: Vec<&Dia> = atividade.days.iter().filter(|d| no_periodo(&d.day)).collect();
+    let paginas = dias.iter().map(|d| d.pages).sum::<f64>().round() as i64;
+    let mut lidos: Vec<&str> = Vec::new();
+    for d in dias.iter().rev() {
+        for b in &d.books {
+            if na_biblioteca.contains(b.document.as_str()) && !lidos.contains(&b.document.as_str()) {
+                lidos.push(&b.document);
+            }
+        }
+    }
+    let com_paginas: Vec<&str> = dias.iter().filter(|d| d.pages > 0.0).map(|d| d.day.as_str()).collect();
+    let rotulo_terminados = match (periodo, voltar) {
+        ("semana", 0) => "terminados nesta semana".to_string(),
+        ("semana", 1) => "terminados na semana passada".to_string(),
+        ("semana", _) => "terminados naquela semana".to_string(),
+        _ => format!("terminados em {nome}"),
+    };
+    let mut numeros = vec![bloco(&rotulo_terminados, terminados.len()), bloco("páginas lidas", milhar(paginas))];
+    if resumo.daily.is_empty() {
+        numeros.push(bloco("dias lidos", com_paginas.len()));
+    } else {
+        let segundos: f64 = resumo.daily.iter().filter(|d| no_periodo(&d.date)).map(|d| d.seconds).sum();
+        numeros.push(bloco("horas lidas", milhar((segundos / 3600.0).round() as i64)));
+        if voltar > 0 {
+            let datas: BTreeSet<NaiveDate> = com_paginas.iter().filter_map(|d| dia(d)).collect();
+            let mut maior = 0;
+            let mut seguidos = 0;
+            let mut antes: Option<NaiveDate> = None;
+            for d in &datas {
+                seguidos = if antes.is_some_and(|a| *d - a == Duration::days(1)) { seguidos + 1 } else { 1 };
+                maior = maior.max(seguidos);
+                antes = Some(*d);
+            }
+            numeros.push(bloco("maior sequência", maior));
+        } else {
+            numeros.push(bloco("dias seguidos", sequencias(&dias_lidos(&resumo, &atividade, hoje), hoje).0));
+        }
+    }
+    let mut capas: Vec<&str> = terminados.iter().map(|b| b.document.as_str()).collect();
+    for d in &lidos {
+        if !capas.contains(d) {
+            capas.push(d);
+        }
+    }
+    let docs_humor: Vec<&str> = if terminados.is_empty() { lidos.clone() } else { terminados.iter().map(|b| b.document.as_str()).collect() };
+    let mut por_fatia: HashMap<String, f64> = HashMap::new();
+    for d in &dias {
+        let k = if periodo == "ano" { d.day.chars().take(7).collect() } else { d.day.clone() };
+        *por_fatia.entry(k).or_default() += d.pages;
+    }
+    let barras: Vec<Value> = fatias.iter().map(|(k, atual)| json!({"paginas": por_fatia.get(k).copied().unwrap_or(0.0).round() as i64, "atual": atual})).collect();
+    let primeiro = atividade.days.iter().map(|d| d.day.clone()).min().unwrap_or_else(|| chave(hoje));
+    let (_, _, ate_antes, ..) = periodo_compartilhar(periodo, voltar + 1, hoje);
+    let titulo = format!("{} em livros", maiuscula(&nome));
+    let meu = match (periodo, voltar) {
+        ("semana", 0) => "Minha semana em livros".to_string(),
+        ("semana", _) => format!("Minha {} em livros", nome.to_lowercase()),
+        _ => format!("Meu {nome} em livros"),
+    };
+    let t = terminados.len();
+    json!({
+        "titulo": titulo,
+        "nome": maiuscula(&nome),
+        "numeros": numeros,
+        "capas": capas.into_iter().take(12).collect::<Vec<_>>(),
+        "humores": humores_de(&livros, &docs_humor, 3).into_iter().map(|(h, _)| h).collect::<Vec<_>>(),
+        "grafico": {"rotulo": rotulo, "barras": barras},
+        "texto": format!("{meu}: {t} {}, {} páginas lidas. Registrado com o CrossPoint Sync.", if t == 1 { "terminado" } else { "terminados" }, milhar(paginas)),
+        "pode_voltar": chave(ate_antes) >= primeiro,
+    })
+}
+
+fn maiuscula(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|p| p.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
 /// A tela do Livro, sem nada de editar.
 #[allow(clippy::too_many_arguments)]
 pub fn livro(doc: &str, progress: &Value, stats: &Value, atividade: &Value, clippings: &Value, sobre: &Value, proximo: &Value, hoje: NaiveDate) -> Value {
@@ -602,11 +745,7 @@ pub fn widget(progress: &Value, resumo: &Value, atividade: &Value, metas: &Value
     let paginas = paginas_lidas(&mostrados);
     let dias = dias_lidos(&resumo, &atividade, hoje);
     let (atual, maior) = sequencias(&dias, hoje);
-    let estatistica = if resumo.tem_tempo() {
-        format!("{} seguidos · {} h lidas", dias_texto(atual as i64), (resumo.seconds / 3600.0).round() as i64)
-    } else {
-        format!("{} páginas · {terminados} {} no ano", milhar(paginas), if terminados == 1 { "terminado" } else { "terminados" })
-    };
+    let estatistica = linha_do_inicio(atual as i64, segundos_hoje(&resumo, hoje), terminados, hoje.year());
     let atual_livro = lendo(&livros).first().copied();
     let (rotulo, titulo, autor, percentual) = match atual_livro {
         Some(l) => ("CONTINUAR LENDO", l.nome(), l.author.clone().unwrap_or_default(), (l.percentage.unwrap_or(0.0) * 100.0).round() as i64),
@@ -849,6 +988,65 @@ mod testes {
     }
 
     #[test]
+    fn compartilhar_ano_mes_e_semana_como_o_painel() {
+        let numero = |v: &Value, i: usize| (v["numeros"][i]["rotulo"].as_str().unwrap().to_string(), v["numeros"][i]["valor"].as_str().unwrap().to_string());
+        let ano = compartilhar(&progress(), &sem_tempo(), &atividade(), "ano", 0, d("2026-12-21"));
+        assert_eq!(ano["titulo"], "2026 em livros");
+        assert_eq!(numero(&ano, 0), ("terminados em 2026".into(), "2".into()));
+        assert_eq!(numero(&ano, 1), ("páginas lidas".into(), "60".into()));
+        assert_eq!(numero(&ano, 2), ("dias lidos".into(), "4".into()), "sem tempo medido: os dias com páginas");
+        assert_eq!(ano["capas"], json!(["c", "e", "a", "b"]), "terminados primeiro, depois os lidos, do mais novo");
+        assert_eq!(ano["grafico"]["rotulo"], "PÁGINAS POR MÊS");
+        let barras = ano["grafico"]["barras"].as_array().unwrap();
+        assert_eq!(barras.len(), 12);
+        assert_eq!(barras[11], json!({"paginas": 60, "atual": true}));
+        assert_eq!(barras[10], json!({"paginas": 0, "atual": false}));
+        assert_eq!(ano["texto"], "Meu 2026 em livros: 2 terminados, 60 páginas lidas. Registrado com o CrossPoint Sync.");
+        assert_eq!(ano["pode_voltar"], false, "nada lido antes de 2026");
+
+        let mes = compartilhar(&progress(), &sem_tempo(), &atividade(), "mes", 0, d("2026-12-21"));
+        assert_eq!(mes["titulo"], "Dezembro em livros");
+        assert_eq!(numero(&mes, 0), ("terminados em dezembro".into(), "1".into()));
+        assert_eq!(mes["grafico"]["rotulo"], "PÁGINAS POR DIA");
+        assert_eq!(mes["grafico"]["barras"].as_array().unwrap().len(), 31);
+        assert_eq!(mes["grafico"]["barras"][20]["atual"], true);
+        assert_eq!(mes["grafico"]["barras"][0]["paginas"], 30);
+
+        let semana = compartilhar(&progress(), &sem_tempo(), &atividade(), "semana", 0, d("2026-12-21"));
+        assert_eq!(semana["titulo"], "Esta semana em livros");
+        assert_eq!(numero(&semana, 0), ("terminados nesta semana".into(), "0".into()));
+        assert_eq!(semana["grafico"]["barras"].as_array().unwrap().len(), 7);
+        assert_eq!(semana["pode_voltar"], true);
+        let passada = compartilhar(&progress(), &sem_tempo(), &atividade(), "semana", 1, d("2026-12-21"));
+        assert_eq!(passada["titulo"], "Semana passada em livros");
+        assert_eq!(numero(&passada, 0), ("terminados na semana passada".into(), "0".into()));
+        assert_eq!(numero(&passada, 1), ("páginas lidas".into(), "8".into()));
+        assert_eq!(passada["grafico"]["barras"][6], json!({"paginas": 8, "atual": false}));
+        let antiga = compartilhar(&progress(), &sem_tempo(), &atividade(), "semana", 2, d("2026-12-21"));
+        assert_eq!(antiga["titulo"], "Semana de 7 dez em livros");
+    }
+
+    #[test]
+    fn compartilhar_com_tempo_mostra_horas_e_sequencia() {
+        let com = json!({"seconds": 9000, "anchor_day": 0, "history_b64": "", "devices": [],
+            "daily": [{"date": "2026-12-20", "seconds": 3600}, {"date": "2026-12-21", "seconds": 2922}, {"date": "2025-12-01", "seconds": 999}]});
+        let ano = compartilhar(&progress(), &com, &atividade(), "ano", 0, d("2026-12-21"));
+        assert_eq!(ano["numeros"][2], json!({"rotulo": "horas lidas", "valor": "2"}), "6522 s no ano");
+        assert_eq!(ano["numeros"][3]["rotulo"], "dias seguidos");
+        let antes = compartilhar(&progress(), &com, &atividade(), "semana", 1, d("2026-12-21"));
+        assert_eq!(antes["numeros"][3], json!({"rotulo": "maior sequência", "valor": "1"}));
+    }
+
+    #[test]
+    fn widget_tem_a_linha_do_inicio_com_o_tempo_de_hoje() {
+        let com = json!({"sessions": 4, "seconds": 7200, "tod": [0, 0, 0, 0], "dow": [0, 0, 0, 0, 0, 0, 0],
+            "anchor_day": 9851, "history_b64": "AQ==", "daily": [{"date": "2026-12-21", "seconds": 2922}], "devices": []});
+        let v = widget(&progress(), &com, &atividade(), &json!({}), d("2026-12-21"));
+        let n = v["sequencia_atual"].as_i64().unwrap();
+        assert_eq!(v["estatistica"], format!("🔥 {n} {} · 49 min hoje · 2 em 2026", if n == 1 { "dia" } else { "dias" }));
+    }
+
+    #[test]
     fn widget_sem_livro_tem_percentual_menos_um() {
         let v = widget(&json!({"items": []}), &sem_tempo(), &json!({}), &json!({}), d("2026-12-21"));
         assert_eq!(v["percentual"], -1);
@@ -858,7 +1056,7 @@ mod testes {
         assert_eq!(v["rotulo"], "CONTINUAR LENDO");
         assert_eq!(v["doc"], "b");
         assert_eq!(v["percentual"], 10);
-        assert_eq!(v["estatistica"], "290 páginas · 2 terminados no ano");
+        assert_eq!(v["estatistica"], format!("🔥 {} · 2 em 2026", dias_texto(v["sequencia_atual"].as_i64().unwrap())), "a linha do card do Início, sem o tempo zerado");
         assert_eq!(v["dias_lidos"].as_array().unwrap().len(), 5);
         assert_eq!(v["meta"], json!({"ano": 2026, "alvo": 5, "feitos": 2}));
         assert_eq!(v["dia"], "2026-12-21");

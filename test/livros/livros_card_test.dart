@@ -2,6 +2,7 @@
 import 'package:aupp/familia/familia-secao.dart';
 import 'package:aupp/livros/livros-api.dart';
 import 'package:aupp/livros/livros-card.dart';
+import 'package:aupp/livros/livros-page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -17,7 +18,7 @@ void main() {
       ano: 2026,
     );
     await tester.pumpWidget(_app(const LivrosCard(dados: dados)));
-    expect(find.text('Livros'), findsOneWidget);
+    expect(find.text('Livros'), findsNothing, reason: 'o Início não leva o título da seção');
     expect(find.text('Livro A'), findsNWidgets(2), reason: 'o título e a capa sem imagem');
     expect(find.text('Autora Um'), findsNWidgets(2));
     expect(find.text('54%'), findsOneWidget);
@@ -37,5 +38,23 @@ void main() {
     expect(find.byType(InkWell), findsNothing);
     final altura = tester.getSize(find.byType(FamiliaSecao)).height;
     expect(altura, lessThan(40), reason: 'sem os 32 px do título');
+  });
+
+  testWidgets('a tela de Livros abre por cima de tudo, cobrindo a barra do app', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        bottomNavigationBar: const Text('BARRA DO APP'),
+        // Each tab of the app has its own navigator.
+        body: Navigator(
+          onGenerateRoute: (_) => MaterialPageRoute(
+            builder: (ctx) => Center(child: TextButton(onPressed: () => abrirLivros(ctx), child: const Text('abrir'))),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LivrosPage), findsOneWidget);
+    expect(find.text('BARRA DO APP').hitTestable(), findsNothing);
   });
 }

@@ -21,8 +21,6 @@ class LivrosCard extends StatelessWidget {
       style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
     );
     return FamiliaSecao(
-      titulo: 'Livros',
-      onTitulo: onTap,
       child: Card(
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
