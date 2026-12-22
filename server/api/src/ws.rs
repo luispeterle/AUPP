@@ -52,7 +52,7 @@ impl Avisos {
         }
     }
 
-    fn assinar(&self, espaco: &str) -> Option<broadcast::Receiver<String>> {
+    pub(crate) fn assinar(&self, espaco: &str) -> Option<broadcast::Receiver<String>> {
         self.canais.get(espaco).map(|c| c.subscribe())
     }
 }
@@ -87,6 +87,9 @@ pub async fn conectar(State(estado): State<Arc<Estado>>, cabecalhos: HeaderMap, 
 /// pendências.
 async fn especiais(estado: &Arc<Estado>, sessao: &Sessao, p: &Pedido) -> Option<Result<Value, crate::bancos::Erro>> {
     if let Some(r) = crate::familia::pedido(estado, sessao, &p.m, &p.a).await {
+        return Some(r);
+    }
+    if let Some(r) = crate::livros::pedido(estado, sessao, &p.m, &p.a).await {
         return Some(r);
     }
     let grava = sessao.grava_em(&p.s);

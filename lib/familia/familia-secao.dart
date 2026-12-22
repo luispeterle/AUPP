@@ -2,25 +2,33 @@ import 'package:aupp/components/ocupado.dart';
 import 'package:flutter/material.dart';
 
 /// A section of the Início: the title (tappable when [onTitulo] is given),
-/// the compact actions on its row, then [child].
+/// the compact actions on its row, then [child]. Without [titulo] nor
+/// [acoes], only [child].
 class FamiliaSecao extends StatelessWidget {
   const FamiliaSecao({
     super.key,
-    required this.titulo,
+    this.titulo,
     this.child,
     this.acoes = const [],
     this.onTitulo,
   });
 
-  final String titulo;
+  final String? titulo;
   final Widget? child;
   final List<Widget> acoes;
   final VoidCallback? onTitulo;
 
   @override
   Widget build(BuildContext context) {
+    final titulo = this.titulo;
+    if (titulo == null && acoes.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: child ?? const SizedBox(),
+      );
+    }
     final texto = Text(
-      titulo,
+      titulo ?? '',
       style: Theme.of(context).textTheme.titleSmall
           ?.copyWith(fontWeight: FontWeight.w700),
     );

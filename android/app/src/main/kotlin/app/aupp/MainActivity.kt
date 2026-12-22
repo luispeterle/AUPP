@@ -248,6 +248,8 @@ class MainActivity : FlutterFragmentActivity() {
         val action = when (intent?.action) {
             "app.aupp.ADD_EXPENSE" -> "add_expense"
             "app.aupp.ADD_INCOME" -> "add_income"
+            app.aupp.widget.LeituraWidget.ACAO ->
+                "livros:" + (intent.getStringExtra(app.aupp.widget.LeituraWidget.EXTRA) ?: "0")
             else -> return
         }
         try {

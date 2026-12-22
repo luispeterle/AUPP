@@ -67,6 +67,48 @@
         </activity>
         <!-- AUPP home screen widgets -->
         <receiver
+            android:name=".widget.LeituraWidget"
+            android:exported="false"
+            android:label="@string/livros_leitura_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/livros_leitura_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.SequenciaWidget"
+            android:exported="false"
+            android:label="@string/livros_sequencia_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/livros_sequencia_widget_info" />
+        </receiver>
+        <receiver
+            android:name=".widget.MetaWidget"
+            android:exported="false"
+            android:label="@string/livros_meta_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/livros_meta_widget_info" />
+        </receiver>
+        <receiver
             android:name=".widget.AuppOverviewWidgetProvider"
             android:exported="false"
             android:label="@string/app_name">

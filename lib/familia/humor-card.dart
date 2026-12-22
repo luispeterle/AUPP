@@ -133,7 +133,6 @@ class HumorCard extends StatelessWidget {
     final meu = humor.where((h) => h.meu).firstOrNull;
     final outros = humor.where((h) => !h.meu);
     return FamiliaSecao(
-      titulo: 'Humor',
       child: Card(
         margin: EdgeInsets.zero,
         child: Padding(

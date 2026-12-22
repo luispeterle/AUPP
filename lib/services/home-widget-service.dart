@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:aupp/livros/livros-api.dart';
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/familia/familia-api.dart';
 import 'package:aupp/services/app-platform.dart';
@@ -41,6 +44,10 @@ class HomeWidgetService {
       '$_providerPackage.AuppBalanceWidgetProvider';
   static const String calendarProvider =
       '$_providerPackage.AuppCalendarWidgetProvider';
+  static const String livrosLeituraProvider = '$_providerPackage.LeituraWidget';
+  static const String livrosSequenciaProvider =
+      '$_providerPackage.SequenciaWidget';
+  static const String livrosMetaProvider = '$_providerPackage.MetaWidget';
 
   /// Bills overdue this many days still show, as on the Início.
   static const _overdueDays = 7;
@@ -84,6 +91,7 @@ class HomeWidgetService {
       await _refreshTotals(dark, records);
       await _refreshCalendar();
       await refreshReminders();
+      await refreshLivros();
     } catch (e, st) {
       _logger.handle(e, st, 'Failed to refresh home screen widgets');
     }
@@ -128,6 +136,29 @@ class HomeWidgetService {
       await HomeWidget.updateWidget(qualifiedAndroidName: calendarProvider);
     } catch (e, st) {
       _logger.handle(e, st, 'Failed to refresh the calendar widget');
+    }
+  }
+
+  /// Livros widgets: the address and session so Android's own updates can
+  /// fetch `/v1/livros/widget` with the app closed, and the latest answer so
+  /// they draw at once. A crosspoint that is down keeps the last drawing.
+  static Future<void> refreshLivros() async {
+    final api = ApiClient.instance;
+    if (!isSupported || api == null) return;
+    try {
+      final token = api.token;
+      if (token == null) return;
+      await HomeWidget.saveWidgetData('livros_api', api.server.toString());
+      await HomeWidget.saveWidgetData('livros_token', token);
+      final dados = await LivrosApi.widget();
+      if (dados['situacao'] != 'fora_do_ar') {
+        await HomeWidget.saveWidgetData('livros_dados', jsonEncode(dados));
+      }
+      for (final p in [livrosLeituraProvider, livrosSequenciaProvider, livrosMetaProvider]) {
+        await HomeWidget.updateWidget(qualifiedAndroidName: p);
+      }
+    } catch (e, st) {
+      _logger.handle(e, st, 'Failed to refresh the Livros widgets');
     }
   }
 

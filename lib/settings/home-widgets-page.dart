@@ -113,6 +113,18 @@ class HomeWidgetsPageState extends State<HomeWidgetsPage> {
               title: 'Calendário de vencimentos',
               onPin: () => _pin(HomeWidgetService.calendarProvider),
             ),
+            _PinRow(
+              title: 'Livro em leitura',
+              onPin: () => _pin(HomeWidgetService.livrosLeituraProvider),
+            ),
+            _PinRow(
+              title: 'Sequência de leitura',
+              onPin: () => _pin(HomeWidgetService.livrosSequenciaProvider),
+            ),
+            _PinRow(
+              title: 'Meta de leitura',
+              onPin: () => _pin(HomeWidgetService.livrosMetaProvider),
+            ),
           ] else
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),

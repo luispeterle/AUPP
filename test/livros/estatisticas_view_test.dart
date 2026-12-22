@@ -1,0 +1,167 @@
+// The Stats tab of Livros: Overview and Timeline (made-up numbers).
+import 'package:aupp/livros/calendario-leitura.dart';
+import 'package:aupp/livros/estatisticas-view.dart';
+import 'package:aupp/livros/livros-api.dart';
+import 'package:aupp/livros/livros-tema.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Widget _app(Widget child) => MaterialApp(theme: livrosTema(Brightness.light), home: Scaffold(body: child));
+
+Map<String, dynamic> _cal(String escala) => {
+  'escala': escala,
+  'voltar': 0,
+  'rotulo': escala == 'mes' ? 'dezembro de 2026' : 'jan a dez 2026',
+  'titulo_mao': escala == 'mes' ? 'Meu mês' : 'Meu último ano',
+  'semanas': [
+    for (var w = 0; w < (escala == 'ano' ? 52 : 5); w++)
+      [
+        for (var d = 0; d < 7; d++) {'dia': '2026-01-01', 'nivel': (w + d) % 5, 'paginas': 3, 'segundos': null, 'sem_medida': false},
+      ],
+  ],
+  'resumo': [
+    {'rotulo': 'dias de leitura', 'valor': '5'},
+  ],
+  'humores': [],
+};
+
+Estatisticas _est(String escala, {bool tempo = false}) => Estatisticas.fromJson({
+  'situacao': 'ok',
+  'meta': {'ano': 2026, 'alvo': 12, 'feitos': 2},
+  'paginas_e_livros': [
+    {'rotulo': 'Páginas lidas', 'valor': '290'},
+    {'rotulo': 'Livros terminados', 'valor': '2'},
+  ],
+  'paginas_por_semana': [
+    for (var i = 0; i < 12; i++) {'inicio': '2026-10-05', 'paginas': i * 3, 'rotulo': i == 0 ? 'out' : ''},
+  ],
+  'terminados': [
+    {'doc': 'c', 'titulo': 'Livro C', 'data': '2 dez 2026'},
+  ],
+  'humores': [
+    {'nome': 'reflective', 'emoji': '🪞', 'total': 2},
+  ],
+  'ritmo': null,
+  'generos': [
+    {'nome': 'Ficção', 'total': 2},
+  ],
+  'tempo': tempo
+      ? [
+          {'rotulo': 'Sequência atual', 'valor': '2 dias'},
+        ]
+      : null,
+  'calendario': _cal(escala),
+  'hora_do_dia': tempo
+      ? [
+          {'rotulo': 'Manhã', 'segundos': 3600, 'texto': '1 h'},
+        ]
+      : null,
+  'dia_da_semana': null,
+  'aparelhos': [],
+});
+
+void main() {
+  testWidgets('visão geral sem tempo medido', (tester) async {
+    await tester.pumpWidget(_app(EstatisticasView(carregar: (e, v) async => _est(e))));
+    await tester.pumpAndSettle();
+    expect(find.text('Como você lê'), findsOneWidget);
+    expect(find.text('2 de 12 livros'), findsOneWidget);
+    expect(find.text('290'), findsOneWidget);
+    expect(find.text('Páginas por semana'), findsOneWidget);
+    expect(find.text('Tempo de leitura'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Dias de leitura'), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Meu último ano'), findsOneWidget);
+  });
+
+  testWidgets('com tempo medido aparece a seção de tempo', (tester) async {
+    await tester.pumpWidget(_app(EstatisticasView(carregar: (e, v) async => _est(e, tempo: true))));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Tempo de leitura'), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Sequência atual'), findsOneWidget);
+  });
+
+  testWidgets('trocar a escala do calendário pede de novo com a escala', (tester) async {
+    final pedidos = <String>[];
+    await tester.pumpWidget(_app(EstatisticasView(carregar: (e, v) async {
+      pedidos.add('$e/$v');
+      return _est(e);
+    })));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Mês'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(find.byTooltip('Período anterior'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mês'));
+    await tester.pumpAndSettle();
+    expect(pedidos, ['ano/0', 'mes/0']);
+    expect(find.text('Meu mês'), findsOneWidget);
+    await tester.tap(find.byTooltip('Período anterior'));
+    await tester.pumpAndSettle();
+    expect(pedidos.last, 'mes/1');
+  });
+
+  testWidgets('linha do tempo pede a página seguinte', (tester) async {
+    final paginas = <int>[];
+    LinhaDoTempo linha(int p) => LinhaDoTempo(
+      situacao: Situacao.ok,
+      lendo: const [LivroResumo(doc: 'a', titulo: 'Livro A', percentual: 0.4)],
+      dias: [
+        DiaDaLinha('2026-12-${20 - p}', 'dia $p', [Evento('a', 'Livro A', 'Leu 8 páginas · 38% a 42%', null, false)]),
+      ],
+      mais: p == 0,
+    );
+    await tester.pumpWidget(_app(EstatisticasView(
+      carregar: (e, v) async => _est(e),
+      carregarLinha: (p) async {
+        paginas.add(p);
+        return linha(p);
+      },
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Linha do tempo'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 lendo'), findsOneWidget);
+    expect(find.text('dia 0'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Ver dias anteriores'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('Ver dias anteriores'));
+    await tester.pumpAndSettle();
+    expect(paginas, [0, 1]);
+    expect(find.text('dia 1'), findsOneWidget);
+    expect(find.text('Ver dias anteriores'), findsNothing);
+  });
+
+  testWidgets('no celular nada estoura, em todas as escalas', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(EstatisticasView(carregar: (e, v) async => _est(e, tempo: true))));
+    await tester.pumpAndSettle();
+    final lista = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('Mês'), 300, scrollable: lista);
+    for (final escala in ['3 meses', 'Mês', 'Ano']) {
+      await tester.ensureVisible(find.text(escala));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(escala));
+      await tester.pumpAndSettle();
+      final ex = tester.takeException(); if (ex != null) debugPrint('ESCALA $escala: ${(ex as FlutterError).toStringDeep()}'); expect(ex, isNull);
+    }
+    await tester.fling(lista, const Offset(0, -3000), 3000);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('faixa: a primeira semana só leva o mês se o próximo não vem logo', (tester) async {
+    List<Celula> semana(DateTime seg) => [
+      for (var d = 0; d < 7; d++)
+        Celula(dia: seg.add(Duration(days: d)).toIso8601String().substring(0, 10), nivel: 0),
+    ];
+    Calendario cal(DateTime inicio) => Calendario(
+      escala: 'trimestre', voltar: 0, rotulo: '', tituloMao: '', resumo: const [], humores: const [],
+      semanas: [for (var w = 0; w < 13; w++) semana(inicio.add(Duration(days: 7 * w)))],
+    );
+    await tester.pumpWidget(_app(SingleChildScrollView(child: CalendarioLeitura(calendario: cal(DateTime(2025, 12, 22)), onEscala: (_) {}, onVoltar: (_) {}))));
+    expect(find.text('dez'), findsNothing);
+    expect(find.text('jan'), findsOneWidget);
+    await tester.pumpWidget(_app(SingleChildScrollView(child: CalendarioLeitura(calendario: cal(DateTime(2025, 12, 1)), onEscala: (_) {}, onVoltar: (_) {}))));
+    expect(find.text('dez'), findsOneWidget);
+  });
+}

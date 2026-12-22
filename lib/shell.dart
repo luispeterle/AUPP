@@ -1,3 +1,5 @@
+import 'package:aupp/livros/livro-page.dart';
+import 'package:aupp/livros/livros-page.dart';
 import 'package:aupp/api/pendencias-page.dart';
 import 'package:aupp/api/pendencias.dart';
 
@@ -201,6 +203,17 @@ class ShellState extends State<Shell> {
 
   /// Opens the add-record flow on the expense (0) or income (1) tab.
   void _openAddFlow(String? action) {
+    // From a Livros widget: `livros:<tab>` or `livros:livro:<doc>`.
+    if (action != null && action.startsWith('livros:')) {
+      final destino = action.substring('livros:'.length);
+      if (destino.startsWith('livro:')) {
+        abrirLivros(context).ignore();
+        abrirLivro(context, destino.substring('livro:'.length)).ignore();
+      } else {
+        abrirLivros(context, aba: int.tryParse(destino) ?? 0).ignore();
+      }
+      return;
+    }
     final tabIndex = action == 'add_income' ? 1 : 0;
     Navigator.of(context).push(
       MaterialPageRoute(

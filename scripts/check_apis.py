@@ -8,6 +8,7 @@ without its key is reported as skipped.
 """
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import urllib.error
@@ -389,6 +390,35 @@ def run_check(name, url, token, mode, validate):
     return f"OK      {name}", False
 
 
+def crosspoint_checks():
+    """The crosspoint-sync on this PC (server/api/src/livros/), with the first sync account in the AUPP API secrets."""
+    base = os.environ.get("AUPP_CROSSPOINT", "http://localhost:8084/sync")
+    folder = Path(os.environ.get("AUPP_SEGREDOS", Path.home() / ".config/aupp/segredos")) / "crosspoint"
+    accounts = sorted(folder.glob("*.txt")) if folder.exists() else []
+    if not accounts:
+        return ["PULADA  crosspoint-sync: sem conta em segredos/crosspoint/"]
+    user, _, password = accounts[0].read_text().strip().partition(":")
+    headers = {"x-auth-user": user, "x-auth-key": hashlib.md5(password.encode()).hexdigest()}
+    wanted = {
+        "progress": [("items",)],
+        "stats/summary": [("seconds",), ("daily",), ("devices",)],
+        "stats/activity?tz=180": [("books",), ("days",), ("reading_days",)],
+        "clippings": [("items",)],
+        "account/reading-goals?tz=180": [("goals",)],
+    }
+    lines = []
+    for path, paths in wanted.items():
+        name = f"crosspoint-sync: {path.split('?')[0]}"
+        try:
+            request = urllib.request.Request(f"{base}/api/v1/{path}", headers=headers)
+            with urllib.request.urlopen(request, timeout=30) as response:
+                missing = fields(*paths)(response.read())
+            lines.append(f"MUDOU   {name}: faltam {', '.join(missing)}" if missing else f"OK      {name}")
+        except Exception as error:
+            lines.append(f"FALHOU  {name}: {type(error).__name__}")
+    return lines
+
+
 def brapi_extras(state):
     """Used paths in the contract, the prices page and the quota in use."""
     lines = []
@@ -549,7 +579,7 @@ def main():
     results = [run_check(*check) for check in checks()]
     lines = [line for line, _ in results]
     problems = sum(1 for _, bad in results if bad)
-    extras = brapi_extras(state) + cvm_columns() + cvm_fii_columns() + cvm_fund_columns()
+    extras = brapi_extras(state) + crosspoint_checks() + cvm_columns() + cvm_fii_columns() + cvm_fund_columns()
     lines += extras
     problems += sum(1 for line in extras if not line.startswith(("INFO", "OK")))
     header = f"Verificação de {datetime.now():%d/%m/%Y %H:%M}: "

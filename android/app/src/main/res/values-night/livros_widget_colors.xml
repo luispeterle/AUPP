@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Livros widgets (dark). -->
+<resources>
+    <color name="livros_bg">#FF121110</color>
+    <color name="livros_stroke">#1AFFFFFF</color>
+    <color name="livros_ink">#FFF3F0ED</color>
+    <color name="livros_soft">#FFA09993</color>
+    <color name="livros_brand_text">#FF8FB9A6</color>
+    <color name="livros_track">#FF2E2A27</color>
+    <color name="livros_fill">#FF4F8268</color>
+    <color name="livros_day_empty">#FF302D29</color>
+    <color name="livros_day_fill">#FF8FB9A6</color>
+    <color name="livros_day_text">#FF121110</color>
+</resources>

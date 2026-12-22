@@ -27,7 +27,7 @@ Compila, instala o binário e reinicia o serviço. Não mexe nos bancos.
 
 1. Os usuários: `cp private/web_users.json ~/.local/share/aupp-api/usuarios.json`.
 2. Os bancos em `~/.local/share/aupp-api/bancos/<espaço>.db` (de um backup, abaixo).
-3. Os segredos em `~/.config/aupp/segredos`: `dinzo.txt`, `brapi.txt`, `sec.txt`, `worker.txt`, `r2.txt` e `chaves/<espaço>.txt`.
+3. Os segredos em `~/.config/aupp/segredos`: `dinzo.txt`, `brapi.txt`, `sec.txt`, `worker.txt`, `r2.txt`, `chaves/<espaço>.txt` e, para Livros, `crosspoint/<usuário>.txt`.
 4. O túnel, uma vez:
 
    ```bash
@@ -76,6 +76,14 @@ Quem tem o escopo `global` em `usuarios.json` é família, e tudo o que é de to
 | `compras.nova_lista`, `renomear_lista`, `apagar_lista` | as listas do casal (`familia:compras:listas`); o Mercado é a de sempre, a do Início, e não se apaga. `so_minha` faz a lista ser só de quem pede (`dona`): todos veem, com o perfil dela na aba, e o app trava a lista para os outros (`travada`); o servidor só não deixa outro mudar de quem ela é, e o Mercado é de todos |
 | `caixinhas.listar`, `disponiveis`, `vinculavel` (`id`, `sim`), `vincular` (`id`, `outra_espaco`, `outra_id`) | as caixinhas vinculadas (`familia:caixinhas`; `espaco`: o das carteiras da tela, um dos do usuário; mudar só no espaço em que ele grava): cada um marca as suas vinculáveis, outro da família vincula uma dele a uma delas, e os dois veem o saldo da outra ponta e o `total`. Uma caixinha tem um vínculo só, e vinculada não deixa de ser vinculável |
 | `humor.definir`, `humor.hoje` | o de hoje (dia de São Paulo) de cada um; os humores (número, emoji e nome) vêm do servidor em `humores`, na ordem da tela; o número gravado não muda quando entra um novo |
+
+## Livros
+
+A leitura do crosspoint-sync (o Docker do `~/Documents/GitHub/books-sync`), em `server/api/src/livros/`. O AUPP API pede à API dele (`AUPP_CROSSPOINT`, padrão `http://localhost:8084/sync`, a porta do `livros-admin`) só com `GET`, faz as contas do painel e devolve cada tela pronta: `livros.inicio`, `livros.biblioteca`, `livros.livro`, `livros.estatisticas`, `livros.linha_do_tempo`, `livros.grifos`, `livros.capa` e `livros.widget`. O card do Início vem dentro do `familia.inicio`, com no máximo 1,5 s de espera. Toda resposta traz `situacao`: `ok`, `sem_conta` ou `fora_do_ar`.
+
+- **Conta de cada um**: `~/.config/aupp/segredos/crosspoint/<usuário do AUPP>.txt` com `usuario:senha` do sync (a linha `sync` de `books-sync/deploy/secrets/credentials.txt`). Sem o arquivo, a pessoa não vê Livros. A conta sai só da sessão.
+- **Respostas** ficam 60 s na memória; **capas**, 7 dias em `~/.local/share/aupp-api/capas/<usuário>/<doc>` (baixadas do endereço que o crosspoint informa).
+- **Widgets**: `GET /v1/livros/widget` com `Authorization: Bearer <token da sessão>`, para o widget Android buscar sozinho.
 
 ## Backups
 

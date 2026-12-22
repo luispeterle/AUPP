@@ -1,4 +1,5 @@
 import 'package:aupp/api/api-client.dart';
+import 'package:aupp/livros/livros-api.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:flutter/painting.dart';
 
@@ -268,6 +269,7 @@ class InicioFamilia {
     required this.humores,
     required this.compras,
     required this.comprasMais,
+    this.livros,
   });
 
   /// The name of who is logged in (her profile's, else `usuarios.json`),
@@ -291,6 +293,9 @@ class InicioFamilia {
   /// Bought or not, how many more the list has than [compras] shows.
   final int comprasMais;
 
+  /// The Livros card: none without a sync account or with the crosspoint off.
+  final CardLivros? livros;
+
   factory InicioFamilia.fromJson(Map<String, dynamic> j) {
     List<T> list<T>(Object? v, T Function(Map<String, dynamic>) f) => [
       for (final e in (v as List? ?? const [])) f(e as Map<String, dynamic>),
@@ -308,6 +313,7 @@ class InicioFamilia {
       humores: list(j['humores'], OpcaoHumor.fromJson),
       compras: list(compras['itens'], ItemCompra.fromJson),
       comprasMais: (compras['mais'] as num?)?.toInt() ?? 0,
+      livros: CardLivros.talvez(j['livros']),
     );
   }
 }

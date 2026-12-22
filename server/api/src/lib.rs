@@ -8,6 +8,7 @@ pub mod dinzo;
 pub mod familia;
 pub mod global;
 pub mod historico;
+pub mod livros;
 pub mod metodos;
 pub mod padroes;
 pub mod pendencias;
@@ -34,6 +35,8 @@ pub struct Estado {
     pub trabalhos: trabalhos::Trabalhos,
     /// O cliente HTTP do relay (as conexões ficam abertas entre pedidos).
     pub cliente: reqwest::Client,
+    /// O crosspoint-sync: as contas do sync e as respostas recentes.
+    pub livros: livros::Livros,
 }
 
 impl Estado {
@@ -50,6 +53,7 @@ impl Estado {
             avisos,
             trabalhos: trabalhos::Trabalhos::abrir(dados)?,
             cliente: reqwest::Client::new(),
+            livros: livros::Livros::novo(dados),
         })
     }
 }
@@ -65,6 +69,7 @@ pub fn rotas(estado: Arc<Estado>) -> Router {
         .route("/v1/login", post(login))
         .route("/v1/ws", get(ws::conectar))
         .route("/v1/ext/{*resto}", axum::routing::any(relay::rota))
+        .route("/v1/livros/widget", get(livros_widget))
         .with_state(estado)
         // O app web vem de outro endereço. Qualquer origem: a sessão vai num cabeçalho, nunca em cookie.
         .layer(
@@ -73,6 +78,15 @@ pub fn rotas(estado: Arc<Estado>) -> Router {
                 .allow_methods([axum::http::Method::GET, axum::http::Method::POST])
                 .allow_headers([axum::http::header::CONTENT_TYPE, axum::http::header::AUTHORIZATION]),
         )
+}
+
+/// Os dados dos widgets de Livros, para o widget buscar sozinho: a sessão vem em `Authorization: Bearer`.
+async fn livros_widget(State(estado): State<Arc<Estado>>, cabecalhos: HeaderMap) -> Response {
+    let token = cabecalhos.get(axum::http::header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer "));
+    let Some(sessao) = token.and_then(|t| estado.acesso.sessao(t.trim())) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    Json(livros::widget(&estado, &sessao.usuario).await).into_response()
 }
 
 /// O IP de quem pede: o que a Cloudflare diz, ou o do socket (direto, sem túnel).

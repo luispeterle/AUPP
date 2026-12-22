@@ -166,7 +166,14 @@ pub async fn pedido(estado: &Arc<Estado>, sessao: &Sessao, m: &str, a: &Value) -
     if let Ok((_, true)) = &r {
         estado.avisos.avisar(&ctx.espaco, &["familia"]);
     }
-    Some(r.map(|(v, _)| v))
+    let mut r = r.map(|(v, _)| v);
+    // O card de Livros vem junto, sem deixar o crosspoint atrasar o Início.
+    if m == "familia.inicio"
+        && let Ok(v) = &mut r
+    {
+        v["livros"] = crate::livros::card(estado, &sessao.usuario, &ctx.espaco, crate::livros::TEMPO_INICIO).await;
+    }
+    Some(r)
 }
 
 /// A resposta e se gravou.

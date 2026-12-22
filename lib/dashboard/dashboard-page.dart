@@ -45,6 +45,8 @@ import 'package:aupp/familia/compras-card.dart';
 import 'package:aupp/familia/familia-api.dart';
 import 'package:aupp/familia/perfil.dart';
 import 'package:aupp/familia/humor-card.dart';
+import 'package:aupp/livros/livros-card.dart';
+import 'package:aupp/livros/livros-page.dart';
 import 'package:aupp/familia/lembretes-page.dart';
 
 import 'dashboard-data.dart';
@@ -636,7 +638,7 @@ class DashboardPageState extends State<DashboardPage> {
     _loadLocal();
   }
 
-  /// Mood, then the shopping list.
+  /// Mood, the shopping list, then the book being read.
   List<Widget> _buildFamilia() {
     final f = _familia;
     if (f == null) return const [];
@@ -647,6 +649,8 @@ class DashboardPageState extends State<DashboardPage> {
         mais: f.comprasMais,
         onChanged: _loadFamilia,
       ),
+      if (f.livros case final livros?)
+        LivrosCard(dados: livros, onTap: () => abrirLivros(context)),
     ];
   }
 
