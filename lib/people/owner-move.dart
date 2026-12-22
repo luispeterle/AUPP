@@ -1,4 +1,7 @@
+import 'package:aupp/api/api-sql.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
+import 'package:aupp/models/record.dart';
+import 'package:aupp/services/database/row-models.dart';
 import 'package:aupp/services/service-config.dart';
 
 import 'people.dart';
@@ -7,18 +10,25 @@ import 'spaces.dart';
 
 /// Changing whose a connection is, with one database per person: its
 /// records leave the old owner's database (in the change log there) and the
-/// new owner's next Dinzo sync brings everything ([fullSyncPending]).
+/// new owner's next Dinzo sync brings them.
 class OwnerMove {
   OwnerMove._();
 
-  static String _pendingKey(String space) => 'dinzoFullSyncPending@$space';
-
-  /// [space] gets a whole Dinzo sync next time.
-  static bool fullSyncPending(String space) =>
-      ServiceConfig.sharedPreferences?.getBool(_pendingKey(space)) ?? false;
-
-  static Future<void> clearPending(String space) async =>
-      ServiceConfig.sharedPreferences?.remove(_pendingKey(space));
+  /// Every record of the current space imported from the Dinzo.
+  static Future<List<Record>> _linkedRecords() async {
+    final rows = await ApiSql.current.rawQuery('''
+      SELECT m.*, c.name, c.color, c.category_type, c.icon, c.icon_emoji,
+             c.is_archived, GROUP_CONCAT(rt.tag_name) AS tags
+      FROM records AS m
+      LEFT JOIN categories AS c
+          ON m.category_name = c.name AND m.category_type = c.category_type
+      LEFT JOIN records_tags AS rt ON m.id = rt.record_id
+      WHERE m.dinzo_id IS NOT NULL
+        AND m.dinzo_id NOT LIKE '${DinzoSyncService.syntheticPrefix}%'
+      GROUP BY m.id
+    ''');
+    return PersonSync.visibleRecords(rows.map(recordFromRow).toList());
+  }
 
   /// An account with no connection (typed by hand in the Dinzo) to
   /// [newOwner], the same way.
@@ -28,7 +38,7 @@ class OwnerMove {
     if (old != newOwner && Spaces.here.contains(old)) {
       moved = await Spaces.runInSpace(old, () async {
         final ids = [
-          for (final r in await DinzoSyncService.linkedRecords())
+          for (final r in await _linkedRecords())
             if (PersonSync.accountOfRecord(r) == accountId) r.id!,
         ];
         if (ids.isNotEmpty) {
@@ -38,12 +48,6 @@ class OwnerMove {
       });
     }
     await People.setAccountOwner(accountId, newOwner);
-    if (Spaces.here.contains(newOwner)) {
-      await ServiceConfig.sharedPreferences?.setBool(
-        _pendingKey(newOwner),
-        true,
-      );
-    }
     return moved;
   }
 
@@ -59,7 +63,7 @@ class OwnerMove {
     if (old != newOwner && Spaces.here.contains(old)) {
       moved = await Spaces.runInSpace(old, () async {
         final ids = [
-          for (final r in await DinzoSyncService.linkedRecords())
+          for (final r in await _linkedRecords())
             if (accounts.contains(PersonSync.accountOfRecord(r))) r.id!,
         ];
         if (ids.isNotEmpty) {
@@ -69,12 +73,6 @@ class OwnerMove {
       });
     }
     await People.setConnectionOwner(connectionId, newOwner);
-    if (Spaces.here.contains(newOwner)) {
-      await ServiceConfig.sharedPreferences?.setBool(
-        _pendingKey(newOwner),
-        true,
-      );
-    }
     return moved;
   }
 }

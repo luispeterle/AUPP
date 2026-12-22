@@ -49,7 +49,7 @@ class _ChangeLogPageState extends State<ChangeLogPage>
   }
 
   Future<void> _load() async {
-    final db = await spaceSqlDatabase();
+    final db = ApiSql.current;
     final entries = await ChangeLog.read(db);
     if (mounted) setState(() => _entries = entries);
   }

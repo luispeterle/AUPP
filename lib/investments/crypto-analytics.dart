@@ -24,8 +24,6 @@ class CryptoPosition {
 
   double get value => quantity * price;
 
-  double? get averagePrice =>
-      cost == null || quantity <= 0 ? null : cost! / quantity;
   double? get profit => cost == null ? null : value - cost!;
   double? get profitPct =>
       cost == null || cost! <= 0 ? null : (value / cost! - 1) * 100;

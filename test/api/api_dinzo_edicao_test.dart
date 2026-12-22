@@ -31,7 +31,6 @@ void main() {
   test(
     'renaming a transaction of no record here is refused by the server',
     () async {
-      expect(DinzoSyncService.apiKey, isNull);
       await expectLater(
         DinzoSyncService.pushTitle(outra()),
         throwsA(

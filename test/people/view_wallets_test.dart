@@ -1,5 +1,6 @@
 // The wallets' totals of the person shown, or of everyone (made-up people).
 import 'package:aupp/models/wallet.dart';
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/people/view-wallets.dart';
 import 'package:aupp/services/service-config.dart';
@@ -12,20 +13,32 @@ void main() {
   late List<Wallet> wallets;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({
+    final values = <String, Object>{
       // The Extrato's spending wallets, chosen by name.
       PreferencesKeys.totalWallets: ['Conta'],
-    });
+    };
+    SharedPreferences.setMockInitialValues(values);
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    SpacePrefs.inMemoryForTesting(values);
     ana = await People.add('Ana');
     wallets = [
       Wallet('Conta', id: 1, isDefault: true, balance: 100),
       Wallet('Viagem', id: 2, balance: 50),
       Wallet('Para investir', id: 3, kind: WalletKind.toInvest, balance: 200),
-      Wallet('Carteira de Ana', id: 4, isDefault: true, person: ana.id,
-          balance: 800),
-      Wallet('Para investir de Ana', id: 5, kind: WalletKind.toInvest,
-          person: ana.id, balance: 5000),
+      Wallet(
+        'Carteira de Ana',
+        id: 4,
+        isDefault: true,
+        person: ana.id,
+        balance: 800,
+      ),
+      Wallet(
+        'Para investir de Ana',
+        id: 5,
+        kind: WalletKind.toInvest,
+        person: ana.id,
+        balance: 5000,
+      ),
     ];
   });
 

@@ -124,7 +124,6 @@ impl DoEspaco<'_> {
         (dona != self.principal).then_some(dona)
     }
 
-    /// `buyerNameOf`.
     pub fn compradora(&self, conta: Option<&str>, final_cartao: Option<&str>) -> Option<String> {
         let (conta, f) = (conta?, final_cartao?);
         let usuaria = self.pessoas.usuaria_do_cartao(conta, Some(f));
@@ -136,7 +135,6 @@ impl DoEspaco<'_> {
         !self.pessoas.varias() || self.pessoas.dona_da_conta(conta) == self.principal
     }
 
-    /// `visibleTransactions`.
     pub fn transacoes_visiveis(&self, txs: Vec<Transacao>) -> Vec<Transacao> {
         txs.into_iter().filter(|t| self.inclui(Some(&t.conta))).collect()
     }

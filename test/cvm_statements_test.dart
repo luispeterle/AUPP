@@ -33,9 +33,30 @@ String _balance(String refer, String code, String name, num millions) =>
     '${millions * 1000};S';
 
 List<String> _income(String refer, String start, String end, List<num> v) => [
-  _flow(refer, start, end, '3.01', 'Receita de Venda de Bens e/ou Serviços', v[0]),
-  _flow(refer, start, end, '3.02', 'Custo dos Bens e/ou Serviços Vendidos', v[1] - v[0]),
-  _flow(refer, start, end, '3.04', 'Despesas/Receitas Operacionais', v[2] - v[1]),
+  _flow(
+    refer,
+    start,
+    end,
+    '3.01',
+    'Receita de Venda de Bens e/ou Serviços',
+    v[0],
+  ),
+  _flow(
+    refer,
+    start,
+    end,
+    '3.02',
+    'Custo dos Bens e/ou Serviços Vendidos',
+    v[1] - v[0],
+  ),
+  _flow(
+    refer,
+    start,
+    end,
+    '3.04',
+    'Despesas/Receitas Operacionais',
+    v[2] - v[1],
+  ),
   _flow(refer, start, end, '3.03', 'Resultado Bruto', v[1]),
   _flow(
     refer,
@@ -53,7 +74,14 @@ List<String> _income(String refer, String start, String end, List<num> v) => [
     'Imposto de Renda e Contribuição Social sobre o Lucro',
     v[3],
   ),
-  _flow(refer, start, end, '3.11', 'Lucro/Prejuízo Consolidado do Período', v[4]),
+  _flow(
+    refer,
+    start,
+    end,
+    '3.11',
+    'Lucro/Prejuízo Consolidado do Período',
+    v[4],
+  ),
   _flow(
     refer,
     start,
@@ -93,15 +121,78 @@ void main() {
     parser.addStatement(
       [
         _flowHeader,
-        _flow('2025-12-31', '2025-01-01', '2025-12-31', '6.01', 'Caixa Líquido Atividades Operacionais', 200333),
-        _flow('2025-12-31', '2025-01-01', '2025-12-31', '6.01.01.04', 'Depreciação, depleção e amortização', 84388),
-        _flow('2025-12-31', '2025-01-01', '2025-12-31', '6.02.01', 'Aquisições de ativos imobilizados e intangíveis', -108714),
-        _flow('2025-12-31', '2025-01-01', '2025-12-31', '6.03.05', 'Dividendos pagos a acionistas da Petrobras', -45205),
-        _flow('2025-12-31', '2025-01-01', '2025-12-31', '6.03.06', 'Dividendos pagos a acionistas não controladores', -233),
-        _flow('2025-12-31', '2025-01-01', '2025-12-31', '6.02', 'Caixa Líquido Atividades de Investimento', -86114),
-        _flow('2025-12-31', '2025-01-01', '2025-12-31', '6.03', 'Caixa Líquido Atividades de Financiamento', -97122),
-        _flow('2025-12-31', '2025-01-01', '2025-12-31', '6.04', 'Variação Cambial s/ Caixa e Equivalentes', -1743),
-        _flow('2025-12-31', '2025-01-01', '2025-12-31', '6.05.02', 'Saldo Final de Caixa e Equivalentes', 35608),
+        _flow(
+          '2025-12-31',
+          '2025-01-01',
+          '2025-12-31',
+          '6.01',
+          'Caixa Líquido Atividades Operacionais',
+          200333,
+        ),
+        _flow(
+          '2025-12-31',
+          '2025-01-01',
+          '2025-12-31',
+          '6.01.01.04',
+          'Depreciação, depleção e amortização',
+          84388,
+        ),
+        _flow(
+          '2025-12-31',
+          '2025-01-01',
+          '2025-12-31',
+          '6.02.01',
+          'Aquisições de ativos imobilizados e intangíveis',
+          -108714,
+        ),
+        _flow(
+          '2025-12-31',
+          '2025-01-01',
+          '2025-12-31',
+          '6.03.05',
+          'Dividendos pagos a acionistas da Petrobras',
+          -45205,
+        ),
+        _flow(
+          '2025-12-31',
+          '2025-01-01',
+          '2025-12-31',
+          '6.03.06',
+          'Dividendos pagos a acionistas não controladores',
+          -233,
+        ),
+        _flow(
+          '2025-12-31',
+          '2025-01-01',
+          '2025-12-31',
+          '6.02',
+          'Caixa Líquido Atividades de Investimento',
+          -86114,
+        ),
+        _flow(
+          '2025-12-31',
+          '2025-01-01',
+          '2025-12-31',
+          '6.03',
+          'Caixa Líquido Atividades de Financiamento',
+          -97122,
+        ),
+        _flow(
+          '2025-12-31',
+          '2025-01-01',
+          '2025-12-31',
+          '6.04',
+          'Variação Cambial s/ Caixa e Equivalentes',
+          -1743,
+        ),
+        _flow(
+          '2025-12-31',
+          '2025-01-01',
+          '2025-12-31',
+          '6.05.02',
+          'Saldo Final de Caixa e Equivalentes',
+          35608,
+        ),
       ].join('\n'),
       Statement.dfc,
       consolidated: true,
@@ -112,7 +203,12 @@ void main() {
         _balanceHeader,
         _balance('2025-12-31', '1', 'Ativo Total', 1223389),
         _balance('2025-12-31', '1.01', 'Ativo Circulante', 140026),
-        _balance('2025-12-31', '1.01.01', 'Caixa e Equivalentes de Caixa', 35608),
+        _balance(
+          '2025-12-31',
+          '1.01.01',
+          'Caixa e Equivalentes de Caixa',
+          35608,
+        ),
         _balance('2025-12-31', '1.01.02', 'Aplicações Financeiras', 15000),
         _balance('2025-12-31', '1.01.04', 'Estoques', 45173),
         _balance('2025-12-31', '1.02', 'Ativo Não Circulante', 1083363),
@@ -125,10 +221,25 @@ void main() {
       [
         _balanceHeader,
         _balance('2025-12-31', '2.01', 'Passivo Circulante', 198368),
-        _balance('2025-12-31', '2.01.04', 'Empréstimos e Financiamentos', 67253),
+        _balance(
+          '2025-12-31',
+          '2.01.04',
+          'Empréstimos e Financiamentos',
+          67253,
+        ),
         _balance('2025-12-31', '2.02', 'Passivo Não Circulante', 607434),
-        _balance('2025-12-31', '2.02.01', 'Empréstimos e Financiamentos', 316772),
-        _balance('2025-12-31', '2.03', 'Patrimônio Líquido Consolidado', 417587),
+        _balance(
+          '2025-12-31',
+          '2.02.01',
+          'Empréstimos e Financiamentos',
+          316772,
+        ),
+        _balance(
+          '2025-12-31',
+          '2.03',
+          'Patrimônio Líquido Consolidado',
+          417587,
+        ),
       ].join('\n'),
       Statement.bpp,
       consolidated: true,
@@ -138,7 +249,14 @@ void main() {
     parser.addStatement(
       [
         _flowHeader,
-        _flow('2025-12-31', '2025-01-01', '2025-12-31', '3.01', 'Receita de Venda de Bens e/ou Serviços', 1),
+        _flow(
+          '2025-12-31',
+          '2025-01-01',
+          '2025-12-31',
+          '3.01',
+          'Receita de Venda de Bens e/ou Serviços',
+          1,
+        ),
       ].join('\n'),
       Statement.dre,
       consolidated: false,
@@ -149,7 +267,14 @@ void main() {
         [
           _flowHeader,
           // Version 1 of the second quarter, replaced by version 2.
-          _flow('2026-06-30', '2026-01-01', '2026-06-30', '3.01', 'Receita de Venda de Bens e/ou Serviços', 1),
+          _flow(
+            '2026-06-30',
+            '2026-01-01',
+            '2026-06-30',
+            '3.01',
+            'Receita de Venda de Bens e/ou Serviços',
+            1,
+          ),
           ..._income('2026-06-30', '2026-01-01', '2026-06-30', [
             293216,
             150000,
@@ -158,7 +283,15 @@ void main() {
             85256,
           ]).map((row) => row.replaceFirst(';1;PETROBRAS', ';2;PETROBRAS')),
           // The quarter alone: not the year so far.
-          _flow('2026-06-30', '2026-04-01', '2026-06-30', '3.01', 'Receita de Venda de Bens e/ou Serviços', 169530, version: 2),
+          _flow(
+            '2026-06-30',
+            '2026-04-01',
+            '2026-06-30',
+            '3.01',
+            'Receita de Venda de Bens e/ou Serviços',
+            169530,
+            version: 2,
+          ),
           ..._income('2026-06-30', '2025-01-01', '2025-06-30', [
             242272,
             109486,
@@ -255,11 +388,10 @@ void main() {
 
   test('the register: tickers in trade, founding date and control', () {
     final company = petrobras().build()['009512']!;
-    expect(
-      company.tickers,
-      {'PETR3': ShareClass.on, 'PETR4': ShareClass.pn},
-      reason: 'a delisted class and a code that is no ticker are left out',
-    );
+    expect(company.tickers, {
+      'PETR3': ShareClass.on,
+      'PETR4': ShareClass.pn,
+    }, reason: 'a delisted class and a code that is no ticker are left out');
     expect(company.founded, DateTime(1953, 10, 3));
     expect(company.stateControlled, isTrue);
     expect(company.segment, 'Nível 2 de Governança Corporativa');
@@ -283,25 +415,54 @@ void main() {
       DateTime(2025, 11, 1),
     );
     final notices = found['009512']!;
-    expect(notices.map((n) => n.subject), ['Relatório de Produção 3T26', 'Outros']);
+    expect(notices.map((n) => n.subject), [
+      'Relatório de Produção 3T26',
+      'Outros',
+    ]);
     expect(notices.first.url, 'https://x/1');
-    expect(CvmNotice.fromJson(notices.first.toJson()).date, DateTime(2026, 10, 28));
+    expect(
+      CvmNotice.fromJson(notices.first.toJson()).date,
+      DateTime(2026, 10, 28),
+    );
   });
 
-  test('share counts filed in thousands are found by the earnings per share', () {
-    for (final scale in [1.0, 1000.0]) {
-      final company = petrobras(shareScale: scale).build()['009512']!;
-      expect(company.shares, closeTo(12888732761, 1000), reason: 'scale $scale');
-    }
-  });
+  test(
+    'share counts filed in thousands are found by the earnings per share',
+    () {
+      for (final scale in [1.0, 1000.0]) {
+        final company = petrobras(shareScale: scale).build()['009512']!;
+        expect(
+          company.shares,
+          closeTo(12888732761, 1000),
+          reason: 'scale $scale',
+        );
+      }
+    },
+  );
 
   test('a bank has no EBIT, so no debt or margins', () {
     final parser = CvmParser()
       ..addStatement(
         [
           _flowHeader,
-          _flow('2025-12-31', '2025-01-01', '2025-12-31', '3.01', 'Receitas da Intermediação Financeira', 387118, company: '019348'),
-          _flow('2025-12-31', '2025-01-01', '2025-12-31', '3.11', 'Lucro ou Prejuízo Líquido Consolidado do Período', 45849, company: '019348'),
+          _flow(
+            '2025-12-31',
+            '2025-01-01',
+            '2025-12-31',
+            '3.01',
+            'Receitas da Intermediação Financeira',
+            387118,
+            company: '019348',
+          ),
+          _flow(
+            '2025-12-31',
+            '2025-01-01',
+            '2025-12-31',
+            '3.11',
+            'Lucro ou Prejuízo Líquido Consolidado do Período',
+            45849,
+            company: '019348',
+          ),
         ].join('\n'),
         Statement.dre,
         consolidated: true,

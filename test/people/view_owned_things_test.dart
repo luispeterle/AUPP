@@ -1,6 +1,7 @@
 // What was the main person's before anyone else came (the assets typed by
 // hand, his wallets) shows only when he is in the view (made-up data).
 import 'package:aupp/investments/asset-lots.dart';
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/models/wallet.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/people/person-view.dart';
@@ -15,6 +16,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    SpacePrefs.inMemoryForTesting();
     ana = await People.add('Ana');
     await AssetLots.save('BTC', [
       AssetLot(day: DateTime(2026, 1, 5), quantity: 0.01, cost: 500),
@@ -40,10 +42,20 @@ void main() {
       Wallet('Conta', id: 1, isDefault: true, balance: 100),
       Wallet('Reserva', id: 2, kind: WalletKind.emergency, balance: 300),
       Wallet('Para investir', id: 3, kind: WalletKind.toInvest, balance: 200),
-      Wallet('Carteira de Ana', id: 4, isDefault: true, person: ana.id,
-          balance: 800),
-      Wallet('Para investir de Ana', id: 5, kind: WalletKind.toInvest,
-          person: ana.id, balance: 5000),
+      Wallet(
+        'Carteira de Ana',
+        id: 4,
+        isDefault: true,
+        person: ana.id,
+        balance: 800,
+      ),
+      Wallet(
+        'Para investir de Ana',
+        id: 5,
+        kind: WalletKind.toInvest,
+        person: ana.id,
+        balance: 5000,
+      ),
     ];
     final mine = ViewWallets.portfolio(wallets, People.mainId);
     expect(mine.available, 200);

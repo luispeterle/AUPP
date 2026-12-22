@@ -127,8 +127,10 @@ class B3Market extends ChangeNotifier {
   List<MarketRow> peersOf(String ticker) {
     final row = this[ticker];
     if (row == null) return const [];
-    String? plain(String? text) =>
-        text?.toLowerCase().replaceAll('.', ',').replaceAll(RegExp(r'\s+'), ' ');
+    String? plain(String? text) => text
+        ?.toLowerCase()
+        .replaceAll('.', ',')
+        .replaceAll(RegExp(r'\s+'), ' ');
     final subsector = plain(row.subsector);
     final same = <MarketRow>[];
     final near = <MarketRow>[];
@@ -167,7 +169,8 @@ class B3Market extends ChangeNotifier {
     try {
       final saved = await file();
       if (!await saved.exists()) return;
-      final json = jsonDecode(await saved.readAsString()) as Map<String, dynamic>;
+      final json =
+          jsonDecode(await saved.readAsString()) as Map<String, dynamic>;
       _rows = parse(json, subType: subType);
       // Old prices are shown, but asked again right away.
       fetchedAt = null;
@@ -180,14 +183,12 @@ class B3Market extends ChangeNotifier {
   Future<void> _fetch() async {
     final http_ = client();
     try {
-      final token = BrapiApi.key;
       final response = await http_
           .get(
             Uri.https('brapi.dev', '/api/quote/list', {
               'type': type,
               'limit': '10000',
             }),
-            headers: {if (token != null) 'Authorization': 'Bearer $token'},
           )
           .timeout(const Duration(seconds: 30));
       if (response.statusCode != 200) {

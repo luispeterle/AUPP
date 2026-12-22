@@ -45,7 +45,10 @@ void main() {
     expect(occurrence.countsTowardTotals, isFalse);
     expect(occurrence.isOwnMove, isTrue);
     expect(received.countsAsIncome, isTrue);
-    final day = RecordsPerDay(DateTime(2026, 11, 2), records: [occurrence, received]);
+    final day = RecordsPerDay(
+      DateTime(2026, 11, 2),
+      records: [occurrence, received],
+    );
     expect(day.income, 1300);
   });
 
@@ -74,11 +77,14 @@ void main() {
   });
 
   test('a record made by the app can be linked; money moves cannot', () {
-    expect(EstimateLink.canBeLinked(real(1300, 2, dinzoId: 'livre:nikos:x')), isTrue);
+    expect(
+      EstimateLink.canBeLinked(real(1300, 2, dinzoId: 'livre:nikos:x')),
+      isTrue,
+    );
     final aporte = Record(
       -100,
       'Aporte',
-      Category.investment(),
+      Category(Category.investmentName, categoryType: CategoryType.investment),
       DateTime.utc(2026, 11, 2),
       id: 2,
       walletId: 1,
@@ -89,9 +95,13 @@ void main() {
 
   test('paid by hand, an estimate becomes paper money', () {
     expect(
-      EstimateLink.paidInCashTags(
-        {'Estimativa', 'Nubank', 'Crédito', 'Boleto', 'Casa'},
-      ),
+      EstimateLink.paidInCashTags({
+        'Estimativa',
+        'Nubank',
+        'Crédito',
+        'Boleto',
+        'Casa',
+      }),
       {'Casa', 'Manual', 'Dinheiro'},
     );
   });

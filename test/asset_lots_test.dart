@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:aupp/investments/asset-lots.dart';
 import 'package:aupp/investments/benchmark.dart';
 import 'package:aupp/models/record.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/api/api-sql.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -85,7 +85,12 @@ void main() {
     });
 
     test('what goes in is not counted as gain', () {
-      final prices = {day(0): 100.0, day(1): 110.0, day(2): 110.0, day(3): 121.0};
+      final prices = {
+        day(0): 100.0,
+        day(1): 110.0,
+        day(2): 110.0,
+        day(3): 121.0,
+      };
       final points = AssetLots.history(
         lots: {
           'BTC': [
@@ -152,8 +157,7 @@ void main() {
   });
 
   group('links to the statement', () {
-    late Database db;
-    final database = SqliteDatabase.instance;
+    final database = ServiceConfig.database;
 
     setUp(() async {
       TestWidgetsFlutterBinding.ensureInitialized();
@@ -163,12 +167,7 @@ void main() {
       ServiceConfig.localTimezone = 'America/Sao_Paulo';
       SharedPreferences.setMockInitialValues({});
       ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
-      db = await TestDatabaseHelper.setupTestDatabase();
-    });
-
-    tearDown(() async {
-      await db.close();
-      SqliteDatabase.setDatabaseForTesting(null);
+      await TestDatabaseHelper.setupTestDatabase();
     });
 
     test('an entry that got another id is found again; one that is gone leaves '
@@ -177,8 +176,11 @@ void main() {
       final id = await database.addRecord(
         Record(-100, 'Compra', null, at.toUtc(), walletId: 1),
       );
-      final row = (await db.query('records', where: 'id = ?', whereArgs: [id]))
-          .single;
+      final row = (await ApiSql.current.query(
+        'records',
+        where: 'id = ?',
+        whereArgs: [id],
+      )).single;
       await AssetLots.save('BTC', [
         AssetLot(
           day: at,
@@ -189,7 +191,10 @@ void main() {
       ]);
 
       // A restored backup renumbers the records.
-      await db.rawUpdate('UPDATE records SET id = ? WHERE id = ?', [id + 50, id]);
+      await ApiSql.current.rawUpdate('UPDATE records SET id = ? WHERE id = ?', [
+        id + 50,
+        id,
+      ]);
       await AssetLots.checkLinks();
       expect(AssetLots.of('BTC').single.record?.id, id + 50);
 

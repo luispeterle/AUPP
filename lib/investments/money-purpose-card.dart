@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:aupp/dinzo/daily-money.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/services/database/data-changes.dart';
 import 'package:aupp/services/service-config.dart';
 
 import 'investments-cache.dart';
@@ -25,12 +25,12 @@ class _MoneyPurposeCardState extends State<MoneyPurposeCard> {
   void initState() {
     super.initState();
     _load();
-    SqliteDatabase.dataChangeNotifier.addListener(_load);
+    DataChanges.notifier.addListener(_load);
   }
 
   @override
   void dispose() {
-    SqliteDatabase.dataChangeNotifier.removeListener(_load);
+    DataChanges.notifier.removeListener(_load);
     super.dispose();
   }
 
@@ -65,8 +65,7 @@ class _MoneyPurposeCardState extends State<MoneyPurposeCard> {
 
   static String _money(double v) => getCurrencyValueString(v);
 
-  static String _pct(double v) =>
-      '${NumberFormat('0.0', 'pt_BR').format(v)}%';
+  static String _pct(double v) => '${NumberFormat('0.0', 'pt_BR').format(v)}%';
 
   @override
   Widget build(BuildContext context) {
@@ -90,7 +89,10 @@ class _MoneyPurposeCardState extends State<MoneyPurposeCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Para que serve o dinheiro', style: theme.textTheme.titleSmall),
+            Text(
+              'Para que serve o dinheiro',
+              style: theme.textTheme.titleSmall,
+            ),
             if (r.money != null)
               Text(
                 'Bancos do dia a dia − cartão (${_money(r.money!)})',

@@ -31,20 +31,16 @@ void main() {
   test('12 months use daily points; since the start, weekly before them', () {
     final now = DateTime(2026, 10, 12);
     final series = CryptoSeries(
-      [
-        MapEntry(DateTime(2025, 1, 1), 1),
-        MapEntry(DateTime(2026, 10, 1), 2),
-      ],
-      [
-        MapEntry(DateTime(2020, 1, 1), 1),
-        MapEntry(DateTime(2023, 1, 1), 3),
-      ],
+      [MapEntry(DateTime(2025, 1, 1), 1), MapEntry(DateTime(2026, 10, 1), 2)],
+      [MapEntry(DateTime(2020, 1, 1), 1), MapEntry(DateTime(2023, 1, 1), 3)],
     );
     expect(series.pointsFor(CryptoRange.year, now).map((p) => p.value), [2]);
-    expect(
-      series.pointsFor(CryptoRange.all, now).map((p) => p.value),
-      [1, 3, 1, 2],
-    );
+    expect(series.pointsFor(CryptoRange.all, now).map((p) => p.value), [
+      1,
+      3,
+      1,
+      2,
+    ]);
     expect(
       series
           .pointsFor(CryptoRange.all, now, since: DateTime(2023, 1, 1))

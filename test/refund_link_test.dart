@@ -50,18 +50,20 @@ void main() {
   );
 
   group('suggestions', () {
-    test('an income named like a refund, with an expense of the same amount',
-        () {
-      final paid = record(-800, 'Aluguel', rent, 7, id: 1);
-      final failed = record(-800, 'Aluguel', rent, 7, id: 2);
-      final refund = record(800, 'Estorno Aluguel', other, 7, id: 3);
-      final salary = record(800, 'Pix recebido', other, 7, id: 4);
-      RefundLink.markSuggestions([paid, failed, refund, salary]);
-      expect(refund.refundSuggestion, isNotNull);
-      expect(refund.refundSuggestion!.value, -800);
-      // Not named like a refund: nothing is suggested.
-      expect(salary.refundSuggestion, isNull);
-    });
+    test(
+      'an income named like a refund, with an expense of the same amount',
+      () {
+        final paid = record(-800, 'Aluguel', rent, 7, id: 1);
+        final failed = record(-800, 'Aluguel', rent, 7, id: 2);
+        final refund = record(800, 'Estorno Aluguel', other, 7, id: 3);
+        final salary = record(800, 'Pix recebido', other, 7, id: 4);
+        RefundLink.markSuggestions([paid, failed, refund, salary]);
+        expect(refund.refundSuggestion, isNotNull);
+        expect(refund.refundSuggestion!.value, -800);
+        // Not named like a refund: nothing is suggested.
+        expect(salary.refundSuggestion, isNull);
+      },
+    );
 
     test('never an expense after the refund nor long before it', () {
       final later = record(-50, 'Shopee', rent, 20, id: 1);
@@ -75,10 +77,7 @@ void main() {
       final a = record(98, 'Estorno Tarifa', other, 1, id: 2);
       final b = record(98, 'Estorno Tarifa', other, 2, id: 3);
       RefundLink.markSuggestions([fee, a, b]);
-      expect(
-        [a, b].where((r) => r.refundSuggestion != null),
-        hasLength(1),
-      );
+      expect([a, b].where((r) => r.refundSuggestion != null), hasLength(1));
     });
 
     test('only the Conta corrente, never a Pix between my accounts', () async {
@@ -129,29 +128,31 @@ void main() {
       return (expense!, refund!);
     }
 
-    test('neither side counts any more nor shows; each keeps its category',
-        () async {
-      final db = ServiceConfig.database;
-      final (expense, refund) = await stored();
-      await RefundLink.link(refund, expense);
+    test(
+      'neither side counts any more nor shows; each keeps its category',
+      () async {
+        final db = ServiceConfig.database;
+        final (expense, refund) = await stored();
+        await RefundLink.link(refund, expense);
 
-      final r = (await db.getRecordById(refund.id!))!;
-      final e = (await db.getRecordById(expense.id!))!;
-      for (final side in [r, e]) {
-        expect(side.isRefundPair, isTrue);
-        expect(side.countsAsExpense, isFalse);
-        expect(side.countsAsIncome, isFalse);
-        expect(side.countsTowardTotals, isFalse);
-        expect(side.isOwnMove, isTrue);
-        expect(side.isHidden, isTrue);
-      }
-      expect(r.category?.name, 'Outros');
-      expect(e.category?.name, 'Aluguel');
-      expect((await RefundLink.expenseOf(r))?.id, e.id);
-      expect((await RefundLink.refundsOf(e)).single.id, r.id);
-      expect(RefundLink.decode(r.refundLink)!.isRefund, isTrue);
-      expect(RefundLink.decode(e.refundLink)!.isRefund, isFalse);
-    });
+        final r = (await db.getRecordById(refund.id!))!;
+        final e = (await db.getRecordById(expense.id!))!;
+        for (final side in [r, e]) {
+          expect(side.isRefundPair, isTrue);
+          expect(side.countsAsExpense, isFalse);
+          expect(side.countsAsIncome, isFalse);
+          expect(side.countsTowardTotals, isFalse);
+          expect(side.isOwnMove, isTrue);
+          expect(side.isHidden, isTrue);
+        }
+        expect(r.category?.name, 'Outros');
+        expect(e.category?.name, 'Aluguel');
+        expect((await RefundLink.expenseOf(r))?.id, e.id);
+        expect((await RefundLink.refundsOf(e)).single.id, r.id);
+        expect(RefundLink.decode(r.refundLink)!.isRefund, isTrue);
+        expect(RefundLink.decode(e.refundLink)!.isRefund, isFalse);
+      },
+    );
 
     for (final (side, name) in [(0, 'expense'), (1, 'refund')]) {
       test('unlinking the $name frees both and shows them again', () async {

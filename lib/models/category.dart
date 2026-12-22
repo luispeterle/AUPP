@@ -28,23 +28,9 @@ class Category extends Model {
   /// used, like [adjustment].
   static const investmentName = 'Aporte';
 
-  static Category investment() => Category(
-    investmentName,
-    categoryType: CategoryType.investment,
-    color: Colors.teal[400],
-    iconCodePoint: FontAwesomeIcons.chartLine.data.codePoint,
-  );
-
   /// Money back from an investment bank to the everyday ones: it returns to
   /// the wallet to invest.
   static const withdrawalName = 'Resgate';
-
-  static Category withdrawal() => Category(
-    withdrawalName,
-    categoryType: CategoryType.investment,
-    color: Colors.teal[200],
-    iconCodePoint: FontAwesomeIcons.handHoldingDollar.data.codePoint,
-  );
 
   /// What a record from the Dinzo gets while nobody chose its category
   /// ([Record.needsCategory]).
@@ -76,16 +62,18 @@ class Category extends Model {
   String? parentName;
 
   // Updated constructor to include the sortOrder field
-  Category(String? name,
-      {this.color,
-      this.iconCodePoint,
-      this.categoryType,
-      this.lastUsed,
-      this.recordCount,
-      this.iconEmoji,
-      this.isArchived = false,
-      this.sortOrder = 0,
-      this.parentName}) {
+  Category(
+    String? name, {
+    this.color,
+    this.iconCodePoint,
+    this.categoryType,
+    this.lastUsed,
+    this.recordCount,
+    this.iconEmoji,
+    this.isArchived = false,
+    this.sortOrder = 0,
+    this.parentName,
+  }) {
     this.name = name;
     var categoryIcons = CategoryIcons.category_icons;
 
@@ -97,8 +85,9 @@ class Category extends Model {
         this.icon = FontAwesomeIcons.question.data;
         this.iconCodePoint = this.icon!.codePoint;
       } else {
-        this.icon =
-            categoryIcons.where((i) => i.codePoint == this.iconCodePoint).first;
+        this.icon = categoryIcons
+            .where((i) => i.codePoint == this.iconCodePoint)
+            .first;
       }
     }
 
@@ -141,10 +130,16 @@ class Category extends Model {
     String? serializedColor = map["color"] as String?;
     Color? color;
     if (serializedColor != null) {
-      List<int> colorComponents =
-          serializedColor.split(":").map(int.parse).toList();
-      color = Color.fromARGB(colorComponents[0], colorComponents[1],
-          colorComponents[2], colorComponents[3]);
+      List<int> colorComponents = serializedColor
+          .split(":")
+          .map(int.parse)
+          .toList();
+      color = Color.fromARGB(
+        colorComponents[0],
+        colorComponents[1],
+        colorComponents[2],
+        colorComponents[3],
+      );
     }
 
     int? lastUsed = map["last_used"] as int?;
@@ -153,10 +148,12 @@ class Category extends Model {
       lastUsedFromMap = DateTime.fromMillisecondsSinceEpoch(lastUsed);
     }
 
-    bool isArchivedFromMap =
-        (map['is_archived'] != null) ? (map['is_archived'] as int) == 1 : false;
-    int recordCountFromMap =
-        (map['record_count'] != null) ? map['record_count'] as int : 0;
+    bool isArchivedFromMap = (map['is_archived'] != null)
+        ? (map['is_archived'] as int) == 1
+        : false;
+    int recordCountFromMap = (map['record_count'] != null)
+        ? map['record_count'] as int
+        : 0;
     String? iconEmojiFromMap = map['icon_emoji'] as String?;
     int? icon = map['icon'] as int?;
     int sortOrder = (map['sort_order'] != null) ? map['sort_order'] as int : 0;

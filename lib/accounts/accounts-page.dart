@@ -1,5 +1,6 @@
 import 'package:aupp/dinzo/pergunta-sincronizar.dart';
 import 'package:aupp/components/ocupado.dart';
+import 'package:aupp/api/api-trabalhos.dart';
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/services/database/reload-on-data-change.dart';
 
@@ -78,10 +79,8 @@ class _AccountsPageState extends State<AccountsPage>
     _extrato.addListener(_extratoMudou);
     _load();
     _extrato.load();
-    if (ApiClient.instance != null) {
-      _familiaMudou = FamiliaApi.mudou.listen((_) => _loadPerfis());
-      _loadPerfis();
-    }
+    _familiaMudou = FamiliaApi.mudou.listen((_) => _loadPerfis());
+    _loadPerfis();
   }
 
   @override
@@ -141,32 +140,14 @@ class _AccountsPageState extends State<AccountsPage>
   }
 
   Future<void> _refresh() async {
-    if (ApiClient.instance != null) {
-      setState(() => _refreshing = true);
-      try {
-        await DashboardCache.refresh();
-        await _load();
-      } catch (e, st) {
-        _logger.handle(e, st, 'Failed to refresh the connections');
-        _say('Não consegui buscar na Dinzo: $e');
-      } finally {
-        if (mounted) setState(() => _refreshing = false);
-      }
-      return;
-    }
-    final key = DinzoSyncService.apiKey;
-    if (key == null) return;
     setState(() => _refreshing = true);
-    final api = DinzoApi(key);
     try {
-      await ConnectionsCache.store(await api.connections());
       await DashboardCache.refresh();
       await _load();
     } catch (e, st) {
       _logger.handle(e, st, 'Failed to refresh the connections');
       _say('Não consegui buscar na Dinzo: $e');
     } finally {
-      api.close();
       if (mounted) setState(() => _refreshing = false);
     }
   }
@@ -489,7 +470,8 @@ class _AccountsPageState extends State<AccountsPage>
 
   Future<void> _daily(Future<void> Function() choice) async {
     await choice();
-    await DailyMoney.refreshFromCache();
+    // The server reconciles the money at its next sync: one now.
+    ApiTrabalhos.runDinzo(Spaces.current);
     if (mounted) setState(() {});
   }
 

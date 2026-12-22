@@ -101,7 +101,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ExtratoDinzoPage(
-          api: DinzoApi(DinzoApi.bridgeKey, client: client),
+          api: DinzoApi(client: client),
           month: DateTime(2026, 12),
         ),
       ),

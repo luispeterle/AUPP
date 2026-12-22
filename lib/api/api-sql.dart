@@ -1,17 +1,6 @@
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/people/spaces.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:sqflite/sqflite.dart';
-
-/// The database of the current space for code that writes its own SQL: the
-/// home server's ([ApiSql]) in the home server mode, else the local file.
-Future<Database> spaceSqlDatabase() async => ApiClient.instance != null
-    ? ApiSql.current
-    : (await SqliteDatabase.instance.database)!;
-
-/// [spaceSqlDatabase] without waiting: null when the local file is not open.
-Database? get spaceOpenHandle =>
-    ApiClient.instance != null ? ApiSql.current : SqliteDatabase.openHandle;
 
 const _unavailable = 'Não disponível com o servidor';
 

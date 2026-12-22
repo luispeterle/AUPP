@@ -6,6 +6,7 @@ import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/models/record.dart';
 import 'package:aupp/models/wallet.dart';
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/records/edit-record-page.dart';
 import 'package:aupp/services/cash-wallet.dart';
 import 'package:aupp/services/service-config.dart';
@@ -36,24 +37,33 @@ void main() {
     final conta = Wallet('Conta corrente', id: 1, isDefault: true);
     final papel = Wallet('Dinheiro em Papel', id: 2);
 
-    test('nothing chosen: none', () async {
+    setUpAll(TestWidgetsFlutterBinding.ensureInitialized);
+
+    setUp(() async {
       await start({});
+      await TestDatabaseHelper.setupTestDatabase();
+    });
+
+    test('nothing chosen: none', () async {
+      await CashWallet.save(null);
       expect(CashWallet.findIn([conta, papel]), isNull);
     });
 
     test('chosen by name, whatever the case and spaces', () async {
-      await start({PreferencesKeys.cashWallet: ' dinheiro em papel'});
+      await SpacePrefs.setString(
+        PreferencesKeys.cashWallet,
+        ' dinheiro em papel',
+      );
       expect(CashWallet.findIn([conta, papel]), papel);
     });
 
     test('an archived wallet is not used', () async {
-      await start({PreferencesKeys.cashWallet: 'Dinheiro em Papel'});
       final archived = Wallet('Dinheiro em Papel', id: 2, isArchived: true);
       expect(CashWallet.findIn([conta, archived]), isNull);
     });
 
     test('a renamed wallet stays chosen', () async {
-      await start({PreferencesKeys.cashWallet: 'Papel'});
+      await SpacePrefs.setString(PreferencesKeys.cashWallet, 'Papel');
       await CashWallet.rename('papel', 'Dinheiro em Papel');
       expect(CashWallet.name, 'Dinheiro em Papel');
     });
@@ -70,10 +80,7 @@ void main() {
     });
 
     setUp(() async {
-      await start({
-        'amountInputKeyboardType': 0,
-        PreferencesKeys.cashWallet: 'Dinheiro em Papel',
-      });
+      await start({'amountInputKeyboardType': 0});
       ServiceConfig.currencyLocale = const Locale('en', 'US');
       ServiceConfig.currencyNumberFormat = null;
       ServiceConfig.currencyNumberFormatWithoutGrouping = null;
@@ -126,7 +133,10 @@ void main() {
       await tester.runAsync(() async {
         final db = ServiceConfig.database;
         await db.addCategory(_category);
-        papelId = await db.addWallet(Wallet('Dinheiro em Papel', sortOrder: 1));
+        // Every space has it.
+        papelId = (await db.getAllWallets())
+            .firstWhere((w) => w.name == 'Dinheiro em Papel')
+            .id!;
       });
     }
 
@@ -143,7 +153,7 @@ void main() {
     testWidgets('without one chosen, is not saved and says why', (
       tester,
     ) async {
-      await ServiceConfig.sharedPreferences!.remove(PreferencesKeys.cashWallet);
+      await tester.runAsync(() => CashWallet.save(null));
       await addWallets(tester);
       expect(await saveExpense(tester), isEmpty);
       expect(warned, isTrue);

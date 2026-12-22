@@ -49,9 +49,6 @@ class DinzoTransaction {
 
   bool get isDebit => type == 'DEBIT';
 
-  bool get isInstallment =>
-      installmentCurrent != null && installmentTotal != null;
-
   factory DinzoTransaction.fromJson(Map<String, dynamic> json) {
     final installment = json['installment'] as Map<String, dynamic>?;
     return DinzoTransaction(

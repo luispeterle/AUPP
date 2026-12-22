@@ -1,9 +1,8 @@
-// One database per person: the zone's space wins over the active one, and
-// the home space keeps the file of today (made-up data).
+// One database per person: the zone's space wins over the active one
+// (made-up data).
 import 'package:aupp/models/record.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/people/spaces.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,9 +24,7 @@ void main() {
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
     await Spaces.setHere(['eu', 'p-12345678']);
     for (final space in Spaces.here) {
-      await Spaces.runInSpace(space, () async {
-        await TestDatabaseHelper.setupTestDatabase();
-      });
+      await Spaces.runInSpace(space, TestDatabaseHelper.setupTestDatabase);
     }
   });
 
@@ -41,8 +38,11 @@ void main() {
       Record(-1, title, null, DateTime.utc(2026, 12, 1), walletId: 1);
 
   test('each space has its own database', () async {
-    await Spaces.runInSpace('eu', () => ServiceConfig.database.addRecord(record('meu')));
     await Spaces.runInSpace(
+      'eu',
+      () => ServiceConfig.database.addRecord(record('meu')),
+    );
+    await TestDatabaseHelper.asOwnerOf(
       'p-12345678',
       () => ServiceConfig.database.addRecord(record('dela')),
     );
@@ -52,7 +52,7 @@ void main() {
 
   test('the zone wins over the active space', () async {
     await Spaces.setActive('eu');
-    await Spaces.runInSpace('p-12345678', () async {
+    await TestDatabaseHelper.asOwnerOf('p-12345678', () async {
       expect(Spaces.current, 'p-12345678');
       expect(People.mainPerson, 'p-12345678');
       await ServiceConfig.database.addRecord(record('dela'));
@@ -64,15 +64,8 @@ void main() {
   test('the active space is one of here', () async {
     await Spaces.setActive('p-12345678');
     expect(Spaces.current, 'p-12345678');
-    expect(SqliteDatabase.instance, same(SqliteDatabase.instance));
     await Spaces.setActive('outro');
     expect(Spaces.active, 'eu');
-  });
-
-  test('home keeps the file of today', () {
-    expect(Spaces.home, 'eu');
-    expect(Spaces.fileOf('eu'), 'movements.db');
-    expect(Spaces.fileOf('p-12345678'), 'movements-p-12345678.db');
   });
 
   test('without a list, this install is the first person alone', () async {

@@ -2,14 +2,16 @@ import 'package:aupp/api/api-sql.dart';
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/accounts/money-accounts.dart';
-import 'package:aupp/dinzo/dinzo-sync-engine.dart';
+import 'package:aupp/dinzo/dinzo-link.dart';
 import 'package:aupp/investments/investments-cache.dart';
 import 'package:aupp/models/record.dart';
 import 'package:aupp/models/wallet.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/services/database/data-changes.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
@@ -65,7 +67,7 @@ class PersonView {
     MoneyAccounts.changes.value++;
     InvestmentsCache.revision.value++;
     // The screens load the other database; nothing changed in the data.
-    SqliteDatabase.dataChangeNotifier.value++;
+    DataChanges.notifier.value++;
   }
 
   /// Whether the main person is shown (alone or with everyone): what was hers
@@ -76,6 +78,7 @@ class PersonView {
   }
 
   /// Uses [wallets] to tell whose each record is.
+  @visibleForTesting
   static void useWallets(Iterable<Wallet> wallets) => _walletPerson = {
     for (final w in wallets)
       if (w.id != null) w.id!: w.person,
@@ -85,7 +88,7 @@ class PersonView {
   /// the two columns: it runs after every database write.
   static Future<void> refresh() async {
     try {
-      final db = await spaceSqlDatabase();
+      final db = ApiSql.current;
       _walletPerson = {
         for (final row in await db.rawQuery('SELECT id, person FROM wallets'))
           row['id'] as int: row['person'] as String?,
@@ -106,7 +109,7 @@ class PersonView {
   }
 
   static final _cardLine = RegExp(
-    '^${RegExp.escape(DinzoSyncEngine.cardPrefix)}(\\S+)',
+    '^${RegExp.escape(DinzoNotes.cardPrefix)}(\\S+)',
     multiLine: true,
   );
 
@@ -155,8 +158,7 @@ class PersonView {
             .split('\n')
             .where(
               (l) =>
-                  l.trim().isNotEmpty &&
-                  !l.startsWith(DinzoSyncEngine.buyerPrefix),
+                  l.trim().isNotEmpty && !l.startsWith(DinzoNotes.buyerPrefix),
             )
             .toList()
           ..add('$otherCardPrefix$owner');

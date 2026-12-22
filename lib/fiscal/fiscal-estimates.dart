@@ -1,4 +1,5 @@
 import 'package:aupp/people/spaces.dart';
+
 import 'dart:async';
 
 import 'package:aupp/accounts/money-accounts.dart';
@@ -6,7 +7,7 @@ import 'package:aupp/dinzo/estimate-link.dart';
 import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/recurrent-period.dart';
 import 'package:aupp/models/recurrent-record-pattern.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/services/database/data-changes.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:flutter/foundation.dart';
@@ -40,7 +41,7 @@ class FiscalEstimates {
     if (_started) return;
     _started = true;
     RecurrentRecordPattern.computedValue = valueFor;
-    SqliteDatabase.dataChangeNotifier.addListener(_schedule);
+    DataChanges.notifier.addListener(_schedule);
     MoneyAccounts.changes.addListener(_schedule);
     await refresh();
   }
@@ -78,7 +79,7 @@ class FiscalEstimates {
         final months = taxes.engine.months(now.add(FiscalStore.forecastMonths));
         final byMonth = {for (final m in months) m.month: m};
         final data = company.fiscal;
-        if (data.autoEstimates && !SqliteDatabase.readOnly) {
+        if (data.autoEstimates) {
           saved |= await _ensurePatterns(company, byMonth);
         }
         // Taxes of a month are paid in the next one.

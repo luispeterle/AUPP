@@ -55,8 +55,10 @@ void main() {
       expect(pattern.tags, ['housing', 'monthly']);
 
       // We can also test the localDateTime getter
-      final expectedLocal =
-          tz.TZDateTime.from(nowUtc, tz.getLocation(timeZoneName));
+      final expectedLocal = tz.TZDateTime.from(
+        nowUtc,
+        tz.getLocation(timeZoneName),
+      );
       expect(pattern.localDateTime, expectedLocal);
     });
 
@@ -96,65 +98,80 @@ void main() {
 
     group('Serialization/Deserialization (toMap/fromMap)', () {
       test(
-          'should correctly serialize and deserialize a fully populated pattern',
-          () {
-        const timeZoneName = 'Asia/Tokyo';
-        final fixedUtcTime =
-            DateTime.utc(2023, 10, 26, 3, 0, 0); // 12:00 PM JST
-        final lastUpdateUtcTime =
-            DateTime.utc(2023, 10, 19, 1, 30, 45); // 10:30 AM JST
+        'should correctly serialize and deserialize a fully populated pattern',
+        () {
+          const timeZoneName = 'Asia/Tokyo';
+          final fixedUtcTime = DateTime.utc(
+            2023,
+            10,
+            26,
+            3,
+            0,
+            0,
+          ); // 12:00 PM JST
+          final lastUpdateUtcTime = DateTime.utc(
+            2023,
+            10,
+            19,
+            1,
+            30,
+            45,
+          ); // 10:30 AM JST
 
-        final pattern = RecurrentRecordPattern(
-          150.0,
-          'Coffee subscription',
-          testCategory,
-          fixedUtcTime,
-          timeZoneName: timeZoneName,
-          RecurrentPeriod.EveryWeek,
-          id: 'subscription-1',
-          description: 'Weekly coffee club',
-          utcLastUpdate: lastUpdateUtcTime,
-          tags: ['coffee', 'subscription'].toSet(),
-        );
+          final pattern = RecurrentRecordPattern(
+            150.0,
+            'Coffee subscription',
+            testCategory,
+            fixedUtcTime,
+            timeZoneName: timeZoneName,
+            RecurrentPeriod.EveryWeek,
+            id: 'subscription-1',
+            description: 'Weekly coffee club',
+            utcLastUpdate: lastUpdateUtcTime,
+            tags: ['coffee', 'subscription'].toSet(),
+          );
 
-        final map = pattern.toMap();
-        final decodedPattern = RecurrentRecordPattern.fromMap(map);
+          final map = pattern.toMap();
+          final decodedPattern = RecurrentRecordPattern.fromMap(map);
 
-        expect(decodedPattern.id, 'subscription-1');
-        expect(decodedPattern.value, 150.0);
-        expect(decodedPattern.title, 'Coffee subscription');
-        expect(map['category_name'], testCategory.name);
-        expect(map['category_type'], testCategory.categoryType?.index);
-        expect(decodedPattern.description, 'Weekly coffee club');
-        expect(decodedPattern.recurrentPeriod, RecurrentPeriod.EveryWeek);
+          expect(decodedPattern.id, 'subscription-1');
+          expect(decodedPattern.value, 150.0);
+          expect(decodedPattern.title, 'Coffee subscription');
+          expect(map['category_name'], testCategory.name);
+          expect(map['category_type'], testCategory.categoryType?.index);
+          expect(decodedPattern.description, 'Weekly coffee club');
+          expect(decodedPattern.recurrentPeriod, RecurrentPeriod.EveryWeek);
 
-        // Crucial test for UTC datetime and timezone name
-        expect(decodedPattern.utcDateTime, fixedUtcTime);
-        expect(decodedPattern.timeZoneName, timeZoneName);
-        expect(decodedPattern.tags, ['coffee', 'subscription']);
+          // Crucial test for UTC datetime and timezone name
+          expect(decodedPattern.utcDateTime, fixedUtcTime);
+          expect(decodedPattern.timeZoneName, timeZoneName);
+          expect(decodedPattern.tags, ['coffee', 'subscription']);
 
-        // Test lastUpdateUtc
-        expect(decodedPattern.utcLastUpdate, lastUpdateUtcTime);
-      });
+          // Test lastUpdateUtc
+          expect(decodedPattern.utcLastUpdate, lastUpdateUtcTime);
+        },
+      );
     });
 
     group('Custom interval', () {
-      test('main constructor stores customIntervalValue/customIntervalUnit',
-          () {
-        final pattern = RecurrentRecordPattern(
-          75.0,
-          'Car insurance',
-          testCategory,
-          DateTime.utc(2025, 1, 1),
-          RecurrentPeriod.Custom,
-          customIntervalValue: 6,
-          customIntervalUnit: CustomIntervalUnit.month,
-        );
+      test(
+        'main constructor stores customIntervalValue/customIntervalUnit',
+        () {
+          final pattern = RecurrentRecordPattern(
+            75.0,
+            'Car insurance',
+            testCategory,
+            DateTime.utc(2025, 1, 1),
+            RecurrentPeriod.Custom,
+            customIntervalValue: 6,
+            customIntervalUnit: CustomIntervalUnit.month,
+          );
 
-        expect(pattern.recurrentPeriod, RecurrentPeriod.Custom);
-        expect(pattern.customIntervalValue, 6);
-        expect(pattern.customIntervalUnit, CustomIntervalUnit.month);
-      });
+          expect(pattern.recurrentPeriod, RecurrentPeriod.Custom);
+          expect(pattern.customIntervalValue, 6);
+          expect(pattern.customIntervalUnit, CustomIntervalUnit.month);
+        },
+      );
 
       test('customIntervalValue/customIntervalUnit default to null', () {
         final pattern = RecurrentRecordPattern(
@@ -189,22 +206,24 @@ void main() {
         expect(pattern.customIntervalUnit, CustomIntervalUnit.day);
       });
 
-      test('toMap serializes the custom interval as a value and unit index',
-          () {
-        final pattern = RecurrentRecordPattern(
-          75.0,
-          'Car insurance',
-          testCategory,
-          DateTime.utc(2025, 1, 1),
-          RecurrentPeriod.Custom,
-          customIntervalValue: 6,
-          customIntervalUnit: CustomIntervalUnit.month,
-        );
+      test(
+        'toMap serializes the custom interval as a value and unit index',
+        () {
+          final pattern = RecurrentRecordPattern(
+            75.0,
+            'Car insurance',
+            testCategory,
+            DateTime.utc(2025, 1, 1),
+            RecurrentPeriod.Custom,
+            customIntervalValue: 6,
+            customIntervalUnit: CustomIntervalUnit.month,
+          );
 
-        final map = pattern.toMap();
-        expect(map['custom_interval_value'], 6);
-        expect(map['custom_interval_unit'], CustomIntervalUnit.month.index);
-      });
+          final map = pattern.toMap();
+          expect(map['custom_interval_value'], 6);
+          expect(map['custom_interval_unit'], CustomIntervalUnit.month.index);
+        },
+      );
 
       test('toMap serializes null custom interval fields as null', () {
         final pattern = RecurrentRecordPattern(
@@ -241,24 +260,26 @@ void main() {
         expect(pattern.customIntervalUnit, CustomIntervalUnit.month);
       });
 
-      test('fromMap tolerates missing custom interval columns (pre-migration)',
-          () {
-        final map = {
-          'value': 10.0,
-          'title': 'Coffee',
-          'datetime': DateTime.utc(2025, 1, 1).millisecondsSinceEpoch,
-          'timezone': 'Europe/Rome',
-          'category_name': testCategory.name,
-          'category_type': testCategory.categoryType?.index,
-          'description': null,
-          'recurrent_period': RecurrentPeriod.EveryMonth.index,
-        };
+      test(
+        'fromMap tolerates missing custom interval columns (pre-migration)',
+        () {
+          final map = {
+            'value': 10.0,
+            'title': 'Coffee',
+            'datetime': DateTime.utc(2025, 1, 1).millisecondsSinceEpoch,
+            'timezone': 'Europe/Rome',
+            'category_name': testCategory.name,
+            'category_type': testCategory.categoryType?.index,
+            'description': null,
+            'recurrent_period': RecurrentPeriod.EveryMonth.index,
+          };
 
-        final pattern = RecurrentRecordPattern.fromMap(map);
+          final pattern = RecurrentRecordPattern.fromMap(map);
 
-        expect(pattern.customIntervalValue, isNull);
-        expect(pattern.customIntervalUnit, isNull);
-      });
+          expect(pattern.customIntervalValue, isNull);
+          expect(pattern.customIntervalUnit, isNull);
+        },
+      );
 
       test('toMap/fromMap round-trip preserves the custom interval', () {
         final pattern = RecurrentRecordPattern(

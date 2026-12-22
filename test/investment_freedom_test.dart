@@ -21,7 +21,10 @@ void main() {
     test('8% a year with a quarter kept back', () {
       // 1,319,841.12 at 8% a year pays about 6,369 a month after the 25%.
       expect(Freedom.passiveIncome(1319841.12), closeTo(6368.92, 0.5));
-      expect(Freedom.wealthFor(Freedom.passiveIncome(500000)), closeTo(500000, 0.01));
+      expect(
+        Freedom.wealthFor(Freedom.passiveIncome(500000)),
+        closeTo(500000, 0.01),
+      );
       expect(Freedom.passiveIncome(-10), 0);
     });
 
@@ -62,17 +65,16 @@ void main() {
         // A goal: counts as living.
         record(-700, expense, DateTime(2026, 7, 1), to: caixinha),
         // 300 back from Investir: no longer set aside.
-        record(-300, expense, DateTime(2026, 9, 1), wallet: investir, to: account),
+        record(
+          -300,
+          expense,
+          DateTime(2026, 9, 1),
+          wallet: investir,
+          to: account,
+        ),
       ];
       // (12 000 − (1500 + 600 − 300)) ÷ 6.
-      expect(
-        Freedom.livingCost(
-          records,
-          now,
-          investWallets: {investir},
-        ),
-        1700,
-      );
+      expect(Freedom.livingCost(records, now, investWallets: {investir}), 1700);
     });
   });
 
@@ -87,7 +89,9 @@ void main() {
         'balance': balance,
         'issuer': name,
       });
-      return InvestmentsOverview.from([inv], DateTime(2026, 11, 1)).positions.single;
+      return InvestmentsOverview.from([
+        inv,
+      ], DateTime(2026, 11, 1)).positions.single;
     }
 
     test('only bank fixed income above 250 mil in one institution', () {
@@ -107,7 +111,11 @@ void main() {
       DateTime(2026, 3): 0.03,
     };
     expect(
-      BenchmarkRates.inflationBetween(ipca, DateTime(2026, 1, 15), DateTime(2026, 3, 1)),
+      BenchmarkRates.inflationBetween(
+        ipca,
+        DateTime(2026, 1, 15),
+        DateTime(2026, 3, 1),
+      ),
       closeTo(1.02 * 1.03 - 1, 1e-12),
     );
   });

@@ -1,5 +1,5 @@
-//! Ordens de um banco que não manda lançamentos à Dinzo (o Rico): só aparecem nas posições, como compras e vendas
-//! (`lib/dinzo/broker-orders.dart`); e as compras da pessoa no cartão de outra (`lib/people/other-cards.dart`).
+//! Ordens de um banco que não manda lançamentos à Dinzo (o Rico): só aparecem nas posições, como compras e vendas;
+//! e as compras da pessoa no cartão de outra (`lib/people/other-cards.dart`).
 
 use std::collections::{HashMap, HashSet};
 
@@ -13,10 +13,9 @@ use crate::bancos::Erro;
 use crate::metodos::categorias::garantir;
 use crate::metodos::util::inserir;
 
-/// `dinzo_id` das ordens (`BrokerOrders.prefix`).
+/// `dinzo_id` das ordens.
 pub const PREFIXO: &str = "livre:ordem:";
 
-/// `BrokerOrder`.
 #[derive(Debug, Clone)]
 pub struct Ordem {
     pub posicao: Investimento,
@@ -53,7 +52,7 @@ impl Ordem {
     }
 }
 
-/// `BrokerOrders.of`: as ordens desde [desde], de posições que são investimento e de bancos sem lançamentos.
+/// as ordens desde [desde], de posições que são investimento e de bancos sem lançamentos.
 pub fn ordens(invs: &[Investimento], bancos_com_lancamentos: &HashSet<String>, desde: NaiveDate, e_dinheiro: impl Fn(&Investimento) -> bool) -> Vec<Ordem> {
     let de = desde.format("%Y-%m-%d").to_string();
     invs.iter()
@@ -72,7 +71,7 @@ pub fn ordens(invs: &[Investimento], bancos_com_lancamentos: &HashSet<String>, d
         .collect()
 }
 
-/// `BrokerOrders.sync`: os lançamentos ficam iguais às [ordens]; devolve as linhas do histórico.
+/// os lançamentos ficam iguais às [ordens]; devolve as linhas do histórico.
 pub fn sincronizar(con: &Connection, ordens: &[Ordem], carteira_de: impl Fn(&Ordem) -> Option<i64>) -> Result<Vec<String>, Erro> {
     let existentes: HashMap<String, i64> = {
         let mut st = con.prepare("SELECT dinzo_id, id FROM records WHERE dinzo_id LIKE ?1")?;

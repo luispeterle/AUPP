@@ -36,7 +36,7 @@ pub struct Registro {
 }
 
 impl Registro {
-    /// Uma entrada sem antes nem depois (como `ChangeLog.tagChanged` e `createdMany`).
+    /// Uma entrada sem antes nem depois (uma etiqueta, um lote).
     pub fn anotar(&mut self, acao: &str, alvo: &str, titulo: &str) {
         self.anotacoes.push((acao.into(), alvo.into(), titulo.into()));
     }
@@ -303,7 +303,7 @@ pub fn registrando<T>(con: &mut Connection, aparelho: &str, f: impl FnOnce(&Tran
     resultado
 }
 
-/// Tira o que tem mais de um ano, mas as últimas 500 ficam sempre (`ChangeLog.prune`).
+/// Tira o que tem mais de um ano, mas as últimas 500 ficam sempre.
 pub fn podar(con: &Connection, agora: i64) -> rusqlite::Result<usize> {
     con.execute(
         "DELETE FROM change_log WHERE at < ?1 AND id NOT IN (SELECT id FROM change_log ORDER BY id DESC LIMIT ?2)",

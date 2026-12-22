@@ -54,11 +54,7 @@ async fn talvez(l: &Livros, u: &str, caminho: &str) -> Value {
 /// `progress`, `stats/summary` e `stats/activity`. O resumo já soma o tempo de todos os aparelhos, Kindle e X3.
 async fn base(l: &Livros, u: &str) -> Result<(Value, Value, Value), Falha> {
     let atividade = format!("stats/activity?tz={TZ}");
-    let r = tokio::try_join!(
-        l.pegar(u, "progress", TEMPO_TELA),
-        l.pegar(u, "stats/summary", TEMPO_TELA),
-        l.pegar(u, &atividade, TEMPO_TELA),
-    )?;
+    let r = tokio::try_join!(l.pegar(u, "progress", TEMPO_TELA), l.pegar(u, "stats/summary", TEMPO_TELA), l.pegar(u, &atividade, TEMPO_TELA),)?;
     Ok(r)
 }
 
@@ -212,8 +208,9 @@ async fn tela(estado: &Estado, usuario: &str, m: &str, a: &Value) -> Result<Resu
             tokio::try_join!(l.pegar(usuario, "progress", TEMPO_TELA), l.pegar(usuario, &atividade, TEMPO_TELA))
                 .map(|(p, at)| telas::linha_do_tempo(&p, &at, pagina, hoje))
         }
-        "livros.grifos" => tokio::try_join!(l.pegar(usuario, "progress", TEMPO_TELA), l.pegar(usuario, "clippings", TEMPO_TELA))
-            .map(|(p, c)| telas::grifos(&p, &c, hoje)),
+        "livros.grifos" => {
+            tokio::try_join!(l.pegar(usuario, "progress", TEMPO_TELA), l.pegar(usuario, "clippings", TEMPO_TELA)).map(|(p, c)| telas::grifos(&p, &c, hoje))
+        }
         "livros.capa" => {
             let doc = doc_de(a)?;
             capa(estado, usuario, &doc).await.map(|c| match c {
@@ -356,7 +353,7 @@ pub async fn pedido(estado: &Arc<Estado>, sessao: &Sessao, m: &str, a: &Value) -
 mod testes {
     use super::*;
     use crate::Estado;
-    use crate::acesso::{PedidoLogin, Sessao};
+    use crate::acesso::Sessao;
     use axum::http::HeaderMap;
     use serde_json::{Value, json};
     use std::sync::Arc;
@@ -371,7 +368,9 @@ mod testes {
                 if resto == "progress" {
                     tokio::time::sleep(std::time::Duration::from_secs(atraso)).await;
                     let titulo = if quem == "ana-sync" { "Livro da Ana" } else { "Livro da Bia" };
-                    return axum::Json(json!({"items": [{"document": "d1", "title": titulo, "status": "reading", "percentage": 0.5, "timestamp": 1797800000}]}));
+                    return axum::Json(
+                        json!({"items": [{"document": "d1", "title": titulo, "status": "reading", "percentage": 0.5, "timestamp": 1797800000}]}),
+                    );
                 }
                 axum::Json(json!({}))
             }),
@@ -392,8 +391,8 @@ mod testes {
     /// `ana` e `bia` dividem `casa`; `cid` não tem conta no sync.
     fn estado(base: &str, dir: &std::path::Path) -> Arc<Estado> {
         crate::bancos::teste::banco_vazio(dir, "casa");
-        let auth = crate::acesso::sha256_hex("abc");
-        let usuarios = json!({"ana": {"auth": auth, "scopes": ["casa"]}, "bia": {"auth": auth, "scopes": ["casa"]}, "cid": {"auth": auth, "scopes": ["casa"]}});
+        let auth = |u| crate::acesso::teste::hash(u, "abc");
+        let usuarios = json!({"ana": {"auth": auth("ana"), "scopes": ["casa"]}, "bia": {"auth": auth("bia"), "scopes": ["casa"]}, "cid": {"auth": auth("cid"), "scopes": ["casa"]}});
         std::fs::write(dir.join("usuarios.json"), usuarios.to_string()).unwrap();
         let mut e = Estado::abrir(dir).unwrap();
         e.livros = Livros::com(cliente::Cliente::com_base(base), contas).com_capas(dir.join("capas"));
@@ -489,11 +488,7 @@ mod testes {
     async fn rota_do_widget_pede_sessao() {
         let dir = tempfile::tempdir().unwrap();
         let e = estado(&crosspoint_falso(0).await, dir.path());
-        let token = e
-            .acesso
-            .login(&PedidoLogin { user: Some("ana".into()), auth: Some("abc".into()), device: Some("app".into()), password: None }, "127.0.0.1")
-            .unwrap()
-            .token;
+        let token = e.acesso.login(&crate::acesso::teste::pedido("ana", "abc"), "127.0.0.1").unwrap().token;
         let ouvinte = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", ouvinte.local_addr().unwrap());
         tokio::spawn(crate::servir(ouvinte, e));

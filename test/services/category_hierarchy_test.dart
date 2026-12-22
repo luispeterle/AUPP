@@ -7,11 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  Category expense(String name, {String? parent}) => Category(
-    name,
-    categoryType: CategoryType.expense,
-    parentName: parent,
-  );
+  Category expense(String name, {String? parent}) =>
+      Category(name, categoryType: CategoryType.expense, parentName: parent);
 
   test('topOf: the parent of a subcategory, else the category itself', () {
     final alimentacao = expense('Alimentação');
@@ -40,8 +37,10 @@ void main() {
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
     expect(CategoryHierarchy.iconOf(cafeteria), same(cafeteria));
 
-    await ServiceConfig.sharedPreferences!
-        .setBool(PreferencesKeys.extratoParentIcon, true);
+    await ServiceConfig.sharedPreferences!.setBool(
+      PreferencesKeys.extratoParentIcon,
+      true,
+    );
     expect(CategoryHierarchy.iconOf(cafeteria), same(alimentacao));
     expect(CategoryHierarchy.iconOf(alimentacao), same(alimentacao));
   });

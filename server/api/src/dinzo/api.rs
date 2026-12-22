@@ -38,7 +38,7 @@ fn lista(j: &Value, k: &str) -> Vec<Value> {
     j.get(k).and_then(Value::as_array).cloned().unwrap_or_default()
 }
 
-/// Estados de uma conexão ainda atualizando (`waitForConnections`).
+/// Estados de uma conexão ainda atualizando.
 const OCUPADA: [&str; 6] = [
     "UPDATING",
     "CREATING",
@@ -128,7 +128,7 @@ impl Dinzo {
         Ok(lista(&self.ler("/v1/accounts", &[]).await?, "data").iter().map(Conta::de).collect())
     }
 
-    /// As contas como a Dinzo manda (`accountsRaw`).
+    /// As contas como a Dinzo manda.
     pub async fn contas_brutas(&self) -> Result<Vec<Value>, ErroDinzo> {
         Ok(lista(&self.ler("/v1/accounts", &[]).await?, "data"))
     }
@@ -179,7 +179,7 @@ impl Dinzo {
         Ok(todas)
     }
 
-    /// As posições de agora, sem as arquivadas (`investmentsNow`).
+    /// As posições de agora, sem as arquivadas.
     pub async fn investimentos_agora(&self) -> Result<Vec<Investimento>, ErroDinzo> {
         Ok(lista(&self.ler("/v1/investments", &[]).await?, "data")
             .iter()
@@ -256,7 +256,7 @@ impl Dinzo {
         Ok(lista(&self.ler("/v1/subscriptions", &[]).await?, "data"))
     }
 
-    /// Proventos da B3 (`investmentIncome`): vazio quando a Dinzo diz que não tem.
+    /// Proventos da B3: vazio quando a Dinzo diz que não tem.
     pub async fn proventos(&self, de: NaiveDate, ate: NaiveDate) -> Result<Vec<Value>, ErroDinzo> {
         let j = self.ler("/v1/investments/income", &[("from", dia(de)), ("to", dia(ate))]).await?;
         Ok(if j["available"] == false { Vec::new() } else { lista(&j, "data") })
@@ -278,7 +278,7 @@ impl Dinzo {
         Ok(lista(&self.ler("/v1/open-finance/connections", &[]).await?, "data").iter().map(Conexao::de).collect())
     }
 
-    /// Pede a cada conexão para atualizar; devolve as que precisam da pessoa (`refreshConnections`).
+    /// Pede a cada conexão para atualizar; devolve as que precisam da pessoa.
     pub async fn atualizar_conexoes(&self, incluir: impl Fn(&Conexao) -> bool) -> Result<Vec<String>, ErroDinzo> {
         let mut atencao = Vec::new();
         for c in self.conexoes().await? {

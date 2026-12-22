@@ -1,6 +1,5 @@
 // The share cards draw at 1080x1350 with made-up books.
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:aupp/livros/compartilhar-livros.dart';
 import 'package:aupp/livros/livros-api.dart';
@@ -18,7 +17,13 @@ Future<void> _fontes() async {
   ]) {
     final f = FontLoader(familia);
     for (final a in arquivos) {
-      f.addFont(Future.value(ByteData.sublistView(File('assets/fonts/livros/$a.ttf').readAsBytesSync())));
+      f.addFont(
+        Future.value(
+          ByteData.sublistView(
+            File('assets/fonts/livros/$a.ttf').readAsBytesSync(),
+          ),
+        ),
+      );
     }
     await f.load();
   }
@@ -39,13 +44,27 @@ const _card = CardCompartilhar(
   situacao: Situacao.ok,
   titulo: '2026 em livros',
   nome: '2026',
-  numeros: [Bloco('terminados em 2026', '3'), Bloco('páginas lidas', '1.234'), Bloco('horas lidas', '12'), Bloco('dias seguidos', '2')],
+  numeros: [
+    Bloco('terminados em 2026', '3'),
+    Bloco('páginas lidas', '1.234'),
+    Bloco('horas lidas', '12'),
+    Bloco('dias seguidos', '2'),
+  ],
   humores: ['reflective', 'dark'],
   graficoRotulo: 'PÁGINAS POR MÊS',
   barras: [
-    (paginas: 10, atual: false), (paginas: 0, atual: false), (paginas: 40, atual: false), (paginas: 0, atual: false),
-    (paginas: 0, atual: false), (paginas: 0, atual: false), (paginas: 90, atual: false), (paginas: 5, atual: false),
-    (paginas: 0, atual: false), (paginas: 0, atual: false), (paginas: 120, atual: false), (paginas: 60, atual: true),
+    (paginas: 10, atual: false),
+    (paginas: 0, atual: false),
+    (paginas: 40, atual: false),
+    (paginas: 0, atual: false),
+    (paginas: 0, atual: false),
+    (paginas: 0, atual: false),
+    (paginas: 90, atual: false),
+    (paginas: 5, atual: false),
+    (paginas: 0, atual: false),
+    (paginas: 0, atual: false),
+    (paginas: 120, atual: false),
+    (paginas: 60, atual: true),
   ],
 );
 
@@ -59,20 +78,30 @@ Calendario _calendario(String escala, int semanas) => Calendario(
       [
         for (var d = 0; d < 7; d++)
           Celula(
-            dia: DateTime.utc(2026, escala == 'mes' ? 11 : 1, escala == 'mes' ? 30 : 5).add(Duration(days: s * 7 + d)).toIso8601String().substring(0, 10),
+            dia: DateTime.utc(
+              2026,
+              escala == 'mes' ? 11 : 1,
+              escala == 'mes' ? 30 : 5,
+            ).add(Duration(days: s * 7 + d)).toIso8601String().substring(0, 10),
             nivel: (s * 7 + d) % 9 == 0 ? -1 : (s * 3 + d) % 5,
             semMedida: (s + d) % 11 == 0,
           ),
       ],
   ],
-  resumo: const [Bloco('dias de leitura', '23'), Bloco('páginas lidas', '412'), Bloco('dias seguidos', '4')],
+  resumo: const [
+    Bloco('dias de leitura', '23'),
+    Bloco('páginas lidas', '412'),
+    Bloco('dias seguidos', '4'),
+  ],
   humores: const ['reflective'],
 );
 
 void main() {
   setUpAll(_fontes);
 
-  testWidgets('grifo, estatísticas e calendário saem em 1080x1350', (tester) async {
+  testWidgets('grifo, estatísticas e calendário saem em 1080x1350', (
+    tester,
+  ) async {
     await tester.runAsync(() async {
       final grifo = await imagemGrifo(
         citacao: 'O que fazemos por nós mesmos morre conosco; o que fazemos pelos outros e pelo mundo permanece e é imortal.',
@@ -94,13 +123,20 @@ void main() {
   });
 
   test('quebra o texto por palavra sem passar da largura', () {
-    final linhas = quebrar('um dois três quatro', const TextStyle(fontSize: 10), 60);
+    final linhas = quebrar(
+      'um dois três quatro',
+      const TextStyle(fontSize: 10),
+      60,
+    );
     expect(linhas.join(' '), 'um dois três quatro');
     expect(linhas.length, greaterThan(1));
   });
 
   test('texto do grifo leva título e autora', () {
-    expect(textoGrifo('Trecho', 'Livro A', 'Autora Um'), '“Trecho”\n— Livro A, Autora Um');
+    expect(
+      textoGrifo('Trecho', 'Livro A', 'Autora Um'),
+      '“Trecho”\n— Livro A, Autora Um',
+    );
     expect(textoGrifo('Trecho', 'Livro A', ''), '“Trecho”\n— Livro A');
   });
 }

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aupp/budget_plan/budget-plan.dart';
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/helpers/records-utility-functions.dart';
 import 'package:aupp/records/controllers/tab_records_controller.dart';
 import 'package:aupp/models/category-type.dart';
@@ -16,21 +17,20 @@ void main() {
     tz.initializeTimeZones();
     ServiceConfig.localTimezone = 'UTC';
     // The Extrato's "Total": the spending wallets.
-    SharedPreferences.setMockInitialValues({
+    final values = <String, Object>{
       PreferencesKeys.totalWallets: [
         'Conta corrente',
         'Vale alimentação',
         'Dinheiro em Papel',
       ],
-    });
+    };
+    SharedPreferences.setMockInitialValues(values);
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    SpacePrefs.inMemoryForTesting(values);
   });
 
-  Category expense(String name, {String? parent}) => Category(
-    name,
-    categoryType: CategoryType.expense,
-    parentName: parent,
-  );
+  Category expense(String name, {String? parent}) =>
+      Category(name, categoryType: CategoryType.expense, parentName: parent);
   final salario = Category('Salário', categoryType: CategoryType.income);
 
   final conta = Wallet('Conta corrente', id: 1, isDefault: true);
@@ -40,8 +40,7 @@ void main() {
   final outra = Wallet('Viagem 2027', id: 6);
   final papel = Wallet('Dinheiro em Papel', id: 7);
   final wallets = {
-    for (final w in [conta, vale, investir, carro,  outra, papel])
-      w.id!: w,
+    for (final w in [conta, vale, investir, carro, outra, papel]) w.id!: w,
   };
 
   Record record(
@@ -64,20 +63,19 @@ void main() {
 
   test('defaults: the plan starts at 25/30/15/15/10/5', () {
     final plan = BudgetPlan();
-    expect([for (final g in budgetGroups) plan.percentOf(g.id)], [
-      25,
-      30,
-      15,
-      15,
-      10,
-      5,
-    ]);
+    expect(
+      [for (final g in budgetGroups) plan.percentOf(g.id)],
+      [25, 30, 15, 15, 10, 5],
+    );
     expect(plan.totalPercent, 100);
   });
 
   test('an investment entry counts where the money was still to be used', () {
     final plan = BudgetPlan(wallets: {'Investir': 'liberdade'});
-    final buy = Category.investment();
+    final buy = Category(
+      Category.investmentName,
+      categoryType: CategoryType.investment,
+    );
     final usage = BudgetPlanUsage.compute(
       plan: plan,
       records: [
@@ -117,9 +115,10 @@ void main() {
       'Coisa nova',
     ]);
     // Base wallets (Conta corrente, Vale alimentação, cash) never need a group.
-    expect(plan.unassignedWallets(wallets.values, conta.id).map((w) => w.name), [
-      'Viagem 2027',
-    ]);
+    expect(
+      plan.unassignedWallets(wallets.values, conta.id).map((w) => w.name),
+      ['Viagem 2027'],
+    );
   });
 
   test('usage: expenses by category, transfers by wallet, net', () {
@@ -175,8 +174,10 @@ void main() {
 
     expect(of(record(-300, expense('Luz'), 8)), 'fixos');
     expect(of(record(-80, expense('Restaurante'), 10, wallet: 2)), 'prazeres');
-    expect(of(record(-120, expense('Restaurante'), 9)..budgetGroup = 'conforto'),
-        'conforto');
+    expect(
+      of(record(-120, expense('Restaurante'), 9)..budgetGroup = 'conforto'),
+      'conforto',
+    );
     expect(of(record(-2000, null, 1, to: 3)), 'liberdade');
     expect(of(record(-200, null, 11, wallet: 4, to: 1)), 'metas');
     // None: income, no group yet, out of budget, base↔base, other wallets.
@@ -212,65 +213,83 @@ void main() {
     expect(plan.groupOfRecord(record(-1, restaurante, 1)), 'prazeres');
   });
 
-  test('the caixinha part of a purchase comes off the purchase\'s own group',
-      () {
-    final plan = BudgetPlan(categories: {'Saúde': 'fixos'});
-    final usage = BudgetPlanUsage.compute(
-      plan: plan,
-      records: [
-        record(-1000, expense('Saúde'), 5, dinzoId: 'tx-bike')
-          ..budgetGroup = 'prazeres',
-        record(-600, null, 5, wallet: 4, to: 1,
-            dinzoId: '${Record.splitPrefix}tx-bike'),
-      ],
-      walletsById: wallets,
-      defaultWalletId: 1,
-      month: DateTime(2026, 10, 13),
-      now: DateTime(2026, 10, 13, 18),
-    );
-    expect(usage.usedOf('prazeres'), 400);
-    expect(usage.usedOf('fixos'), 0);
+  test(
+    'the caixinha part of a purchase comes off the purchase\'s own group',
+    () {
+      final plan = BudgetPlan(categories: {'Saúde': 'fixos'});
+      final usage = BudgetPlanUsage.compute(
+        plan: plan,
+        records: [
+          record(-1000, expense('Saúde'), 5, dinzoId: 'tx-bike')
+            ..budgetGroup = 'prazeres',
+          record(
+            -600,
+            null,
+            5,
+            wallet: 4,
+            to: 1,
+            dinzoId: '${Record.splitPrefix}tx-bike',
+          ),
+        ],
+        walletsById: wallets,
+        defaultWalletId: 1,
+        month: DateTime(2026, 10, 13),
+        now: DateTime(2026, 10, 13, 18),
+      );
+      expect(usage.usedOf('prazeres'), 400);
+      expect(usage.usedOf('fixos'), 0);
+    },
+  );
+
+  test('recordGroupChoice: out of budget is the tag, the category\'s group is null', () {
+    expect(BudgetPlan.recordGroupChoice(outOfBudget, 'conforto'), (
+      budgetGroup: null,
+      outOfBudget: true,
+    ));
+    expect(BudgetPlan.recordGroupChoice('conforto', 'conforto'), (
+      budgetGroup: null,
+      outOfBudget: false,
+    ));
+    expect(BudgetPlan.recordGroupChoice('fixos', 'conforto'), (
+      budgetGroup: 'fixos',
+      outOfBudget: false,
+    ));
+    expect(BudgetPlan.recordGroupChoice('fixos', null), (
+      budgetGroup: 'fixos',
+      outOfBudget: false,
+    ));
   });
 
-  test('recordGroupChoice: out of budget is the tag, the category\'s group is null',
-      () {
-    expect(BudgetPlan.recordGroupChoice(outOfBudget, 'conforto'),
-        (budgetGroup: null, outOfBudget: true));
-    expect(BudgetPlan.recordGroupChoice('conforto', 'conforto'),
-        (budgetGroup: null, outOfBudget: false));
-    expect(BudgetPlan.recordGroupChoice('fixos', 'conforto'),
-        (budgetGroup: 'fixos', outOfBudget: false));
-    expect(BudgetPlan.recordGroupChoice('fixos', null),
-        (budgetGroup: 'fixos', outOfBudget: false));
-  });
+  test(
+    'records tagged "Fora do orçamento" count neither as income nor spending',
+    () {
+      final plan = BudgetPlan(categories: {'Presentes/Doações': 'prazeres'});
+      final presente = expense('Presentes/Doações');
+      final pix = Category('Pix de Alguem', categoryType: CategoryType.income);
+      final records = [
+        record(12000, salario, 8),
+        record(-50, presente, 9),
+        // Bought for the girlfriend, who paid it back by Pix.
+        record(-200, presente, 10)..tags = {outOfBudgetTag},
+        record(200, pix, 11)..tags = {outOfBudgetTag},
+        record(-300, null, 11, to: 3)..tags = {outOfBudgetTag},
+      ];
+      final usage = BudgetPlanUsage.compute(
+        plan: plan,
+        records: records,
+        walletsById: wallets,
+        defaultWalletId: 1,
+        month: DateTime(2026, 10, 13),
+        now: DateTime(2026, 10, 13, 18),
+      );
 
-  test('records tagged "Fora do orçamento" count neither as income nor spending', () {
-    final plan = BudgetPlan(categories: {'Presentes/Doações': 'prazeres'});
-    final presente = expense('Presentes/Doações');
-    final pix = Category('Pix de Alguem', categoryType: CategoryType.income);
-    final records = [
-      record(12000, salario, 8),
-      record(-50, presente, 9),
-      // Bought for the girlfriend, who paid it back by Pix.
-      record(-200, presente, 10)..tags = {outOfBudgetTag},
-      record(200, pix, 11)..tags = {outOfBudgetTag},
-      record(-300, null, 11, to: 3)..tags = {outOfBudgetTag},
-    ];
-    final usage = BudgetPlanUsage.compute(
-      plan: plan,
-      records: records,
-      walletsById: wallets,
-      defaultWalletId: 1,
-      month: DateTime(2026, 10, 13),
-      now: DateTime(2026, 10, 13, 18),
-    );
-
-    expect(usage.realIncome, 12000);
-    expect(usage.usedOf('prazeres'), 50);
-    expect(usage.usedOf('liberdade'), 0);
-    expect(usage.outside, 200);
-    expect(usage.recordsOf('prazeres'), hasLength(1));
-  });
+      expect(usage.realIncome, 12000);
+      expect(usage.usedOf('prazeres'), 50);
+      expect(usage.usedOf('liberdade'), 0);
+      expect(usage.outside, 200);
+      expect(usage.recordsOf('prazeres'), hasLength(1));
+    },
+  );
 
   test('usage: the estimate is the base until the salary arrives', () {
     final plan = BudgetPlan();
@@ -400,11 +419,16 @@ void main() {
     expect(usage.recordsOf('conforto'), [moveis]);
     // Transfers show up as view-only expenses of the wallet, netted.
     final metas = usage.recordsOf('metas');
-    expect(metas.map((r) => r.category?.name), ['Caixinha Carro', 'Caixinha Carro']);
+    expect(metas.map((r) => r.category?.name), [
+      'Caixinha Carro',
+      'Caixinha Carro',
+    ]);
     expect(metas.map((r) => r.value), [-500, 200]);
     expect(metas.every((r) => !r.isTransfer), isTrue);
-    expect(metas.every((r) => r.category?.categoryType == CategoryType.expense),
-        isTrue);
+    expect(
+      metas.every((r) => r.category?.categoryType == CategoryType.expense),
+      isTrue,
+    );
   });
 
   test('a saved plan picks up new categories that have a known default', () {
@@ -468,15 +492,18 @@ void main() {
     // Money leaving the counted wallets: invested or saved by the budget
     // group of the destination; coming back: taken.
     final day = DateTime.utc(2026, 10, 10, 12);
-    Record move(double v, int from, int to) => Record(v, 't', null, day,
-        walletId: from, transferWalletId: to);
+    Record move(double v, int from, int to) =>
+        Record(v, 't', null, day, walletId: from, transferWalletId: to);
     final split = SetAsideSplit(
-      TabRecordsController.applyTransferAwareWalletFilter([
-        move(-2000, 1, 3), // → Investir
-        move(-500, 1, 4), // → Caixinha Carro
-        move(-200, 4, 1), // back from the caixinha
-        move(-100, 3, 4), // between two others: nothing
-      ], {1}),
+      TabRecordsController.applyTransferAwareWalletFilter(
+        [
+          move(-2000, 1, 3), // → Investir
+          move(-500, 1, 4), // → Caixinha Carro
+          move(-200, 4, 1), // back from the caixinha
+          move(-100, 3, 4), // between two others: nothing
+        ],
+        {1},
+      ),
       (id) => id != null && plan.isInvestmentWallet(wallets[id]!.name),
     );
     expect(split.invested.map((r) => r.value), [-2000]);

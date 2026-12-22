@@ -154,51 +154,21 @@ class DashboardData {
   };
 
   factory DashboardData.fromJson(Map<String, dynamic> json) => DashboardData(
-    bills: json['bills'] is Map
-        ? {
-            for (final e in (json['bills'] as Map).entries)
-              '${e.key}': (e.value as List).cast<Map<String, dynamic>>(),
-          }
-        : _billsOfOverview(json['overview']),
+    bills: {
+      for (final e in (json['bills'] as Map).entries)
+        '${e.key}': (e.value as List).cast<Map<String, dynamic>>(),
+    },
     accounts: (json['accounts'] as List).cast<Map<String, dynamic>>(),
     subscriptions: (json['subscriptions'] as List).cast<Map<String, dynamic>>(),
     me: (json['me'] as Map<String, dynamic>?) ?? const {},
     fetchedAt: DateTime.parse(json['fetchedAt'] as String),
   );
-
-  /// A cache from before the bills were read card by card: its overview's
-  /// `next_bills`, as bills of each card.
-  static Map<String, List<Map<String, dynamic>>> _billsOfOverview(
-    Object? overview,
-  ) {
-    final result = <String, List<Map<String, dynamic>>>{};
-    if (overview is! Map) return result;
-    for (final b
-        in ((overview['next_bills'] as List?) ?? const [])
-            .cast<Map<String, dynamic>>()) {
-      result.putIfAbsent(b['card_account_id'] as String, () => []).add({
-        'due_date': b['due_date'],
-        'amount': b['amount'],
-        'amount_due': b['amount'],
-        'amount_is_estimate': b['amount_is_estimate'],
-        'description': b['description'],
-      });
-    }
-    return result;
-  }
 }
 
-/// Local copy of the home-screen data; refreshed in the background whenever
-/// the home screen is shown (read-only: nothing is imported).
+/// The home-screen data the home server keeps for the space
+/// (`dinzo:painel`), read without waiting.
 class DashboardCache {
-  static final _logger = Logger.withClass(DashboardCache);
-  static const _fileName = 'dinzo_dashboard.json';
-
-  static Future<BlobFile> _file() async => const BlobFile(_fileName);
-
-  /// The copy last read or stored, for screens that must not wait for the
-  /// disk: with the network half dead, Dart's file reads queue behind the
-  /// DNS lookups of every sync (same thread pool), for as long as they take.
+  /// The copy last read, for screens that must not wait.
   static DashboardData? get last => _last;
   static DashboardData? _last;
 
@@ -206,81 +176,19 @@ class DashboardCache {
   static void use(DashboardData? data) => _last = data;
 
   static Future<DashboardData?> load() async {
-    // With the home server, the copy it keeps.
-    if (ApiClient.instance != null) {
-      final raw = SpacePrefs.getString('dinzo:painel');
-      return _last = raw == null
-          ? null
-          : DashboardData.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-    }
-    try {
-      final file = await _file();
-      if (!await file.exists()) return null;
-      return _last = DashboardData.fromJson(
-        jsonDecode(await file.readAsString()) as Map<String, dynamic>,
-      );
-    } catch (e, st) {
-      _logger.handle(e, st, 'Failed to read the dashboard cache');
-      return null;
-    }
+    final raw = SpacePrefs.getString('dinzo:painel');
+    return _last = raw == null
+        ? null
+        : DashboardData.fromJson(jsonDecode(raw) as Map<String, dynamic>);
   }
 
-  static Future<void> store(DashboardData data) async {
-    _last = data;
-    final file = await _file();
-    await file.writeAsString(jsonEncode(data.toJson()));
-  }
-
+  /// Asks the server to fetch it from the Dinzo now.
   static Future<DashboardData> refresh() async {
-    if (ApiClient.instance != null) {
-      await DinzoSyncService.refreshOnServer();
-      final data = await load();
-      if (data == null) {
-        throw DinzoApiException(
-          null,
-          'empty',
-          'O servidor não trouxe o painel',
-        );
-      }
-      return data;
+    await DinzoSyncService.refreshOnServer();
+    final data = await load();
+    if (data == null) {
+      throw DinzoApiException(null, 'empty', 'O servidor não trouxe o painel');
     }
-    final key = DinzoSyncService.apiKey;
-    if (key == null) {
-      throw DinzoApiException(
-        null,
-        'missing_key',
-        'Chave da API não configurada',
-      );
-    }
-    final api = DinzoApi(key);
-    try {
-      final accounts = await api.accountsRaw();
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      final bills = <String, List<Map<String, dynamic>>>{};
-      for (final a in accounts) {
-        if (a['type'] != 'CREDIT' || a['archived'] == true) continue;
-        if (!PersonSync.installSees(a['id'] as String?)) continue;
-        bills[a['id'] as String] = await api.cardBills(
-          a['id'] as String,
-          today,
-          today.add(const Duration(days: DashboardData.billsDays)),
-        );
-      }
-      final data = DashboardData(
-        accounts: accounts,
-        bills: bills,
-        subscriptions: [
-          for (final s in await api.subscriptions())
-            if (PersonSync.installSees(s['account_id'] as String?)) s,
-        ],
-        me: await api.me(),
-        fetchedAt: now,
-      );
-      await store(data);
-      return data;
-    } finally {
-      api.close();
-    }
+    return data;
   }
 }

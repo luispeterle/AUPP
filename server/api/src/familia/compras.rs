@@ -51,7 +51,14 @@ pub struct Lista {
 fn listas(con: &Connection) -> Result<Vec<Lista>, Erro> {
     let mut v: Vec<Lista> = ler(con, LISTAS)?;
     if !v.iter().any(|l| l.id == MERCADO) {
-        v.insert(0, Lista { id: MERCADO.into(), nome: "Mercado".into(), dona: None });
+        v.insert(
+            0,
+            Lista {
+                id: MERCADO.into(),
+                nome: "Mercado".into(),
+                dona: None,
+            },
+        );
     }
     Ok(v)
 }
@@ -102,7 +109,11 @@ pub fn nova_lista(con: &Connection, ctx: &Contexto, nome: &str, so_minha: bool) 
         return Ok(l.id.clone());
     }
     let id = novo_id();
-    v.push(Lista { id: id.clone(), nome: nome.to_string(), dona: dona(ctx, &id, None, so_minha)? });
+    v.push(Lista {
+        id: id.clone(),
+        nome: nome.to_string(),
+        dona: dona(ctx, &id, None, so_minha)?,
+    });
     gravar(con, LISTAS, &v)?;
     Ok(id)
 }
@@ -250,12 +261,8 @@ pub fn chamar(con: &Connection, ctx: &Contexto, m: &str, a: &Value) -> Result<(V
         "compras.apagar" => apagar(con, &id()).map(|_| (Value::Null, true)),
         "compras.mover" => mover(con, &id(), &lista()).map(|_| (Value::Null, true)),
         "compras.limpar" => limpar(con, &lista()).map(|_| (Value::Null, true)),
-        "compras.nova_lista" => {
-            Ok((json!({"id": nova_lista(con, ctx, &texto("nome"), a["so_minha"].as_bool().unwrap_or(false))?}), true))
-        }
-        "compras.renomear_lista" => {
-            renomear_lista(con, ctx, &id(), &texto("nome"), a["so_minha"].as_bool()).map(|_| (Value::Null, true))
-        }
+        "compras.nova_lista" => Ok((json!({"id": nova_lista(con, ctx, &texto("nome"), a["so_minha"].as_bool().unwrap_or(false))?}), true)),
+        "compras.renomear_lista" => renomear_lista(con, ctx, &id(), &texto("nome"), a["so_minha"].as_bool()).map(|_| (Value::Null, true)),
         "compras.apagar_lista" => apagar_lista(con, &id()).map(|_| (Value::Null, true)),
         _ => Err(Erro::NaoExiste(m.to_string())),
     }

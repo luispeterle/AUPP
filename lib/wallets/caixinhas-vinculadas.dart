@@ -73,9 +73,9 @@ class CaixinhasVinculadas {
   /// By the wallet here.
   final Map<int, VinculoCaixinha> vinculos;
 
-  /// Linked caixinhas live on the AUPP API, one person's space at a time:
-  /// not in "Juntos" (its wallet ids are moved) nor without the server.
-  static bool get disponivel => ApiClient.instance != null && !Spaces.together;
+  /// One person's space at a time: not in "Juntos" (its wallet ids are
+  /// moved).
+  static bool get disponivel => !Spaces.together;
 
   static Future<Object?> _call(String m, [Map<String, Object?> a = const {}]) {
     final espaco = Spaces.current;

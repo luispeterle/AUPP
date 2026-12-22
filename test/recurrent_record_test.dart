@@ -9,15 +9,26 @@ import 'package:timezone/data/latest_all.dart' as tz;
 
 // A helper method to perform the common date assertions.
 void _assertRecordsMatchDates(
-    List<Record> records, List<DateTime> expectedDates) {
+  List<Record> records,
+  List<DateTime> expectedDates,
+) {
   expect(records.length, expectedDates.length);
   for (int i = 0; i < records.length; i++) {
-    expect(records[i].localDateTime.year, expectedDates[i].year,
-        reason: 'Record $i year mismatch');
-    expect(records[i].localDateTime.month, expectedDates[i].month,
-        reason: 'Record $i month mismatch');
-    expect(records[i].localDateTime.day, expectedDates[i].day,
-        reason: 'Record $i day mismatch');
+    expect(
+      records[i].localDateTime.year,
+      expectedDates[i].year,
+      reason: 'Record $i year mismatch',
+    );
+    expect(
+      records[i].localDateTime.month,
+      expectedDates[i].month,
+      reason: 'Record $i month mismatch',
+    );
+    expect(
+      records[i].localDateTime.day,
+      expectedDates[i].day,
+      reason: 'Record $i day mismatch',
+    );
   }
 }
 
@@ -37,7 +48,12 @@ void main() {
       final dateTime = DateTime.utc(2020, 2, 20);
       final endDate = DateTime.utc(2020, 3, 2);
       final recordPattern = RecurrentRecordPattern(
-          1, "Daily", category1, dateTime, RecurrentPeriod.EveryDay);
+        1,
+        "Daily",
+        category1,
+        dateTime,
+        RecurrentPeriod.EveryDay,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -64,7 +80,12 @@ void main() {
       final dateTime = DateTime.utc(2020, 2, 20);
       final endDate = DateTime.utc(2020, 2, 25);
       final recordPattern = RecurrentRecordPattern(
-          1, "Daily", category1, dateTime, RecurrentPeriod.EveryDay);
+        1,
+        "Daily",
+        category1,
+        dateTime,
+        RecurrentPeriod.EveryDay,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -85,7 +106,12 @@ void main() {
       final dateTime = DateTime.utc(2020, 2, 20);
       final endDate = DateTime.utc(2020, 5, 25);
       final recordPattern = RecurrentRecordPattern(
-          1, "Monthly", category1, dateTime, RecurrentPeriod.EveryMonth);
+        1,
+        "Monthly",
+        category1,
+        dateTime,
+        RecurrentPeriod.EveryMonth,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -104,7 +130,12 @@ void main() {
       final dateTime = DateTime.utc(2020, 1, 30);
       final endDate = DateTime.utc(2020, 4, 25);
       final recordPattern = RecurrentRecordPattern(
-          1, "Monthly", category1, dateTime, RecurrentPeriod.EveryMonth);
+        1,
+        "Monthly",
+        category1,
+        dateTime,
+        RecurrentPeriod.EveryMonth,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -122,7 +153,12 @@ void main() {
       final dateTime = DateTime.utc(2020, 2, 20);
       final endDate = DateTime.utc(2021, 2, 25);
       final recordPattern = RecurrentRecordPattern(
-          1, "Monthly", category1, dateTime, RecurrentPeriod.EveryMonth);
+        1,
+        "Monthly",
+        category1,
+        dateTime,
+        RecurrentPeriod.EveryMonth,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -150,7 +186,12 @@ void main() {
       final dateTime = DateTime.utc(2020, 10, 1);
       final endDate = DateTime.utc(2020, 10, 15);
       final recordPattern = RecurrentRecordPattern(
-          1, "Weekly", category1, dateTime, RecurrentPeriod.EveryWeek);
+        1,
+        "Weekly",
+        category1,
+        dateTime,
+        RecurrentPeriod.EveryWeek,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -168,7 +209,12 @@ void main() {
       final dateTime = DateTime.utc(2020, 10, 1);
       final endDate = DateTime.utc(2020, 10, 30);
       final recordPattern = RecurrentRecordPattern(
-          1, "Bi-Weekly", category1, dateTime, RecurrentPeriod.EveryTwoWeeks);
+        1,
+        "Bi-Weekly",
+        category1,
+        dateTime,
+        RecurrentPeriod.EveryTwoWeeks,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -185,8 +231,13 @@ void main() {
     test('four-weekly recurrent', () {
       final dateTime = DateTime.utc(2020, 10, 1);
       final endDate = DateTime.utc(2020, 11, 30);
-      final recordPattern = RecurrentRecordPattern(1, "Four-Weekly", category1,
-          dateTime, RecurrentPeriod.EveryFourWeeks);
+      final recordPattern = RecurrentRecordPattern(
+        1,
+        "Four-Weekly",
+        category1,
+        dateTime,
+        RecurrentPeriod.EveryFourWeeks,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -203,8 +254,13 @@ void main() {
     test('four-weekly recurrent spanning multiple months', () {
       final dateTime = DateTime.utc(2020, 1, 15);
       final endDate = DateTime.utc(2020, 6, 30);
-      final recordPattern = RecurrentRecordPattern(1, "Four-Weekly-Long",
-          category1, dateTime, RecurrentPeriod.EveryFourWeeks);
+      final recordPattern = RecurrentRecordPattern(
+        1,
+        "Four-Weekly-Long",
+        category1,
+        dateTime,
+        RecurrentPeriod.EveryFourWeeks,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -224,8 +280,13 @@ void main() {
     test('three-months recurrent', () {
       final dateTime = DateTime.utc(2020, 1, 5);
       final endDate = DateTime.utc(2020, 12, 30);
-      final recordPattern = RecurrentRecordPattern(1, "Three-Months", category1,
-          dateTime, RecurrentPeriod.EveryThreeMonths);
+      final recordPattern = RecurrentRecordPattern(
+        1,
+        "Three-Months",
+        category1,
+        dateTime,
+        RecurrentPeriod.EveryThreeMonths,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -243,8 +304,13 @@ void main() {
     test('four-months recurrent', () {
       final dateTime = DateTime.utc(2020, 1, 5);
       final endDate = DateTime.utc(2020, 12, 30);
-      final recordPattern = RecurrentRecordPattern(1, "Four-Months", category1,
-          dateTime, RecurrentPeriod.EveryFourMonths);
+      final recordPattern = RecurrentRecordPattern(
+        1,
+        "Four-Months",
+        category1,
+        dateTime,
+        RecurrentPeriod.EveryFourMonths,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -262,7 +328,12 @@ void main() {
       final dateTime = DateTime.utc(2020, 1, 5);
       final endDate = DateTime.utc(2022, 12, 30);
       final recordPattern = RecurrentRecordPattern(
-          1, "Every-Year", category1, dateTime, RecurrentPeriod.EveryYear);
+        1,
+        "Every-Year",
+        category1,
+        dateTime,
+        RecurrentPeriod.EveryYear,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -278,12 +349,20 @@ void main() {
 
     test('weekly: a changed start weekday moves the next occurrences', () {
       // Was every Monday (last stored: Mon 2026-10-26); now starts on Wed.
-      final recordPattern = RecurrentRecordPattern(1, "Weekly", category1,
-          DateTime.utc(2026, 10, 7, 10), RecurrentPeriod.EveryWeek,
-          utcLastUpdate: DateTime.utc(2026, 10, 26, 10));
+      final recordPattern = RecurrentRecordPattern(
+        1,
+        "Weekly",
+        category1,
+        DateTime.utc(2026, 10, 7, 10),
+        RecurrentPeriod.EveryWeek,
+        utcLastUpdate: DateTime.utc(2026, 10, 26, 10),
+      );
 
-      final records = recurrentRecordService.generateRecurrentRecordsFromDateTime(
-          recordPattern, DateTime.utc(2026, 11, 12, 12));
+      final records = recurrentRecordService
+          .generateRecurrentRecordsFromDateTime(
+            recordPattern,
+            DateTime.utc(2026, 11, 12, 12),
+          );
 
       _assertRecordsMatchDates(records, [
         DateTime(2026, 10, 28),
@@ -294,12 +373,20 @@ void main() {
 
     test('monthly: a later day this month still comes this month', () {
       // Was day 5 (last stored: 2026-10-05); now day 20.
-      final recordPattern = RecurrentRecordPattern(1, "Monthly", category1,
-          DateTime.utc(2026, 1, 20, 10), RecurrentPeriod.EveryMonth,
-          utcLastUpdate: DateTime.utc(2026, 10, 5, 10));
+      final recordPattern = RecurrentRecordPattern(
+        1,
+        "Monthly",
+        category1,
+        DateTime.utc(2026, 1, 20, 10),
+        RecurrentPeriod.EveryMonth,
+        utcLastUpdate: DateTime.utc(2026, 10, 5, 10),
+      );
 
-      final records = recurrentRecordService.generateRecurrentRecordsFromDateTime(
-          recordPattern, DateTime.utc(2026, 12, 25));
+      final records = recurrentRecordService
+          .generateRecurrentRecordsFromDateTime(
+            recordPattern,
+            DateTime.utc(2026, 12, 25),
+          );
 
       _assertRecordsMatchDates(records, [
         DateTime(2026, 10, 20),
@@ -309,12 +396,20 @@ void main() {
     });
 
     test('a start moved past the last stored one begins on the start', () {
-      final recordPattern = RecurrentRecordPattern(1, "Moved", category1,
-          DateTime.utc(2026, 12, 3, 10), RecurrentPeriod.EveryTwoWeeks,
-          utcLastUpdate: DateTime.utc(2026, 10, 26, 10));
+      final recordPattern = RecurrentRecordPattern(
+        1,
+        "Moved",
+        category1,
+        DateTime.utc(2026, 12, 3, 10),
+        RecurrentPeriod.EveryTwoWeeks,
+        utcLastUpdate: DateTime.utc(2026, 10, 26, 10),
+      );
 
-      final records = recurrentRecordService.generateRecurrentRecordsFromDateTime(
-          recordPattern, DateTime.utc(2026, 12, 20));
+      final records = recurrentRecordService
+          .generateRecurrentRecordsFromDateTime(
+            recordPattern,
+            DateTime.utc(2026, 12, 20),
+          );
 
       _assertRecordsMatchDates(records, [
         DateTime(2026, 12, 3),
@@ -326,7 +421,12 @@ void main() {
       final patternStartDate = DateTime.utc(2020, 10, 1);
       final endDate = DateTime.utc(2020, 01, 30);
       final recordPattern = RecurrentRecordPattern(
-          1, "Future", category1, patternStartDate, RecurrentPeriod.EveryDay);
+        1,
+        "Future",
+        category1,
+        patternStartDate,
+        RecurrentPeriod.EveryDay,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -334,13 +434,16 @@ void main() {
       expect(records, isEmpty);
     });
 
-    test(
-        'recurrent pattern in the future should work when executed in a future date',
-        () {
+    test('recurrent pattern in the future should work when executed in a future date', () {
       final patternStartDate = DateTime.utc(2020, 10, 1);
       final endDate = DateTime.utc(2020, 10, 5);
       final recordPattern = RecurrentRecordPattern(
-          1, "Future", category1, patternStartDate, RecurrentPeriod.EveryDay);
+        1,
+        "Future",
+        category1,
+        patternStartDate,
+        RecurrentPeriod.EveryDay,
+      );
 
       final records = recurrentRecordService
           .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
@@ -356,9 +459,7 @@ void main() {
       _assertRecordsMatchDates(records, expectedDates);
     });
 
-    test(
-        'daily recurrent with different timezones should follow pattern timezone for recurrence',
-        () {
+    test('daily recurrent with different timezones should follow pattern timezone for recurrence', () {
       // The user's local timezone is set to Europe/Vienna (UTC+1) in setUpAll.
       // We create a pattern with a different timezone: America/New_York (UTC-5).
       // The recurrence logic should step forward one day according to New York time.
@@ -420,32 +521,32 @@ void main() {
       }
     });
 
-    test('generated records should have walletId from the recurrent pattern',
-        () {
-      final patternStartDate = DateTime.utc(2023, 1, 1);
-      final endDate = DateTime.utc(2023, 1, 3);
-
-      final recordPattern = RecurrentRecordPattern(
-        -10.0,
-        "Wallet Recurrent",
-        category1,
-        patternStartDate,
-        RecurrentPeriod.EveryDay,
-        walletId: 42,
-      );
-
-      final records = recurrentRecordService
-          .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
-
-      expect(records.length, 3);
-      for (var record in records) {
-        expect(record.walletId, 42);
-      }
-    });
-
     test(
-        'generated records should have transferWalletId from the recurrent pattern',
-        () {
+      'generated records should have walletId from the recurrent pattern',
+      () {
+        final patternStartDate = DateTime.utc(2023, 1, 1);
+        final endDate = DateTime.utc(2023, 1, 3);
+
+        final recordPattern = RecurrentRecordPattern(
+          -10.0,
+          "Wallet Recurrent",
+          category1,
+          patternStartDate,
+          RecurrentPeriod.EveryDay,
+          walletId: 42,
+        );
+
+        final records = recurrentRecordService
+            .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
+
+        expect(records.length, 3);
+        for (var record in records) {
+          expect(record.walletId, 42);
+        }
+      },
+    );
+
+    test('generated records should have transferWalletId from the recurrent pattern', () {
       final patternStartDate = DateTime.utc(2023, 1, 1);
       final endDate = DateTime.utc(2023, 1, 3);
 
@@ -470,54 +571,55 @@ void main() {
       }
     });
 
-    test('generated records without transferWalletId should not be transfers',
-        () {
-      final patternStartDate = DateTime.utc(2023, 1, 1);
-      final endDate = DateTime.utc(2023, 1, 3);
+    test(
+      'generated records without transferWalletId should not be transfers',
+      () {
+        final patternStartDate = DateTime.utc(2023, 1, 1);
+        final endDate = DateTime.utc(2023, 1, 3);
 
-      final recordPattern = RecurrentRecordPattern(
-        -10.0,
-        "Normal Recurrent",
-        category1,
-        patternStartDate,
-        RecurrentPeriod.EveryDay,
-        walletId: 1,
-      );
+        final recordPattern = RecurrentRecordPattern(
+          -10.0,
+          "Normal Recurrent",
+          category1,
+          patternStartDate,
+          RecurrentPeriod.EveryDay,
+          walletId: 1,
+        );
 
-      final records = recurrentRecordService
-          .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
+        final records = recurrentRecordService
+            .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
 
-      expect(records.length, 3);
-      for (var record in records) {
-        expect(record.transferWalletId, isNull);
-        expect(record.isTransfer, isFalse);
-      }
-    });
+        expect(records.length, 3);
+        for (var record in records) {
+          expect(record.transferWalletId, isNull);
+          expect(record.isTransfer, isFalse);
+        }
+      },
+    );
 
     test(
-        'RecurrentRecordPattern.fromRecord copies walletId and transferWalletId',
-        () {
-      final sourceRecord = Record(
-        -50.0,
-        "Transfer",
-        category1,
-        DateTime.utc(2023, 6, 1),
-        walletId: 3,
-        transferWalletId: 7,
-      );
+      'RecurrentRecordPattern.fromRecord copies walletId and transferWalletId',
+      () {
+        final sourceRecord = Record(
+          -50.0,
+          "Transfer",
+          category1,
+          DateTime.utc(2023, 6, 1),
+          walletId: 3,
+          transferWalletId: 7,
+        );
 
-      final pattern = RecurrentRecordPattern.fromRecord(
-        sourceRecord,
-        RecurrentPeriod.EveryMonth,
-      );
+        final pattern = RecurrentRecordPattern.fromRecord(
+          sourceRecord,
+          RecurrentPeriod.EveryMonth,
+        );
 
-      expect(pattern.walletId, 3);
-      expect(pattern.transferWalletId, 7);
-    });
+        expect(pattern.walletId, 3);
+        expect(pattern.transferWalletId, 7);
+      },
+    );
 
-    test(
-        'RecurrentRecordPattern.fromRecord with no transfer sets transferWalletId to null',
-        () {
+    test('RecurrentRecordPattern.fromRecord with no transfer sets transferWalletId to null', () {
       final sourceRecord = Record(
         -50.0,
         "Expense",
@@ -535,9 +637,7 @@ void main() {
       expect(pattern.transferWalletId, isNull);
     });
 
-    test(
-        'RecurrentRecordPattern toMap and fromMap round-trip preserves transfer fields',
-        () {
+    test('RecurrentRecordPattern toMap and fromMap round-trip preserves transfer fields', () {
       final pattern = RecurrentRecordPattern(
         -100.0,
         "Round-trip transfer",
@@ -606,31 +706,32 @@ void main() {
       });
 
       test(
-          'custom every 6 months solves the reported bi-annual payment use case',
-          () {
-        final dateTime = DateTime.utc(2020, 1, 15);
-        final endDate = DateTime.utc(2021, 6, 30);
-        final recordPattern = RecurrentRecordPattern(
-          1,
-          "Custom-Six-Months",
-          category1,
-          dateTime,
-          RecurrentPeriod.Custom,
-          customIntervalValue: 6,
-          customIntervalUnit: CustomIntervalUnit.month,
-        );
+        'custom every 6 months solves the reported bi-annual payment use case',
+        () {
+          final dateTime = DateTime.utc(2020, 1, 15);
+          final endDate = DateTime.utc(2021, 6, 30);
+          final recordPattern = RecurrentRecordPattern(
+            1,
+            "Custom-Six-Months",
+            category1,
+            dateTime,
+            RecurrentPeriod.Custom,
+            customIntervalValue: 6,
+            customIntervalUnit: CustomIntervalUnit.month,
+          );
 
-        final records = recurrentRecordService
-            .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
+          final records = recurrentRecordService
+              .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
 
-        final expectedDates = [
-          DateTime(2020, 1, 15),
-          DateTime(2020, 7, 15),
-          DateTime(2021, 1, 15),
-        ];
+          final expectedDates = [
+            DateTime(2020, 1, 15),
+            DateTime(2020, 7, 15),
+            DateTime(2021, 1, 15),
+          ];
 
-        _assertRecordsMatchDates(records, expectedDates);
-      });
+          _assertRecordsMatchDates(records, expectedDates);
+        },
+      );
 
       test('custom every month behaves like RecurrentPeriod.EveryMonth', () {
         final dateTime = DateTime.utc(2020, 2, 20);
@@ -645,7 +746,12 @@ void main() {
           customIntervalUnit: CustomIntervalUnit.month,
         );
         final fixedPattern = RecurrentRecordPattern(
-            1, "Monthly", category1, dateTime, RecurrentPeriod.EveryMonth);
+          1,
+          "Monthly",
+          category1,
+          dateTime,
+          RecurrentPeriod.EveryMonth,
+        );
 
         final customRecords = recurrentRecordService
             .generateRecurrentRecordsFromDateTime(customPattern, endDate);
@@ -654,12 +760,18 @@ void main() {
 
         expect(customRecords.length, fixedRecords.length);
         for (var i = 0; i < customRecords.length; i++) {
-          expect(customRecords[i].localDateTime.year,
-              fixedRecords[i].localDateTime.year);
-          expect(customRecords[i].localDateTime.month,
-              fixedRecords[i].localDateTime.month);
-          expect(customRecords[i].localDateTime.day,
-              fixedRecords[i].localDateTime.day);
+          expect(
+            customRecords[i].localDateTime.year,
+            fixedRecords[i].localDateTime.year,
+          );
+          expect(
+            customRecords[i].localDateTime.month,
+            fixedRecords[i].localDateTime.month,
+          );
+          expect(
+            customRecords[i].localDateTime.day,
+            fixedRecords[i].localDateTime.day,
+          );
         }
       });
 
@@ -688,45 +800,49 @@ void main() {
         _assertRecordsMatchDates(records, expectedDates);
       });
 
-      test('custom interval without a value only produces the initial record',
-          () {
-        final dateTime = DateTime.utc(2020, 1, 1);
-        final endDate = DateTime.utc(2020, 6, 1);
-        final recordPattern = RecurrentRecordPattern(
-          1,
-          "Custom-Missing-Value",
-          category1,
-          dateTime,
-          RecurrentPeriod.Custom,
-          customIntervalUnit: CustomIntervalUnit.month,
-        );
+      test(
+        'custom interval without a value only produces the initial record',
+        () {
+          final dateTime = DateTime.utc(2020, 1, 1);
+          final endDate = DateTime.utc(2020, 6, 1);
+          final recordPattern = RecurrentRecordPattern(
+            1,
+            "Custom-Missing-Value",
+            category1,
+            dateTime,
+            RecurrentPeriod.Custom,
+            customIntervalUnit: CustomIntervalUnit.month,
+          );
 
-        final records = recurrentRecordService
-            .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
+          final records = recurrentRecordService
+              .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
 
-        // The first record is always emitted regardless of recurrence type;
-        // an incomplete custom interval must not generate further records.
-        _assertRecordsMatchDates(records, [DateTime(2020, 1, 1)]);
-      });
+          // The first record is always emitted regardless of recurrence type;
+          // an incomplete custom interval must not generate further records.
+          _assertRecordsMatchDates(records, [DateTime(2020, 1, 1)]);
+        },
+      );
 
-      test('custom interval without a unit only produces the initial record',
-          () {
-        final dateTime = DateTime.utc(2020, 1, 1);
-        final endDate = DateTime.utc(2020, 6, 1);
-        final recordPattern = RecurrentRecordPattern(
-          1,
-          "Custom-Missing-Unit",
-          category1,
-          dateTime,
-          RecurrentPeriod.Custom,
-          customIntervalValue: 3,
-        );
+      test(
+        'custom interval without a unit only produces the initial record',
+        () {
+          final dateTime = DateTime.utc(2020, 1, 1);
+          final endDate = DateTime.utc(2020, 6, 1);
+          final recordPattern = RecurrentRecordPattern(
+            1,
+            "Custom-Missing-Unit",
+            category1,
+            dateTime,
+            RecurrentPeriod.Custom,
+            customIntervalValue: 3,
+          );
 
-        final records = recurrentRecordService
-            .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
+          final records = recurrentRecordService
+              .generateRecurrentRecordsFromDateTime(recordPattern, endDate);
 
-        _assertRecordsMatchDates(records, [DateTime(2020, 1, 1)]);
-      });
+          _assertRecordsMatchDates(records, [DateTime(2020, 1, 1)]);
+        },
+      );
 
       test('custom interval with a non-positive value is ignored', () {
         final dateTime = DateTime.utc(2020, 1, 1);

@@ -142,10 +142,6 @@ class ApiSession {
       await Secrets.write(Secrets.workerToken, body['token'] as String);
       final prefs = ServiceConfig.sharedPreferences!;
       await prefs.setString(Worker.serverKey, address);
-      await prefs.setBool(
-        PreferencesKeys.dinzoBridge,
-        (body['scopes'] as List).contains('dinzo'),
-      );
     } catch (e) {
       _logger.warning('Worker login: $e');
     }
@@ -161,4 +157,4 @@ class ApiSession {
 }
 
 String _derive(({String user, String password}) r) =>
-    LoginKeys.derive(r.user, r.password).auth;
+    LoginKeys.auth(r.user, r.password);

@@ -53,10 +53,9 @@ class _EditWalletPageState extends State<EditWalletPage> {
 
   _EditWalletPageState(this.passedWallet);
 
-  /// With the bank sync, the wallet to invest is what the others leave: it
+  /// The bank sync makes the wallet to invest what the others leave: it
   /// always exists, and stays that wallet.
-  bool get _managed =>
-      passedWallet?.isInvestmentReserve == true && DinzoSyncService.connected;
+  bool get _managed => passedWallet?.isInvestmentReserve == true;
 
   /// There is one wallet to invest.
   bool _otherToInvest = false;

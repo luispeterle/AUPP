@@ -38,7 +38,15 @@ impl Caixinhas {
 
     /// A outra ponta do vínculo de [p].
     pub fn par(&self, p: &Ponta) -> Option<&Ponta> {
-        self.vinculos.iter().find_map(|[a, b]| if a == p { Some(b) } else if b == p { Some(a) } else { None })
+        self.vinculos.iter().find_map(|[a, b]| {
+            if a == p {
+                Some(b)
+            } else if b == p {
+                Some(a)
+            } else {
+                None
+            }
+        })
     }
 
     /// Marca ou desmarca [p] como vinculável; vinculada, não desmarca mais.
@@ -131,7 +139,10 @@ pub fn pedido(estado: &Arc<Estado>, sessao: &Sessao, ctx: &Contexto, m: &str, a:
                 return Err(Erro::NaoExiste(format!("carteira {}", minha.id)));
             }
             let outra = if m == "caixinhas.vincular" {
-                let outra = Ponta { espaco: texto(a, "outra_espaco")?, id: inteiro(a, "outra_id")? };
+                let outra = Ponta {
+                    espaco: texto(a, "outra_espaco")?,
+                    id: inteiro(a, "outra_id")?,
+                };
                 if !ctx.pessoas.iter().any(|p| p.espaco.as_deref() == Some(outra.espaco.as_str())) {
                     return Err(Erro::Negado);
                 }

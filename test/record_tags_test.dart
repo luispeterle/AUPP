@@ -9,10 +9,8 @@ import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
 import 'package:aupp/models/record.dart';
 import 'package:aupp/models/recurrent-record-pattern.dart';
-import 'package:aupp/models/wallet.dart';
 import 'package:aupp/records/edit-record-page.dart';
 import 'package:aupp/services/service-config.dart';
-import 'package:aupp/settings/constants/preferences-keys.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
@@ -38,10 +36,7 @@ void main() {
   late int papelId;
 
   setUp(() async {
-    SharedPreferences.setMockInitialValues({
-      'amountInputKeyboardType': 0,
-      PreferencesKeys.cashWallet: 'Dinheiro em Papel',
-    });
+    SharedPreferences.setMockInitialValues({'amountInputKeyboardType': 0});
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
     ServiceConfig.currencyLocale = const Locale('en', 'US');
     ServiceConfig.currencyNumberFormat = null;
@@ -62,7 +57,10 @@ void main() {
     await tester.runAsync(() async {
       final db = ServiceConfig.database;
       await db.addCategory(_category);
-      papelId = await db.addWallet(Wallet('Dinheiro em Papel', sortOrder: 1));
+      // Every space has it, chosen.
+      papelId = (await db.getAllWallets())
+          .firstWhere((w) => w.name == 'Dinheiro em Papel')
+          .id!;
     });
   }
 

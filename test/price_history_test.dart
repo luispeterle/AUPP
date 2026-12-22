@@ -35,7 +35,12 @@ void main() {
     ]);
     expect(parsed.price, 12.5);
     expect(parsed.currency, 'BRL');
-    expect(YahooChart.parse({'chart': {'result': null}}).closes, isEmpty);
+    expect(
+      YahooChart.parse({
+        'chart': {'result': null},
+      }).closes,
+      isEmpty,
+    );
   });
 
   test('a B3 ticker gets the suffix; one abroad stays as is', () {

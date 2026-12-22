@@ -1,4 +1,4 @@
-//! Lançamentos: `getRecordById`… `deleteDatabase`, como em `SqliteDatabase`. As datas chegam já em ms UTC: a
+//! Lançamentos: `getRecordById`… `deleteDatabase`, os métodos de `ApiDatabase`. As datas chegam já em ms UTC: a
 //! conta com o fuso (e o filtro do intervalo pelo fuso de cada lançamento) fica no app, como antes.
 
 use std::collections::BTreeSet;
@@ -15,10 +15,10 @@ use crate::historico::registrando;
 
 /// Prefixo do `dinzo_id` da parte paga com uma caixinha (`Record.splitPrefix`).
 const PARTE_DIVIDIDA: &str = "livre:split:";
-/// A carteira que o banco vazio ganha (`SqliteMigrationService.defaultWalletName`).
+/// A carteira padrão que todo espaço tem (`padroes`).
 const CARTEIRA_PADRAO: &str = "Conta corrente";
 
-/// As colunas que um lote grava, na ordem de `SqliteDatabase._insertColumns`.
+/// As colunas que um lote grava.
 const COLUNAS: [&str; 16] = [
     "title",
     "value",

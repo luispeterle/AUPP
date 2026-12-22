@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/people/combined-database.dart';
-import 'package:aupp/services/automatic-writes.dart';
 import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/dinzo/estimate-link.dart';
 import 'package:aupp/dinzo/pix-charge.dart';
@@ -17,7 +16,6 @@ import 'package:aupp/services/service-config.dart';
 import 'package:timezone/timezone.dart' as tz; // Import the timezone package
 
 import 'database/database-interface.dart';
-import 'database/sqlite-database.dart';
 import 'logger.dart';
 
 class RecurrentRecordService {
@@ -437,21 +435,19 @@ class RecurrentRecordService {
   static Future<void> _running = Future.value();
 
   Future<List<Record>> updateRecurrentRecords(DateTime endDate) {
-    final update = _running.then(
-      (_) => AutomaticWrites.run(() async {
-        if (!Spaces.together) return _updateRecurrentRecords(endDate);
-        // Together: each person's database makes its own; the upcoming ones
-        // come back with the ids of this view.
-        return [
-          for (final space in Spaces.here)
-            for (final r in await Spaces.runInSpace(
-              space,
-              () => _updateRecurrentRecords(endDate),
-            ))
-              CombinedDatabase.inView(r, space),
-        ];
-      }),
-    );
+    final update = _running.then((_) async {
+      if (!Spaces.together) return _updateRecurrentRecords(endDate);
+      // Together: each person's database makes its own; the upcoming ones
+      // come back with the ids of this view.
+      return [
+        for (final space in Spaces.here)
+          for (final r in await Spaces.runInSpace(
+            space,
+            () => _updateRecurrentRecords(endDate),
+          ))
+            CombinedDatabase.inView(r, space),
+      ];
+    });
     _running = update.then((_) {}, onError: (_) {});
     return update;
   }
@@ -478,7 +474,6 @@ class RecurrentRecordService {
         999,
       );
 
-      int totalRecordsAdded = 0;
       var askServer = false;
       List<Record> allFutureRecords = [];
       Map<String, Set<int>>? linked;
@@ -492,8 +487,7 @@ class RecurrentRecordService {
         // with nothing left.
         if (pattern.tags.contains(DinzoSyncService.estimateTag)) {
           linked ??= await EstimateLink.linkedOccurrences();
-          if (!SqliteDatabase.readOnly &&
-              await EstimateLink.deleteIfDone(pattern, linked)) {
+          if (await EstimateLink.deleteIfDone(pattern, linked)) {
             continue;
           }
           for (final r in EstimateLink.withoutLinked(allRecords, linked)) {
@@ -508,79 +502,18 @@ class RecurrentRecordService {
           continue;
         }
 
-        // A read-only database (data from a newer app) stores nothing:
-        // what is due shows as upcoming until the app is updated. With the
-        // home server, it stores them: asked now, they come with its notice.
-        if (SqliteDatabase.readOnly || ApiClient.instance != null) {
-          if (allRecords.any(
-            (r) => !r.utcDateTime.isAfter(endOfToday.toUtc()),
-          )) {
-            askServer = true;
-          }
-          for (final r in allRecords) {
-            r.isFutureRecord = true;
-            r.paymentCode = pattern.paymentCodeFor(pattern.occurrenceDayOf(r));
-            r.markedPaid = pattern.isMarkedPaid(pattern.occurrenceDayOf(r));
-            r.dueDateUnknown = pattern.dueDateMissing(
-              pattern.occurrenceDayOf(r),
-            );
-          }
-          allFutureRecords.addAll(allRecords);
-          continue;
+        // The server stores what is due: asked now, it comes with its
+        // notice. Until then it shows as upcoming.
+        if (allRecords.any((r) => !r.utcDateTime.isAfter(endOfToday.toUtc()))) {
+          askServer = true;
         }
-
-        if (allRecords.isNotEmpty) {
-          // Split records into past (up to end of today) and future (after end of today)
-          // In the recurrence's order: a due date can move one occurrence
-          // past the next, and the stored ones must come before the rest
-          // (the last stored one is where the next update starts).
-          // A paid one counts by its own day, not the payment's: until
-          // then the mark can still be undone. Stored, it keeps the
-          // payment's day.
-          final location = getLocation(pattern.timeZoneName!);
-          final firstFuture = allRecords.indexWhere(
-            (r) => _shownDate(
-              pattern,
-              tz.TZDateTime.from(r.occurrenceIdUtc, location),
-              paid: false,
-            ).isAfter(endOfToday),
-          );
-          final pastRecords = firstFuture < 0
-              ? allRecords
-              : allRecords.sublist(0, firstFuture);
-          final futureRecords = firstFuture < 0
-              ? <Record>[]
-              : allRecords.sublist(firstFuture);
-
-          // Mark future records; a boleto / Pix recurrence shows the code
-          // already pasted for each upcoming occurrence.
-          for (var record in futureRecords) {
-            record.isFutureRecord = true;
-            record.paymentCode = pattern.paymentCodeFor(
-              pattern.occurrenceDayOf(record),
-            );
-            record.markedPaid = pattern.isMarkedPaid(
-              pattern.occurrenceDayOf(record),
-            );
-            record.dueDateUnknown = pattern.dueDateMissing(
-              pattern.occurrenceDayOf(record),
-            );
-          }
-
-          // Add only past records to the database
-          if (pastRecords.isNotEmpty) {
-            await database.addRecordsInBatch(pastRecords);
-            totalRecordsAdded += pastRecords.length;
-
-            // Update the last update date of the pattern with the latest UTC time.
-            // We use the UTC time from the last generated past record.
-            pattern.utcLastUpdate = pastRecords.last.occurrenceIdUtc;
-            await database.updateRecordPatternById(pattern.id, pattern);
-          }
-
-          // Collect future records to return
-          allFutureRecords.addAll(futureRecords);
+        for (final r in allRecords) {
+          r.isFutureRecord = true;
+          r.paymentCode = pattern.paymentCodeFor(pattern.occurrenceDayOf(r));
+          r.markedPaid = pattern.isMarkedPaid(pattern.occurrenceDayOf(r));
+          r.dueDateUnknown = pattern.dueDateMissing(pattern.occurrenceDayOf(r));
         }
+        allFutureRecords.addAll(allRecords);
       }
 
       final client = ApiClient.instance;
@@ -598,7 +531,7 @@ class RecurrentRecordService {
         );
       }
       _logger.info(
-        'Recurrent records update completed: ${totalRecordsAdded} records added to database, ${allFutureRecords.length} future records generated from ${patterns.length} patterns',
+        'Recurrent records update completed: ${allFutureRecords.length} future records generated from ${patterns.length} patterns',
       );
       return allFutureRecords;
     } catch (e, st) {

@@ -14,17 +14,20 @@ void main() {
   });
 
   RecurrentRecordPattern water() => RecurrentRecordPattern(
-        -100,
-        'Água',
-        Category('Água'),
-        DateTime.utc(2030, 1, 10, 10),
-        RecurrentPeriod.EveryMonth,
-      )..timeZoneName = 'UTC';
+    -100,
+    'Água',
+    Category('Água'),
+    DateTime.utc(2030, 1, 10, 10),
+    RecurrentPeriod.EveryMonth,
+  )..timeZoneName = 'UTC';
 
   test('a skipped day is not generated, the others are', () {
     final pattern = water()..skip(DateTime(2030, 2, 10));
     final records = RecurrentRecordService()
-        .generateRecurrentRecordsFromDateTime(pattern, DateTime.utc(2030, 3, 31));
+        .generateRecurrentRecordsFromDateTime(
+          pattern,
+          DateTime.utc(2030, 3, 31),
+        );
     expect(records.map((r) => r.localDateTime.month), [1, 3]);
   });
 
@@ -48,8 +51,13 @@ void main() {
       ..setMarkedPaid(from, true)
       ..paymentCodes[RecurrentRecordPattern.chargeValueKey(from)] = '87.40'
       ..setDueDate(from, DateTime(2030, 2, 12));
-    final item = RecurrentRecordPattern(-87.4, 'Água', null,
-        DateTime.utc(2030, 2, 14), RecurrentPeriod.EveryMonth);
+    final item = RecurrentRecordPattern(
+      -87.4,
+      'Água',
+      null,
+      DateTime.utc(2030, 2, 14),
+      RecurrentPeriod.EveryMonth,
+    );
 
     pattern.moveOccurrenceTo(item, from, to);
 
@@ -58,8 +66,10 @@ void main() {
     expect(pattern.dueDateFor(from), isNull);
     expect(item.paymentCodeFor(to), '000201pix');
     expect(item.isMarkedPaid(to), isTrue);
-    expect(item.paymentCodes[RecurrentRecordPattern.chargeValueKey(to)],
-        '87.40');
+    expect(
+      item.paymentCodes[RecurrentRecordPattern.chargeValueKey(to)],
+      '87.40',
+    );
     // The day was set by hand: the code counts as checked.
     expect(item.dueDateMissing(to), isFalse);
   });
@@ -71,16 +81,23 @@ void main() {
       ..utcEndDate = DateTime.utc(2030, 1, 10, 10)
       ..paymentCodes[RecurrentRecordPattern.occurrenceKey(from)] = '000201pix';
     once.moveOccurrenceTo(once, from, to);
-    expect(once.paymentCodes.keys, containsAll(['2030-02-20', 'data:2030-02-20']));
+    expect(
+      once.paymentCodes.keys,
+      containsAll(['2030-02-20', 'data:2030-02-20']),
+    );
     expect(once.paymentCodes.containsKey('2030-02-10'), isFalse);
   });
 
   test('happens once: ends on the day it starts', () {
     expect(water().happensOnce, isFalse);
-    expect((water()..utcEndDate = DateTime.utc(2030, 1, 10, 10)).happensOnce,
-        isTrue);
-    expect((water()..utcEndDate = DateTime.utc(2030, 5, 10)).happensOnce,
-        isFalse);
+    expect(
+      (water()..utcEndDate = DateTime.utc(2030, 1, 10, 10)).happensOnce,
+      isTrue,
+    );
+    expect(
+      (water()..utcEndDate = DateTime.utc(2030, 5, 10)).happensOnce,
+      isFalse,
+    );
   });
 
   test('paid, an occurrence shows on the day it was paid; undone, back', () {
@@ -89,14 +106,18 @@ void main() {
       ..setDueDate(feb, DateTime(2030, 2, 12))
       ..setMarkedPaid(feb, true, on: DateTime(2030, 2, 5));
     List<String> days() => RecurrentRecordService()
-        .generateRecurrentRecordsFromDateTime(pattern, DateTime.utc(2030, 3, 31))
+        .generateRecurrentRecordsFromDateTime(
+          pattern,
+          DateTime.utc(2030, 3, 31),
+        )
         .map((r) => RecurrentRecordPattern.occurrenceKey(r.localDateTime))
         .toList();
 
     expect(days(), ['2030-01-10', '2030-02-05', '2030-03-10']);
-    final paid = RecurrentRecordService()
-        .generateRecurrentRecordsFromDateTime(pattern, DateTime.utc(2030, 3, 31))[1]
-      ..occurrenceUtc = null;
+    final paid = RecurrentRecordService().generateRecurrentRecordsFromDateTime(
+      pattern,
+      DateTime.utc(2030, 3, 31),
+    )[1]..occurrenceUtc = null;
     // The day it was paid still finds the recurrence's day.
     expect(pattern.occurrenceDayOf(paid), feb);
 
@@ -110,8 +131,13 @@ void main() {
     expect(pattern.isMarkedPaid(feb), isTrue);
     expect(pattern.paidDateFor(feb), isNull);
     final records = RecurrentRecordService()
-        .generateRecurrentRecordsFromDateTime(pattern, DateTime.utc(2030, 3, 31));
-    expect(RecurrentRecordPattern.occurrenceKey(records[1].localDateTime),
-        '2030-02-10');
+        .generateRecurrentRecordsFromDateTime(
+          pattern,
+          DateTime.utc(2030, 3, 31),
+        );
+    expect(
+      RecurrentRecordPattern.occurrenceKey(records[1].localDateTime),
+      '2030-02-10',
+    );
   });
 }

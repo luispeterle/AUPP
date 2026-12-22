@@ -1,7 +1,6 @@
-//! O backup diário de cada espaço no R2, cifrado: o banco (`VACUUM INTO`) selado no formato dos backups do app
-//! (`SealedSnapshot` em `lib/hybrid_sync/hybrid-sync-core.dart`: AES-256-GCM com a chave derivada da chave do
-//! espaço, o cabeçalho como dado associado), enviado pelo Worker como `aupp_backup_<dia>_servidor.enc`. O app abre e
-//! restaura como um backup dele. Ficam os últimos 30 do servidor.
+//! O backup diário de cada espaço no R2, cifrado: o banco (`VACUUM INTO`) selado (AES-256-GCM com a chave derivada
+//! da chave do espaço, o cabeçalho como dado associado), enviado pelo Worker como `aupp_backup_<dia>_servidor.enc`.
+//! Como abrir: `docs/AUPP-API.md`. Ficam os últimos 30 do servidor.
 
 use std::io::Write;
 
@@ -20,11 +19,10 @@ use crate::bancos::{Erro, VERSAO};
 pub const APARELHO: &str = "servidor";
 /// `currentIterations` do app.
 pub const VOLTAS: u32 = 600_000;
-/// A versão de compatibilidade do formato (a do app quando ele foi copiado).
+/// A versão do formato no cabeçalho.
 pub const COMPAT: i64 = 24;
 pub const GUARDAR: usize = 30;
 
-/// `DailyBackup.nameFor`.
 pub fn nome(dia: NaiveDate) -> String {
     format!("aupp_backup_{}_{APARELHO}.enc", dia.format("%Y-%m-%d"))
 }

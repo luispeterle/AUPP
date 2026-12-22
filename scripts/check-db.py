@@ -8,8 +8,7 @@ but can be legitimate.
   check-db.py [--db PATH] [--support DIR] [--no-baseline]
 
 --db       the database (default: ~/.local/share/aupp-api/bancos/eu.db)
---support  the app's folder with shared_preferences.json and the Dinzo cache
-           (default: ~/.local/share/app.aupp)
+--support  where the baseline is kept (default: ~/.local/share/app.aupp)
 
 It keeps a baseline of the last good run in <support>/db-check/, outside the
 repository, and compares against it: changes to what is already there must be
@@ -46,15 +45,13 @@ class Report:
         self.notes.append(text)
 
 
-def load_prefs(support):
-    path = support / 'shared_preferences.json'
-    if not path.exists():
-        return None
-    return json.loads(path.read_text())
+def load_prefs(db):
+    """The space's preferences (space_prefs)."""
+    return {row['key']: row['value'] for row in db.execute('SELECT key, value FROM space_prefs')}
 
 
 def json_pref(prefs, key):
-    raw = (prefs or {}).get(f'flutter.{key}')
+    raw = (prefs or {}).get(key)
     try:
         return json.loads(raw) if raw else None
     except (TypeError, ValueError):
@@ -273,7 +270,7 @@ def main():
         wallets, records = check_records(db, report)
         now_ms = int(dt.datetime.now().timestamp() * 1000)
         current = balances(db, wallets, until_ms=now_ms)
-        prefs = load_prefs(args.support)
+        prefs = load_prefs(db)
         check_lots(db, prefs, report)
         check_money_model(db, wallets, report)
         default_wallet(wallets, current, report)

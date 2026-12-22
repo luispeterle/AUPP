@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:aupp/models/category-type.dart';
 import 'package:aupp/models/category.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/services/database/data-changes.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
@@ -35,7 +35,7 @@ class CategoryHierarchy {
     await refresh();
     if (_listening) return;
     _listening = true;
-    SqliteDatabase.dataChangeNotifier.addListener(refresh);
+    DataChanges.notifier.addListener(refresh);
   }
 
   /// The parent of [category], or null for a top-level category.
@@ -49,17 +49,15 @@ class CategoryHierarchy {
 
   /// The category whose look a record shows: the parent of a subcategory,
   /// else [category] itself (also when the parent is gone).
-  static Category? topOf(Category? category) =>
-      parentOf(category) ?? category;
+  static Category? topOf(Category? category) => parentOf(category) ?? category;
 
   /// The category whose icon a record shows in the Extrato: its own, or
   /// its parent's when the user chose so ([PreferencesKeys.extratoParentIcon]).
   static Category? iconOf(Category? category) =>
       ServiceConfig.sharedPreferences?.getBool(
-                PreferencesKeys.extratoParentIcon,
-              ) ??
-              false
-          ? topOf(category)
-          : category;
-
+            PreferencesKeys.extratoParentIcon,
+          ) ??
+          false
+      ? topOf(category)
+      : category;
 }

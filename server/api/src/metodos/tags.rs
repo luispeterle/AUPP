@@ -1,4 +1,4 @@
-//! Etiquetas: `getTagsForRecord`… `deleteTag`, como em `SqliteDatabase`.
+//! Etiquetas: `getTagsForRecord`… `deleteTag`, os métodos de `ApiDatabase`.
 
 use rusqlite::Connection;
 use serde_json::{Value, json};

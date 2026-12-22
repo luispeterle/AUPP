@@ -8,10 +8,9 @@ import 'package:aupp/services/app-platform.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-/// What the app keeps beside the database: caches, the sync's bases and
-/// safety copies. Files in the support folder on a device; a table of their
-/// own database in the browser, which has no files. Names may hold `/`
-/// (a folder on a device).
+/// The caches the app keeps on the device: files in the support folder; a
+/// table of their own database in the browser, which has no files. Names
+/// may hold `/` (a folder on a device).
 class LocalBlobs {
   LocalBlobs._();
 
@@ -94,44 +93,6 @@ class LocalBlobs {
     return (await _file(name)).exists();
   }
 
-  static Future<void> delete(String name) async {
-    if (_inTable) {
-      await (await _db()).delete('files', where: 'name = ?', whereArgs: [name]);
-      return;
-    }
-    final file = await _file(name);
-    if (await file.exists()) await file.delete();
-  }
-
-  /// The names starting with [prefix], newest first.
-  static Future<List<String>> list(String prefix) async {
-    if (_inTable) {
-      return [
-        for (final row in await (await _db()).query(
-          'files',
-          columns: ['name'],
-          where: 'substr(name, 1, ?) = ?',
-          whereArgs: [prefix.length, prefix],
-          orderBy: 'modified DESC',
-        ))
-          row['name'] as String,
-      ];
-    }
-    final base = (await getApplicationSupportDirectory()).path;
-    final folder = Directory(p.join(base, p.dirname('${prefix}x')));
-    if (!await folder.exists()) return const [];
-    final found = <(String, DateTime)>[];
-    await for (final entry in folder.list()) {
-      if (entry is! File) continue;
-      final name = p.relative(entry.path, from: base).replaceAll(r'\', '/');
-      if (name.startsWith(prefix) && !name.endsWith('.tmp')) {
-        found.add((name, (await entry.stat()).modified));
-      }
-    }
-    found.sort((a, b) => b.$2.compareTo(a.$2));
-    return [for (final f in found) f.$1];
-  }
-
   static Future<void> closeForTesting() async {
     await _table?.close();
     _table = null;
@@ -155,31 +116,8 @@ class BlobFile {
       await LocalBlobs.readText(name) ??
       (throw FileSystemException('Não existe', name));
 
-  Future<List<String>> readAsLines() async =>
-      const LineSplitter().convert(await readAsString());
-
-  Future<Uint8List> readAsBytes() async =>
-      await LocalBlobs.read(name) ??
-      (throw FileSystemException('Não existe', name));
-
-  Future<int> length() async => (await LocalBlobs.read(name))?.length ?? 0;
-
-  Future<BlobFile> writeAsString(
-    String text, {
-    FileMode mode = FileMode.write,
-    bool flush = false,
-  }) async {
-    final before = mode == FileMode.append
-        ? await LocalBlobs.readText(name) ?? ''
-        : '';
-    await LocalBlobs.writeText(name, '$before$text');
+  Future<BlobFile> writeAsString(String text) async {
+    await LocalBlobs.writeText(name, text);
     return this;
   }
-
-  Future<BlobFile> writeAsBytes(List<int> bytes, {bool flush = false}) async {
-    await LocalBlobs.write(name, Uint8List.fromList(bytes));
-    return this;
-  }
-
-  Future<void> delete() => LocalBlobs.delete(name);
 }

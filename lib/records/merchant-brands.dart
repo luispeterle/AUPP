@@ -1,4 +1,4 @@
-import 'package:aupp/dinzo/dinzo-sync-engine.dart';
+import 'package:aupp/dinzo/dinzo-link.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:aupp/models/record.dart';
 
@@ -33,16 +33,53 @@ class MerchantBrands {
   /// before Google, the stores before Mercado Pago, which also processes
   /// their payments).
   static final List<MerchantBrand> _all = [
-    MerchantBrand('shopee', '$_dir/shopee.png', RegExp(r'SHOPEE|\bSHPP\b|MAREE INSTITUICAO'), name: RegExp(r'SHOPEE')),
-    MerchantBrand('tiktok', '$_dir/tiktok.png', RegExp(r'TIKTOK|BYTEDANCE'), name: RegExp(r'TIKTOK ?SH(?:OP)?\b')),
-    MerchantBrand('mercadolivre', '$_dir/mercadolivre.png', RegExp(r'MERCADO ?LIVRE|MERCADO ?LIBRE|MELIMAIS|\bMELI\+'), name: RegExp(r'MERCADO ?LIVRE|MERCADO ?LIBRE')),
-    MerchantBrand('aliexpress', '$_dir/aliexpress.png', RegExp(r'ALIEXPRESS'), name: RegExp(r'ALIEXPRESS')),
-    MerchantBrand('amazon', '$_dir/amazon.png', RegExp(r'AMAZON'), name: RegExp(r'AMAZON')),
+    MerchantBrand(
+      'shopee',
+      '$_dir/shopee.png',
+      RegExp(r'SHOPEE|\bSHPP\b|MAREE INSTITUICAO'),
+      name: RegExp(r'SHOPEE'),
+    ),
+    MerchantBrand(
+      'tiktok',
+      '$_dir/tiktok.png',
+      RegExp(r'TIKTOK|BYTEDANCE'),
+      name: RegExp(r'TIKTOK ?SH(?:OP)?\b'),
+    ),
+    MerchantBrand(
+      'mercadolivre',
+      '$_dir/mercadolivre.png',
+      RegExp(r'MERCADO ?LIVRE|MERCADO ?LIBRE|MELIMAIS|\bMELI\+'),
+      name: RegExp(r'MERCADO ?LIVRE|MERCADO ?LIBRE'),
+    ),
+    MerchantBrand(
+      'aliexpress',
+      '$_dir/aliexpress.png',
+      RegExp(r'ALIEXPRESS'),
+      name: RegExp(r'ALIEXPRESS'),
+    ),
+    MerchantBrand(
+      'amazon',
+      '$_dir/amazon.png',
+      RegExp(r'AMAZON'),
+      name: RegExp(r'AMAZON'),
+    ),
     MerchantBrand('uber', '$_dir/uber.png', RegExp(r'\bUBER')),
-    MerchantBrand('youtube', '$_dir/youtube.png', RegExp(r'YOUTUB|\bYT PREMIUM')),
+    MerchantBrand(
+      'youtube',
+      '$_dir/youtube.png',
+      RegExp(r'YOUTUB|\bYT PREMIUM'),
+    ),
     MerchantBrand('google', '$_dir/google.png', RegExp(r'\bGOOGLE')),
-    MerchantBrand('claude', '$_dir/claude.png', RegExp(r'ANTHROPIC|\bCLAUDE\b')),
-    MerchantBrand('nubank', '$_banks/nubank.png', RegExp(r'NUBANK|\bNU SEGURO|\bNU PAGAMENTOS')),
+    MerchantBrand(
+      'claude',
+      '$_dir/claude.png',
+      RegExp(r'ANTHROPIC|\bCLAUDE\b'),
+    ),
+    MerchantBrand(
+      'nubank',
+      '$_banks/nubank.png',
+      RegExp(r'NUBANK|\bNU SEGURO|\bNU PAGAMENTOS'),
+    ),
     MerchantBrand('c6', '$_banks/c6.png', RegExp(r'\bC6 ?TAG|\bC6 ?BANK')),
     MerchantBrand('cloudflare', '$_dir/cloudflare.png', RegExp(r'CLOUDFLARE')),
     MerchantBrand('wise', '$_dir/wise.png', RegExp(r'\bWISE\b')),
@@ -52,18 +89,40 @@ class MerchantBrands {
     MerchantBrand('xbox', '$_dir/xbox.png', RegExp(r'XBOX')),
     MerchantBrand('alura', '$_dir/alura.png', RegExp(r'\bALURA\b')),
     // Podium is Petrobras' gasoline: a title saying it is enough.
-    MerchantBrand('petrobras', '$_dir/petrobras.png', RegExp(r'PETROBRAS|PREMMIA|\bPODIUM\b')),
-    MerchantBrand('motiva', '$_dir/motiva.png', RegExp(r'VIA ?COSTEIRA|\bVIA ?SUL\b|\bCCR\b|MOTIVA RODOVIAS')),
+    MerchantBrand(
+      'petrobras',
+      '$_dir/petrobras.png',
+      RegExp(r'PETROBRAS|PREMMIA|\bPODIUM\b'),
+    ),
+    MerchantBrand(
+      'motiva',
+      '$_dir/motiva.png',
+      RegExp(r'VIA ?COSTEIRA|\bVIA ?SUL\b|\bCCR\b|MOTIVA RODOVIAS'),
+    ),
     MerchantBrand('cacaushow', '$_dir/cacaushow.png', RegExp(r'CACAU SHOW')),
     MerchantBrand('americanas', '$_dir/americanas.png', RegExp(r'AMERICANAS')),
     MerchantBrand('olx', '$_dir/olx.png', RegExp(r'\bOLX\b')),
     MerchantBrand('milkymoo', '$_dir/milkymoo.png', RegExp(r'MILKY ?MOO')),
     MerchantBrand('ifood', '$_dir/ifood.png', RegExp(r'IFOOD|\bIFD\*')),
     MerchantBrand('panvel', '$_dir/panvel.png', RegExp(r'PANVEL')),
-    MerchantBrand('growth', '$_dir/growth.png', RegExp(r'GROWTH SUPPLEMENTS|^GROWTH\b|\|GROWTH\b')),
+    MerchantBrand(
+      'growth',
+      '$_dir/growth.png',
+      RegExp(r'GROWTH SUPPLEMENTS|^GROWTH\b|\|GROWTH\b'),
+    ),
     MerchantBrand('brunx', '$_dir/brunx.png', RegExp(r'BRUNX')),
-    MerchantBrand('receita', '$_dir/receita.png', RegExp(r'MINISTERIO DA FAZENDA|RECEITA FEDERAL|^DAS$|^DAS \d|\bDAS (MEI|SIMPLES)|\bDARF\b|DCTF ?WEB')),
-    MerchantBrand('mercadopago', '$_banks/mercadopago.png', RegExp(r'MERCADO ?PAGO')),
+    MerchantBrand(
+      'receita',
+      '$_dir/receita.png',
+      RegExp(
+        r'MINISTERIO DA FAZENDA|RECEITA FEDERAL|^DAS$|^DAS \d|\bDAS (MEI|SIMPLES)|\bDARF\b|DCTF ?WEB',
+      ),
+    ),
+    MerchantBrand(
+      'mercadopago',
+      '$_banks/mercadopago.png',
+      RegExp(r'MERCADO ?PAGO'),
+    ),
   ];
 
   @visibleForTesting
@@ -96,28 +155,6 @@ class MerchantBrands {
   static MerchantBrand? ofText(String text) =>
       text.isEmpty ? null : _brandOfText(text);
 
-  /// [title] without the store that [bankText] names: "Shopee - Cabide"
-  /// bought at "SHOPEE *CABIDEX" is "Cabide", the logo says the rest.
-  /// Unchanged when the bank names no such store, so the logo never depends
-  /// on a title that lost it, or when nothing else would be left.
-  static String withoutBrand(String title, String? bankText) {
-    if (bankText == null) return title;
-    final name = _brandOfText(bankText)?.name;
-    if (name == null) return title;
-    final n = name.pattern;
-    final left = title
-        .replaceFirst(
-          RegExp('^\\s*(?:$n)\\b\\s*[-–:|*]?\\s*', caseSensitive: false),
-          '',
-        )
-        .replaceFirst(
-          RegExp('\\s*[-–]?\\s*\\b(?:$n)\\s*\$', caseSensitive: false),
-          '',
-        )
-        .trim();
-    return left.isEmpty ? title : left;
-  }
-
   static MerchantBrand? _brandOfText(String text) {
     for (final brand in _all) {
       if (brand.pattern.hasMatch(text)) return brand;
@@ -128,8 +165,8 @@ class MerchantBrands {
   static String? _bankText(String? description) {
     if (description == null) return null;
     for (final line in description.split('\n')) {
-      if (line.startsWith(DinzoSyncEngine.bankNamePrefix)) {
-        return line.substring(DinzoSyncEngine.bankNamePrefix.length);
+      if (line.startsWith(DinzoNotes.bankNamePrefix)) {
+        return line.substring(DinzoNotes.bankNamePrefix.length);
       }
     }
     return null;

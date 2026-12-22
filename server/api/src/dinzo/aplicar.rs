@@ -20,7 +20,7 @@ use crate::bancos::Erro;
 use crate::metodos::categorias::garantir;
 use crate::metodos::util::{inserir, linhas};
 
-/// Os dias que a sincronização rápida lê (`quickWindowDays`).
+/// Os dias que a sincronização rápida lê.
 pub const JANELA_RAPIDA: i64 = 30;
 
 /// O que a sincronização sabe antes de buscar na Dinzo: lido dos bancos (o do servidor e o do espaço).
@@ -36,7 +36,6 @@ pub struct Contexto {
     pub enviados: Vec<motor::ACaminho>,
 }
 
-/// `DinzoPreparedSync`.
 pub struct Preparado {
     pub plano: Plano,
     pub transacoes: Vec<Transacao>,
@@ -54,7 +53,6 @@ pub struct Preparado {
     pub pessoas: Pessoas,
 }
 
-/// `DinzoApplyResult`.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Resultado {
     pub criados: usize,
@@ -84,7 +82,7 @@ pub fn meio_dia(dia: &str) -> i64 {
     fuso.from_local_datetime(&d.and_hms_opt(12, 0, 0).unwrap()).single().map(|t| t.timestamp_millis()).unwrap_or_default()
 }
 
-/// `linkedRecords`: os lançamentos que vieram da Dinzo, com categoria e tags.
+/// os lançamentos que vieram da Dinzo, com categoria e tags.
 pub fn ligados(con: &Connection) -> Result<Vec<Registro>, Erro> {
     let rows = linhas(
         con,
@@ -249,7 +247,7 @@ impl std::fmt::Display for ErroOuBanco {
     }
 }
 
-/// `InvestmentsCache.withBrokers`: onde cada posição está (pelo MCP); sem resposta, ficam como vieram.
+/// onde cada posição está (pelo MCP); sem resposta, ficam como vieram.
 pub async fn com_corretoras(dinzo: &Dinzo, posicoes: &mut [Investimento]) {
     let onde = match dinzo.corretoras().await {
         Ok(o) => o,
@@ -334,7 +332,7 @@ fn mudancas(antes: &Retrato, depois: &Retrato) -> String {
     if p.is_empty() { "sem mudança visível".into() } else { p.join("; ") }
 }
 
-/// As categorias do espaço e as que a sincronização cria pelo caminho (`categoryFor`).
+/// As categorias do espaço e as que a sincronização cria pelo caminho.
 struct Categorias<'a> {
     por_chave: HashMap<String, Map<String, Value>>,
     pais: HashMap<String, String>,
@@ -567,7 +565,7 @@ fn atualizar(tx: &Transaction, item: &Item, cats: &mut Categorias, r: &mut Resul
     Ok(())
 }
 
-/// `writeBankNames`: o nome que o banco escreveu nas notas de cada lançamento ligado do plano.
+/// o nome que o banco escreveu nas notas de cada lançamento ligado do plano.
 pub fn escrever_nomes_do_banco(tx: &Connection, plano: &Plano, comprador: impl Fn(&Transacao) -> Option<String>) -> Result<usize, Erro> {
     let mut n = 0;
     for item in &plano.itens {

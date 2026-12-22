@@ -78,8 +78,4 @@ class Spaces {
   /// [runInSpace] for work that does not wait (a read from a cache).
   static T runInSpaceSync<T>(String space, T Function() body) =>
       runZoned(body, zoneValues: {_zoneKey: space});
-
-  /// The database file of [space].
-  static String fileOf(String space) =>
-      space == home ? 'movements.db' : 'movements-$space.db';
 }

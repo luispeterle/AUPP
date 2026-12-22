@@ -234,7 +234,10 @@ void main() {
       final yearAgo = days.firstWhere(
         (d) => !d.date.isBefore(last.date.subtract(const Duration(days: 365))),
       );
-      expect(fund.quotaChange(365), closeTo(last.quota / yearAgo.quota - 1, 1e-12));
+      expect(
+        fund.quotaChange(365),
+        closeTo(last.quota / yearAgo.quota - 1, 1e-12),
+      );
       expect(fund.quotaChange(800), isNull);
       expect(fund.flowOver(30), 3);
       final months = [

@@ -18,13 +18,7 @@ Map<String, dynamic> _fact(
   num value, {
   String form = '10-K',
   String filed = '2025-10-31',
-}) => {
-  'start': ?start,
-  'end': end,
-  'val': value,
-  'form': form,
-  'filed': filed,
-};
+}) => {'start': ?start, 'end': end, 'val': value, 'form': form, 'filed': filed};
 
 Map<String, dynamic> _concept(String unit, List<Map<String, dynamic>> facts) =>
     {
@@ -115,20 +109,26 @@ void main() {
     expect(catalog.nameOf('TM'), 'Toyota Motor Corp');
   });
 
-  test('US GAAP facts: years by the end of the fiscal year, signs as the CVM',
-      () {
-    final company = SecFacts.parse('AAPL', _usFacts(), {'sic': '3571'})!;
-    expect(company.currency, 'USD');
-    expect(company.foreignIssuer, isFalse);
-    expect(company.years.keys, containsAll([2024, 2025]));
-    final y25 = company.years[2025]!;
-    expect(y25[Figure.revenue], 416161e6);
-    expect(company.years[2024]![Figure.revenue], 391035e6, reason: 'old concept');
-    expect(y25[Figure.incomeTax], -20719e6);
-    expect(y25[Figure.capex], -12715e6);
-    expect(y25[Figure.grossDebt], 90678e6 + 7979e6);
-    expect(company.shares, 14594180000);
-  });
+  test(
+    'US GAAP facts: years by the end of the fiscal year, signs as the CVM',
+    () {
+      final company = SecFacts.parse('AAPL', _usFacts(), {'sic': '3571'})!;
+      expect(company.currency, 'USD');
+      expect(company.foreignIssuer, isFalse);
+      expect(company.years.keys, containsAll([2024, 2025]));
+      final y25 = company.years[2025]!;
+      expect(y25[Figure.revenue], 416161e6);
+      expect(
+        company.years[2024]![Figure.revenue],
+        391035e6,
+        reason: 'old concept',
+      );
+      expect(y25[Figure.incomeTax], -20719e6);
+      expect(y25[Figure.capex], -12715e6);
+      expect(y25[Figure.grossDebt], 90678e6 + 7979e6);
+      expect(company.shares, 14594180000);
+    },
+  );
 
   test('the company number may come as text with zeros', () {
     final facts = {..._usFacts(), 'cik': '0000320193'};
@@ -188,7 +188,11 @@ void main() {
       'cik': '320193',
       'filings': {
         'recent': {
-          'accessionNumber': ['0000320193-26-000018', '0000320193-26-000020', 'x'],
+          'accessionNumber': [
+            '0000320193-26-000018',
+            '0000320193-26-000020',
+            'x',
+          ],
           'filingDate': ['2026-07-30', '2026-07-31', '2026-07-01'],
           'form': ['8-K', '10-Q', '4'],
           'items': ['2.02,9.01', '', ''],
@@ -197,7 +201,10 @@ void main() {
         },
       },
     }, DateTime(2025, 11, 1));
-    expect(notices.map((n) => n.category), ['Resultados', 'Relatório trimestral']);
+    expect(notices.map((n) => n.category), [
+      'Resultados',
+      'Relatório trimestral',
+    ]);
     expect(notices.first.subject, 'Resultados');
     expect(
       notices.first.url,
@@ -210,21 +217,43 @@ void main() {
       expect(HomeListing.searchName('TOYOTA MOTOR CORP/'), 'TOYOTA MOTOR');
       expect(HomeListing.searchName('SAP SE'), 'SAP');
       expect(HomeListing.searchName('NOVO NORDISK A S'), 'NOVO NORDISK');
-      expect(const FigiListing('SIEMENS AG-REG', 'SIE', 'GY').symbols, ['SIE.DE']);
-      expect(
-        const FigiListing('NOVO NORDISK A/S-B', 'NOVOB', 'DC').symbols,
-        ['NOVOB.CO', 'NOVO-B.CO'],
-      );
+      expect(const FigiListing('SIEMENS AG-REG', 'SIE', 'GY').symbols, [
+        'SIE.DE',
+      ]);
+      expect(const FigiListing('NOVO NORDISK A/S-B', 'NOVOB', 'DC').symbols, [
+        'NOVOB.CO',
+        'NOVO-B.CO',
+      ]);
       expect(const FigiListing('X', 'X', 'US').symbols, isEmpty);
     });
 
     test('OpenFIGI: common stocks on the exchanges brapi quotes', () {
       final found = OpenFigi.parse({
         'data': [
-          {'name': 'SIEMENS AG-REG', 'ticker': 'SIE', 'exchCode': 'GY', 'securityType2': 'Common Stock'},
-          {'name': 'SIEMENS AG-REG', 'ticker': 'SIE', 'exchCode': 'US', 'securityType2': 'Common Stock'},
-          {'name': 'SIEMENS AG-SPON ADR', 'ticker': 'SIEGY', 'exchCode': 'GY', 'securityType2': 'Depositary Receipt'},
-          {'name': 'TAIWAN SEMICONDUCTOR MANUFAC', 'ticker': '2330', 'exchCode': 'TT (Taiwan Stock Exchange)', 'securityType2': 'Common Stock'},
+          {
+            'name': 'SIEMENS AG-REG',
+            'ticker': 'SIE',
+            'exchCode': 'GY',
+            'securityType2': 'Common Stock',
+          },
+          {
+            'name': 'SIEMENS AG-REG',
+            'ticker': 'SIE',
+            'exchCode': 'US',
+            'securityType2': 'Common Stock',
+          },
+          {
+            'name': 'SIEMENS AG-SPON ADR',
+            'ticker': 'SIEGY',
+            'exchCode': 'GY',
+            'securityType2': 'Depositary Receipt',
+          },
+          {
+            'name': 'TAIWAN SEMICONDUCTOR MANUFAC',
+            'ticker': '2330',
+            'exchCode': 'TT (Taiwan Stock Exchange)',
+            'securityType2': 'Common Stock',
+          },
         ],
       });
       expect(found.map((f) => f.ticker), ['SIE', '2330']);
@@ -235,7 +264,11 @@ void main() {
       Fx.setForTest({'USD': 5.0, 'JPY': 0.035});
       final quotes = {
         'TM': const AssetQuote(ticker: 'TM', price: 195.71, currency: 'USD'),
-        '7203.T': const AssetQuote(ticker: '7203.T', price: 3070, currency: 'JPY'),
+        '7203.T': const AssetQuote(
+          ticker: '7203.T',
+          price: 3070,
+          currency: 'JPY',
+        ),
       };
       HomeListing.quote = (symbol) async => quotes[symbol];
       final saved = <String, String>{};
@@ -244,7 +277,12 @@ void main() {
         (_) async => http.Response(
           jsonEncode({
             'data': [
-              {'name': 'TOYOTA MOTOR CORP', 'ticker': '7203', 'exchCode': 'JT', 'securityType2': 'Common Stock'},
+              {
+                'name': 'TOYOTA MOTOR CORP',
+                'ticker': '7203',
+                'exchCode': 'JT',
+                'securityType2': 'Common Stock',
+              },
             ],
           }),
           200,
@@ -280,23 +318,37 @@ void main() {
 
   test('abroad, the sites are the AUVP\'s international pages and the SEC', () {
     final us = assetLinks('AAPL', 'Apple');
-    expect(us.map((l) => l.label), ['AUVP Analítica', 'SEC', 'RI da empresa', 'Notícias']);
-    expect(us.first.url.toString(), 'https://analitica.auvp.com.br/stocks/AAPL');
+    expect(us.map((l) => l.label), [
+      'AUVP Analítica',
+      'SEC',
+      'RI da empresa',
+      'Notícias',
+    ]);
+    expect(
+      us.first.url.toString(),
+      'https://analitica.auvp.com.br/stocks/AAPL',
+    );
     expect(
       assetLinks('VOO', 'Vanguard', kind: AssetKind.etf).first.url.path,
       '/etfs/VOO',
     );
-    expect(assetLinks('SIE.DE', 'Siemens').map((l) => l.label), ['RI da empresa', 'Notícias']);
+    expect(assetLinks('SIE.DE', 'Siemens').map((l) => l.label), [
+      'RI da empresa',
+      'Notícias',
+    ]);
     // EDGAR's page wants the company's number; given a ticker it shows the
     // last company seen.
     SecCatalog.instance.setForTest([
       const SecListing(1045810, 'NVIDIA CORP', 'NVDA', 'Nasdaq'),
     ]);
-    String sec(String ticker) => assetLinks(ticker, ticker)
-        .firstWhere((l) => l.label == 'SEC')
-        .url
-        .toString();
+    String sec(String ticker) => assetLinks(
+      ticker,
+      ticker,
+    ).firstWhere((l) => l.label == 'SEC').url.toString();
     expect(sec('NVDA'), 'https://www.sec.gov/edgar/browse/?CIK=1045810');
-    expect(sec('XYZW'), contains('/cgi-bin/browse-edgar?action=getcompany&CIK=XYZW'));
+    expect(
+      sec('XYZW'),
+      contains('/cgi-bin/browse-edgar?action=getcompany&CIK=XYZW'),
+    );
   });
 }

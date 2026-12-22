@@ -58,9 +58,8 @@ fn escopos_de(entrada: &Value) -> Vec<String> {
 #[derive(Deserialize)]
 pub struct PedidoLogin {
     pub user: Option<String>,
-    pub auth: Option<String>,
     pub device: Option<String>,
-    /// A senha: o servidor faz a conta que o app fazia ([auth_da_senha]).
+    /// A senha: o servidor deriva dela o que confere ([auth_da_senha]).
     pub password: Option<String>,
 }
 
@@ -135,13 +134,11 @@ impl Acesso {
             return Err(FalhaLogin::Devagar);
         }
         let usuario = pedido.user.as_deref().unwrap_or("").trim().to_lowercase();
-        // A senha (o app de agora) ou o auth já derivado (o app de antes).
-        let derivado = pedido.password.as_deref().filter(|s| !s.is_empty()).map(|s| auth_da_senha(&usuario, s));
-        let auth = derivado.as_deref().or(pedido.auth.as_deref()).unwrap_or("");
+        let auth = pedido.password.as_deref().filter(|s| !s.is_empty()).map(|s| auth_da_senha(&usuario, s)).unwrap_or_default();
         let usuarios = self.usuarios();
         let entrada = usuarios.get(&usuario);
         let guardado = entrada.and_then(|e| e["auth"].as_str()).unwrap_or("0000000000000000000000000000000000000000000000000000000000000000");
-        let confere = mesmo_texto(guardado, &sha256_hex(auth));
+        let confere = mesmo_texto(guardado, &sha256_hex(&auth));
         let (Some(entrada), true, false) = (entrada, confere, auth.is_empty()) else {
             lista.push(Instant::now());
             return Err(if lista.len() >= FALHAS_MAX { FalhaLogin::Devagar } else { FalhaLogin::Negado });
@@ -188,6 +185,28 @@ impl Acesso {
 }
 
 #[cfg(test)]
+pub mod teste {
+    use super::*;
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+
+    /// O `auth` de `usuarios.json` para [usuario] com [senha], feito uma vez por par (o PBKDF2 é lento).
+    pub fn hash(usuario: &str, senha: &str) -> String {
+        static FEITOS: OnceLock<Mutex<HashMap<(String, String), String>>> = OnceLock::new();
+        let mut feitos = FEITOS.get_or_init(Default::default).lock().unwrap();
+        feitos.entry((usuario.into(), senha.into())).or_insert_with(|| sha256_hex(&auth_da_senha(usuario, senha))).clone()
+    }
+
+    pub fn pedido(usuario: &str, senha: &str) -> PedidoLogin {
+        PedidoLogin {
+            user: Some(usuario.into()),
+            device: Some("app".into()),
+            password: Some(senha.into()),
+        }
+    }
+}
+
+#[cfg(test)]
 mod testes {
     use super::*;
 
@@ -198,19 +217,11 @@ mod testes {
     }
 
     fn teste_abc() -> serde_json::Value {
-        serde_json::json!({"teste": {"auth": sha256_hex("abc"), "scopes": ["eu", "p-teste"]}})
+        serde_json::json!({"teste": {"auth": teste::hash("teste", "abc"), "scopes": ["eu", "p-teste"]}})
     }
 
-    fn login(a: &Acesso, user: &str, auth: &str) -> Result<RespostaLogin, FalhaLogin> {
-        a.login(
-            &PedidoLogin {
-                user: Some(user.into()),
-                auth: Some(auth.into()),
-                device: Some("app".into()),
-                password: None,
-            },
-            "1.2.3.4",
-        )
+    fn login(a: &Acesso, user: &str, senha: &str) -> Result<RespostaLogin, FalhaLogin> {
+        a.login(&teste::pedido(user, senha), "1.2.3.4")
     }
 
     #[test]
@@ -261,7 +272,7 @@ mod testes {
         let dir = pasta_com(teste_abc());
         let a = Acesso::abrir(dir.path()).unwrap();
         let r = login(&a, "teste", "abc").unwrap();
-        let menos = serde_json::json!({"teste": {"auth": sha256_hex("abc"), "scopes": ["eu"]}});
+        let menos = serde_json::json!({"teste": {"auth": teste::hash("teste", "abc"), "scopes": ["eu"]}});
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(dir.path().join("usuarios.json"), menos.to_string()).unwrap();
         assert_eq!(a.sessao(&r.token).unwrap().escopos, vec!["eu"]);
@@ -272,7 +283,7 @@ mod testes {
         let dir = pasta_com(teste_abc());
         let a = Acesso::abrir(dir.path()).unwrap();
         let r = login(&a, "teste", "abc").unwrap();
-        let mais = serde_json::json!({"teste": {"auth": sha256_hex("abc"), "scopes": ["eu", "p-teste", "global"]}});
+        let mais = serde_json::json!({"teste": {"auth": teste::hash("teste", "abc"), "scopes": ["eu", "p-teste", "global"]}});
         std::thread::sleep(std::time::Duration::from_millis(20));
         std::fs::write(dir.path().join("usuarios.json"), mais.to_string()).unwrap();
         assert_eq!(a.sessao(&r.token).unwrap().escopos, vec!["eu", "p-teste", "global"]);
@@ -283,14 +294,8 @@ mod testes {
         // O auth de teste/abc calculado por fora (Node), como o login-crypto.dart faz.
         let dir = pasta_com(serde_json::json!({"teste": {"auth": "e4376f5f2e76ca68b161ba1b23e1021ebe5c131f806aa2c20bdfb7921bd503b3", "scopes": ["eu"]}}));
         let a = Acesso::abrir(dir.path()).unwrap();
-        let pedido = |senha: &str| PedidoLogin {
-            user: Some("Teste".into()),
-            auth: None,
-            device: Some("app".into()),
-            password: Some(senha.into()),
-        };
-        let r = a.login(&pedido("abc"), "1.2.3.4").unwrap();
+        let r = login(&a, "Teste", "abc").unwrap();
         assert!(a.sessao(&r.token).is_some());
-        assert!(matches!(a.login(&pedido("abd"), "1.2.3.4"), Err(FalhaLogin::Negado)));
+        assert!(matches!(login(&a, "Teste", "abd"), Err(FalhaLogin::Negado)));
     }
 }

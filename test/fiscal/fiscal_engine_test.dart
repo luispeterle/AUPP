@@ -42,7 +42,11 @@ void main() {
       for (var m = const YearMonth(2025, 7); !m.isAfter(until); m = m.add(1))
         revenue(m, monthly, activity: activity),
     ];
-    return FiscalEngine(data, entries, today: today ?? const YearMonth(2026, 11));
+    return FiscalEngine(
+      data,
+      entries,
+      today: today ?? const YearMonth(2026, 11),
+    );
   }
 
   group('tables', () {
@@ -223,21 +227,31 @@ void main() {
     expect(e.month(const YearMonth(2026, 12)).forecast, isTrue);
   });
 
-  test('an invoice typed in adds to the forecast; money arriving replaces it',
-      () {
-    final data = FiscalData(
-      regimes: [Regime(RegimeKind.simples, DateTime(2026, 1, 1))],
-      activities: [office],
-    );
-    final e = FiscalEngine(data, [
-      revenue(const YearMonth(2026, 12), 11000, source: RevenueSource.forecast),
-      revenue(const YearMonth(2026, 12), 500, source: RevenueSource.manual),
-      revenue(const YearMonth(2027, 1), 11000, source: RevenueSource.forecast),
-      revenue(const YearMonth(2027, 1), 10800),
-    ], today: const YearMonth(2026, 11));
-    expect(e.revenueOf(const YearMonth(2026, 12)), 11500);
-    expect(e.revenueOf(const YearMonth(2027, 1)), 10800);
-  });
+  test(
+    'an invoice typed in adds to the forecast; money arriving replaces it',
+    () {
+      final data = FiscalData(
+        regimes: [Regime(RegimeKind.simples, DateTime(2026, 1, 1))],
+        activities: [office],
+      );
+      final e = FiscalEngine(data, [
+        revenue(
+          const YearMonth(2026, 12),
+          11000,
+          source: RevenueSource.forecast,
+        ),
+        revenue(const YearMonth(2026, 12), 500, source: RevenueSource.manual),
+        revenue(
+          const YearMonth(2027, 1),
+          11000,
+          source: RevenueSource.forecast,
+        ),
+        revenue(const YearMonth(2027, 1), 10800),
+      ], today: const YearMonth(2026, 11));
+      expect(e.revenueOf(const YearMonth(2026, 12)), 11500);
+      expect(e.revenueOf(const YearMonth(2027, 1)), 10800);
+    },
+  );
 
   test('a forecast changes activity from a month on, not before', () {
     final data = FiscalData(activities: [office, software]);
@@ -259,8 +273,7 @@ void main() {
       otherExpenses: {2026: 350.40},
     );
     final e = FiscalEngine(data, [
-      for (var m = 1; m <= 10; m++)
-        revenue(YearMonth(2026, m), 9610),
+      for (var m = 1; m <= 10; m++) revenue(YearMonth(2026, m), 9610),
     ], today: const YearMonth(2026, 11));
     final ir = e.incomeTax(2026);
     expect(ir.revenue, closeTo(96100, 0.01));
@@ -270,8 +283,10 @@ void main() {
     expect(ir.adjustment, closeTo(1091.54, 0.05));
 
     data.fullBookkeeping = true;
-    expect(FiscalEngine(data, e.entries, today: e.today).incomeTax(2026)
-        .adjustment, 0);
+    expect(
+      FiscalEngine(data, e.entries, today: e.today).incomeTax(2026).adjustment,
+      0,
+    );
   });
 
   test('the data survives its JSON', () {

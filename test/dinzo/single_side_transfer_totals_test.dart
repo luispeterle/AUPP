@@ -45,19 +45,21 @@ void main() {
     expect(balanceRelevantRecords(records()), hasLength(2));
   });
 
-  test('only Conta corrente: money sent to a caixinha is set aside, not spent',
-      () {
-    final filtered = TabRecordsController.applyTransferAwareWalletFilter(
-      records(),
-      {contaCorrente},
-    );
-    final rs = perDay(filtered);
-    expect(rs.expenses, -100);
-    expect(rs.income, 1000);
-    expect(rs.setAside, -300);
-    expect(rs.balance, 600);
-    expect(balanceRelevantRecords(filtered), hasLength(3));
-  });
+  test(
+    'only Conta corrente: money sent to a caixinha is set aside, not spent',
+    () {
+      final filtered = TabRecordsController.applyTransferAwareWalletFilter(
+        records(),
+        {contaCorrente},
+      );
+      final rs = perDay(filtered);
+      expect(rs.expenses, -100);
+      expect(rs.income, 1000);
+      expect(rs.setAside, -300);
+      expect(rs.balance, 600);
+      expect(balanceRelevantRecords(filtered), hasLength(3));
+    },
+  );
 
   test('only the caixinha: money it received is taken in, not income', () {
     final filtered = TabRecordsController.applyTransferAwareWalletFilter(
@@ -82,17 +84,30 @@ void main() {
   test('a purchase paid partly with a caixinha: real and full expenses', () {
     final compra = Category('Carro', categoryType: CategoryType.expense);
     List<Record?> rs() => [
-      Record(-1000, 'Carro', compra, day,
-          walletId: contaCorrente, dinzoId: 'p'),
-      Record(-600, 'Carro · Caixinha', null, day,
-          walletId: caixinha,
-          transferWalletId: contaCorrente,
-          dinzoId: '${Record.splitPrefix}p'),
+      Record(
+        -1000,
+        'Carro',
+        compra,
+        day,
+        walletId: contaCorrente,
+        dinzoId: 'p',
+      ),
+      Record(
+        -600,
+        'Carro · Caixinha',
+        null,
+        day,
+        walletId: caixinha,
+        transferWalletId: contaCorrente,
+        dinzoId: '${Record.splitPrefix}p',
+      ),
     ];
     double sum(Iterable<Record> rs) =>
         rs.fold(0.0, (t, r) => t + (r.value ?? 0));
-    final onlyConta =
-        TabRecordsController.applyTransferAwareWalletFilter(rs(), {contaCorrente});
+    final onlyConta = TabRecordsController.applyTransferAwareWalletFilter(
+      rs(),
+      {contaCorrente},
+    );
     expect(sum(realExpenses(onlyConta)), -400); // what the month paid
     expect(perDay(onlyConta).expenses, -1000); // full, shown small
     expect(perDay(onlyConta).income, 0);
@@ -102,11 +117,15 @@ void main() {
     // back = balance.
     final split = SetAsideSplit(onlyConta, (_) => false);
     expect(sum(split.taken), 600);
-    expect(0 - 1000 - sum(split.saved) + sum(split.taken),
-        perDay(onlyConta).balance);
+    expect(
+      0 - 1000 - sum(split.saved) + sum(split.taken),
+      perDay(onlyConta).balance,
+    );
     // Both wallets counted: the caixinha's money is spending money too.
-    final both = TabRecordsController.applyTransferAwareWalletFilter(
-        rs(), {contaCorrente, caixinha});
+    final both = TabRecordsController.applyTransferAwareWalletFilter(rs(), {
+      contaCorrente,
+      caixinha,
+    });
     expect(sum(realExpenses(both)), -1000);
     expect(purchaseParts(both), isEmpty);
   });

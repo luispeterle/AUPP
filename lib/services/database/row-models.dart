@@ -4,8 +4,7 @@ import 'package:aupp/models/record.dart';
 import 'package:aupp/models/recurrent-record-pattern.dart';
 import 'package:timezone/timezone.dart' as tz;
 
-/// The models from the database rows, the same for the local file and the
-/// home server (which answers with the same rows).
+/// The models from the home server's database rows.
 
 /// A record row joined with its category (`m.*, c.name, c.color…`).
 Record recordFromRow(Map<String, Object?> row) {

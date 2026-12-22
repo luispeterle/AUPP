@@ -7,9 +7,8 @@ import 'package:aupp/investments/cvm-store.dart';
 import 'package:aupp/investments/diagram.dart';
 import 'package:aupp/investments/fundamentals.dart';
 
-Figures _figures(Map<Figure, double> millions) => Figures({
-  for (final e in millions.entries) e.key: e.value * 1e6,
-});
+Figures _figures(Map<Figure, double> millions) =>
+    Figures({for (final e in millions.entries) e.key: e.value * 1e6});
 
 final _ttm = _figures({
   Figure.revenue: 548493,
@@ -75,15 +74,18 @@ void main() {
     expect(f.marketCap, closeTo(7442231382 * 60.01 + 5446501379 * 52.71, 1));
   });
 
-  test('a class without a price takes the other\'s; a unit splits its price', () {
-    final onlyOn = Fundamentals.marketCapOf(_petrobras(), {'PETR3': 60.0});
-    expect(onlyOn, closeTo(12888732761 * 60.0, 1));
-    final unit = Fundamentals.marketCapOf(
-      _petrobras(units: {'PETR11': (1, 2)}),
-      {'PETR11': 150.0},
-    );
-    expect(unit, closeTo(12888732761 * 50.0, 1));
-  });
+  test(
+    'a class without a price takes the other\'s; a unit splits its price',
+    () {
+      final onlyOn = Fundamentals.marketCapOf(_petrobras(), {'PETR3': 60.0});
+      expect(onlyOn, closeTo(12888732761 * 60.0, 1));
+      final unit = Fundamentals.marketCapOf(
+        _petrobras(units: {'PETR11': (1, 2)}),
+        {'PETR11': 150.0},
+      );
+      expect(unit, closeTo(12888732761 * 50.0, 1));
+    },
+  );
 
   test('per share and multiples', () {
     expect(value('lpa'), closeTo(10.38, 0.01));
@@ -96,11 +98,10 @@ void main() {
   });
 
   test('a unit stands for its shares', () {
-    final unit = Fundamentals(
-      _petrobras(units: {'PETR11': (1, 2)}),
-      'PETR11',
-      {...prices, 'PETR11': 180.0},
-    );
+    final unit = Fundamentals(_petrobras(units: {'PETR11': (1, 2)}), 'PETR11', {
+      ...prices,
+      'PETR11': 180.0,
+    });
     expect(unit.value(Indicator.byId('lpa')), closeTo(10.38 * 3, 0.03));
   });
 
@@ -142,7 +143,13 @@ void main() {
   });
 
   test('history needs no price and skips what has one', () {
-    expect(f.history(Indicator.byId('roe')).keys, [2021, 2022, 2023, 2024, 2025]);
+    expect(f.history(Indicator.byId('roe')).keys, [
+      2021,
+      2022,
+      2023,
+      2024,
+      2025,
+    ]);
     expect(f.history(Indicator.byId('pl')), isEmpty);
   });
 
@@ -160,7 +167,8 @@ void main() {
       isFalse,
     );
     expect(
-      criteria['A dívida líquida é menor que o lucro dos últimos 12 meses?']?.$1,
+      criteria['A dívida líquida é menor que o lucro dos últimos 12 meses?']
+          ?.$1,
       isFalse,
     );
     expect(criteria['O P/VP está abaixo de 5?']?.$1, isTrue);
@@ -190,7 +198,10 @@ void main() {
 
   test('tag along by the segment', () {
     expect(tagAlongOf('Novo Mercado'), startsWith('100%'));
-    expect(tagAlongOf('Nível 2 de Governança Corporativa'), contains('ON e PN'));
+    expect(
+      tagAlongOf('Nível 2 de Governança Corporativa'),
+      contains('ON e PN'),
+    );
     expect(tagAlongOf('Nível 1 de Governança Corporativa'), startsWith('80%'));
     expect(tagAlongOf(null), isNull);
   });
@@ -208,7 +219,11 @@ void main() {
       CvmCompany(code: '4030', name: 'CIA SIDERURGICA NACIONAL', sharesOn: 1e9),
     ]);
     B3Market.instance.setForTest([
-      const MarketRow(ticker: 'CSNA3', name: 'Cia. Siderúrgica Nacional S.A.', price: 4),
+      const MarketRow(
+        ticker: 'CSNA3',
+        name: 'Cia. Siderúrgica Nacional S.A.',
+        price: 4,
+      ),
       const MarketRow(ticker: 'XPTO3', name: 'Outra', price: 1),
     ]);
     final found = CvmStore.instance.byTicker('CSNA3')!;
@@ -221,10 +236,34 @@ void main() {
   test('brapi\'s list: rows with a price, peers by subsector', () {
     final rows = B3Market.parse({
       'stocks': [
-        {'stock': 'PETR4', 'close': 52.71, 'volume': 61743200, 'sector': 'Energy Minerals', 'subsector': 'Petróleo e Gás Integrado'},
-        {'stock': 'PETR3', 'close': 60.01, 'volume': 22506600, 'sector': 'Energy Minerals', 'subsector': 'Petróleo e Gás Integrado'},
-        {'stock': 'PRIO3', 'close': 40.0, 'volume': 9000000, 'sector': 'Energy Minerals', 'subsector': 'Exploração e Produção'},
-        {'stock': 'VBBR3', 'close': 20.0, 'volume': 5000000, 'sector': 'Retail Trade', 'subsector': 'Exploração, Refino e Distribuição'},
+        {
+          'stock': 'PETR4',
+          'close': 52.71,
+          'volume': 61743200,
+          'sector': 'Energy Minerals',
+          'subsector': 'Petróleo e Gás Integrado',
+        },
+        {
+          'stock': 'PETR3',
+          'close': 60.01,
+          'volume': 22506600,
+          'sector': 'Energy Minerals',
+          'subsector': 'Petróleo e Gás Integrado',
+        },
+        {
+          'stock': 'PRIO3',
+          'close': 40.0,
+          'volume': 9000000,
+          'sector': 'Energy Minerals',
+          'subsector': 'Exploração e Produção',
+        },
+        {
+          'stock': 'VBBR3',
+          'close': 20.0,
+          'volume': 5000000,
+          'sector': 'Retail Trade',
+          'subsector': 'Exploração, Refino e Distribuição',
+        },
         {'stock': 'PETR4F', 'close': 52.71},
         {'stock': 'XXXX3', 'close': null},
       ],
@@ -244,10 +283,12 @@ void main() {
         subsector: 'Exploração. Refino e Distribuição',
       ),
     ]);
-    expect(
-      market.peersOf('PETR3').map((r) => r.ticker),
-      ['PETR3', 'VBBR3', 'PETR4', 'PRIO3'],
-    );
+    expect(market.peersOf('PETR3').map((r) => r.ticker), [
+      'PETR3',
+      'VBBR3',
+      'PETR4',
+      'PRIO3',
+    ]);
     expect(market.prices['PRIO3'], 40.0);
   });
 }

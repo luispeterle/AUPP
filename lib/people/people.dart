@@ -235,13 +235,11 @@ class People {
   }
 }
 
-/// The Dinzo connections last read, kept on the device so whose each
-/// account is can be told without the network.
+/// The Dinzo connections the home server keeps in this install's own space
+/// (the owner's has everyone's, another person's only hers), read without
+/// waiting once loaded.
 class ConnectionsCache {
   ConnectionsCache._();
-
-  static final _logger = Logger.withClass(ConnectionsCache);
-  static const _fileName = 'dinzo_connections.json';
 
   static List<DinzoConnection> _last = const [];
 
@@ -250,45 +248,16 @@ class ConnectionsCache {
   /// Uses [connections] from now on, without saving them.
   static void use(List<DinzoConnection> connections) => _last = connections;
 
-  static Future<BlobFile> _file() async => const BlobFile(_fileName);
-
   static Future<List<DinzoConnection>> load() async {
-    // With the home server, the copy it keeps in this install's own space
-    // (the owner's has everyone's, another person's only hers).
-    if (ApiClient.instance != null) {
-      final raw = Spaces.runInSpaceSync(
-        Spaces.home,
-        () => SpacePrefs.getString('dinzo:conexoes'),
-      );
-      return _last = raw == null
-          ? const []
-          : [
-              for (final c in jsonDecode(raw) as List)
-                DinzoConnection.fromJson(c as Map<String, dynamic>),
-            ];
-    }
-    try {
-      final file = await _file();
-      if (!await file.exists()) return _last;
-      return _last = [
-        for (final c in jsonDecode(await file.readAsString()) as List)
-          DinzoConnection.fromJson(c as Map<String, dynamic>),
-      ];
-    } catch (e, st) {
-      _logger.handle(e, st, 'Failed to read the connections cache');
-      return _last;
-    }
-  }
-
-  static Future<void> store(List<DinzoConnection> connections) async {
-    _last = connections;
-    try {
-      final file = await _file();
-      await file.writeAsString(
-        jsonEncode([for (final c in connections) c.toJson()]),
-      );
-    } catch (e, st) {
-      _logger.handle(e, st, 'Failed to save the connections cache');
-    }
+    final raw = Spaces.runInSpaceSync(
+      Spaces.home,
+      () => SpacePrefs.getString('dinzo:conexoes'),
+    );
+    return _last = raw == null
+        ? const []
+        : [
+            for (final c in jsonDecode(raw) as List)
+              DinzoConnection.fromJson(c as Map<String, dynamic>),
+          ];
   }
 }

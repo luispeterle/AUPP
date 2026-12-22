@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aupp/models/wallet.dart';
 import 'package:aupp/services/database/database-interface.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/api/api-sql.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
@@ -22,14 +22,21 @@ void main() {
   });
 
   Future<void> _insertRecord(dynamic rawDb, int walletId, double value) async {
-    await rawDb.rawInsert("""
+    await rawDb.rawInsert(
+      """
       INSERT INTO records (title, value, datetime, timezone, category_name, category_type, wallet_id)
       VALUES ('Record', ?, 1000000, 'UTC', 'House', 0, ?)
-    """, [value, walletId]);
+    """,
+      [value, walletId],
+    );
   }
 
-  Future<void> _insertTransfer(dynamic rawDb, int srcWalletId, int destWalletId,
-      double value) async {
+  Future<void> _insertTransfer(
+    dynamic rawDb,
+    int srcWalletId,
+    int destWalletId,
+    double value,
+  ) async {
     await rawDb.rawInsert(
       """
       INSERT INTO records (title, value, datetime, timezone, category_name, category_type, wallet_id, transfer_wallet_id)
@@ -41,8 +48,7 @@ void main() {
 
   test('balance = SUM(records) + initial_amount', () async {
     DatabaseInterface db = ServiceConfig.database;
-    SqliteDatabase sqliteDb = SqliteDatabase.instance;
-    final rawDb = (await sqliteDb.database)!;
+    final rawDb = ApiSql.current;
 
     final walletId = await db.addWallet(Wallet('Test', initialAmount: 100.0));
 
@@ -64,8 +70,7 @@ void main() {
 
   test('updating initial_amount changes displayed balance', () async {
     DatabaseInterface db = ServiceConfig.database;
-    SqliteDatabase sqliteDb = SqliteDatabase.instance;
-    final rawDb = (await sqliteDb.database)!;
+    final rawDb = ApiSql.current;
 
     final walletId = await db.addWallet(Wallet('W', initialAmount: 0.0));
     await _insertRecord(rawDb, walletId, -20.0);
@@ -81,8 +86,7 @@ void main() {
 
   test('getAllWallets includes balance for each wallet', () async {
     DatabaseInterface db = ServiceConfig.database;
-    SqliteDatabase sqliteDb = SqliteDatabase.instance;
-    final rawDb = (await sqliteDb.database)!;
+    final rawDb = ApiSql.current;
 
     final id1 = await db.addWallet(Wallet('W1', initialAmount: 200.0));
     final id2 = await db.addWallet(Wallet('W2', initialAmount: 0.0));
@@ -100,8 +104,7 @@ void main() {
 
   test('a transfer moves its amount to the destination', () async {
     DatabaseInterface db = ServiceConfig.database;
-    SqliteDatabase sqliteDb = SqliteDatabase.instance;
-    final rawDb = (await sqliteDb.database)!;
+    final rawDb = ApiSql.current;
 
     final w1 = await db.addWallet(Wallet('W1', initialAmount: 0));
     final w2 = await db.addWallet(Wallet('W2', initialAmount: 0));

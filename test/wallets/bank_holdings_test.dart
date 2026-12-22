@@ -23,7 +23,13 @@ void main() {
   test('by bank, everyday banks first, cards apart', () {
     final banks = BankHoldings.group(
       [
-        DinzoAccount(id: '1', type: 'BANK', title: 'Conta', balance: 50, connectorName: 'Nubank'),
+        DinzoAccount(
+          id: '1',
+          type: 'BANK',
+          title: 'Conta',
+          balance: 50,
+          connectorName: 'Nubank',
+        ),
         DinzoAccount.fromJson({
           'id': '2',
           'type': 'CREDIT',
@@ -32,7 +38,14 @@ void main() {
           'credit': {'limit': 2000},
           'open_finance': {'connector_name': 'Nubank'},
         }),
-        DinzoAccount(id: '3', type: 'BANK', title: 'Velha', balance: 9, connectorName: 'C6 Bank', archived: true),
+        DinzoAccount(
+          id: '3',
+          type: 'BANK',
+          title: 'Velha',
+          balance: 9,
+          connectorName: 'C6 Bank',
+          archived: true,
+        ),
         DinzoAccount(id: '4', type: 'BANK', title: 'Carteira', balance: 5),
       ],
       [
@@ -42,7 +55,11 @@ void main() {
         position('FIXED_INCOME', 'Nubank', 1, archived: true),
       ],
     );
-    expect(banks.map((b) => b.institution.name), ['Nubank', 'Contas sem banco', 'BTG']);
+    expect(banks.map((b) => b.institution.name), [
+      'Nubank',
+      'Contas sem banco',
+      'BTG',
+    ]);
     final nubank = banks.first;
     expect(nubank.isDaily, isTrue);
     expect(nubank.accountsTotal, 50);
@@ -50,7 +67,6 @@ void main() {
     expect(nubank.otherTotal, 700);
     expect(nubank.total, 1750);
     expect(nubank.cards.single.creditLimit, 2000);
-    expect(nubank.cardsTotal, 300);
     expect(banks.last.isDaily, isFalse);
   });
 }

@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('a title all in capitals (as banks send) is fully converted', () {
     expect(titleCasePtBr('PAÇOCA DE GOIABA'), 'Paçoca de Goiaba');
-    expect(titleCasePtBr('IR SOBRE RESGATE CDB - NU FINANCEIRA S.A.'),
-        'IR Sobre Resgate CDB - Nu Financeira S.A.');
+    expect(
+      titleCasePtBr('IR SOBRE RESGATE CDB - NU FINANCEIRA S.A.'),
+      'IR Sobre Resgate CDB - Nu Financeira S.A.',
+    );
   });
 
   test('lowercase words get their first letter up, connectors stay', () {
@@ -16,8 +18,10 @@ void main() {
   });
 
   test('what was written with capitals on purpose stays', () {
-    expect(titleCasePtBr('Encerramento Caixinha NX2'),
-        'Encerramento Caixinha NX2');
+    expect(
+      titleCasePtBr('Encerramento Caixinha NX2'),
+      'Encerramento Caixinha NX2',
+    );
     expect(titleCasePtBr('AliExpress'), 'AliExpress');
     expect(titleCasePtBr('NickXbox'), 'NickXbox');
     expect(titleCasePtBr('Truthear RED'), 'Truthear RED');
@@ -28,8 +32,10 @@ void main() {
   });
 
   test('a long word in capitals inside a title is a name the bank shouted', () {
-    expect(titleCasePtBr('Pix recebido de FULANO DE TAL'),
-        'Pix Recebido de Fulano de Tal');
+    expect(
+      titleCasePtBr('Pix recebido de FULANO DE TAL'),
+      'Pix Recebido de Fulano de Tal',
+    );
   });
 
   test('running it again changes nothing', () {

@@ -92,22 +92,15 @@ class InvestmentsPageState extends State<InvestmentsPage>
   Future<void> _perguntarEAtualizar() =>
       sincronizarPerguntando(context, rapido: _refresh);
 
-  Future<void> _refresh({bool restart = true}) async {
-    // The Dinzo is optional; without it there is nothing to fetch.
-    if (!DinzoSyncService.connected) {
-      if (mounted) setState(() {});
-      return;
-    }
+  Future<void> _refresh() async {
     setState(() {
       _refreshing = true;
       _error = null;
     });
     try {
-      await _apply(await InvestmentsCache.refresh(restart: restart));
+      await _apply(await InvestmentsCache.refresh());
     } on DinzoApiException catch (e) {
-      _error = e.code == 'missing_key'
-          ? 'Entre no servidor ou configure a chave da Dinzo em Ajustes → Servidor e integrações.'
-          : 'A Dinzo respondeu com erro: ${e.message}';
+      _error = 'A Dinzo respondeu com erro: ${e.message}';
     } catch (e) {
       _error = 'Não foi possível atualizar: $e';
     }
@@ -188,30 +181,14 @@ class InvestmentsPageState extends State<InvestmentsPage>
     }
     if (_overview != null) return null;
     return MaterialBanner(
-      content: Text(
-        !DinzoSyncService.connected
-            ? 'Ações, FIIs e renda fixa vêm da Dinzo (opcional). Conecte a sua '
-                  'conta para vê-los aqui.'
-            : 'Sincronize com a Dinzo ou atualize para ver as posições daqui.',
+      content: const Text(
+        'Sincronize com a Dinzo ou atualize para ver as posições daqui.',
       ),
       actions: [
-        !DinzoSyncService.connected
-            ? TextButton(
-                onPressed: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const DinzoSettingsPage(),
-                    ),
-                  );
-                  if (mounted) _refresh();
-                },
-                child: const Text('Conectar a Dinzo'),
-              )
-            : TextButton(
-                onPressed: _refreshing ? null : _perguntarEAtualizar,
-                child: const Text('Atualizar agora'),
-              ),
+        TextButton(
+          onPressed: _refreshing ? null : _perguntarEAtualizar,
+          child: const Text('Atualizar agora'),
+        ),
       ],
     );
   }

@@ -8,7 +8,7 @@ import 'package:intl/intl.dart';
 /// next sync brings it home.
 class ExtratoDinzoPage extends StatefulWidget {
   ExtratoDinzoPage({super.key, DinzoApi? api, DateTime? month})
-    : api = api ?? DinzoApi(DinzoApi.bridgeKey),
+    : api = api ?? DinzoApi(),
       month = month ?? DateTime.now();
 
   final DinzoApi api;

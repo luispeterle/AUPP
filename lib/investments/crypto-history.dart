@@ -160,7 +160,6 @@ class CryptoHistory {
       if (!await file.exists()) return null;
       final json =
           jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-      if (json['usd'] == null) return null; // older format
       return CryptoHistory(
         {
           for (final e in (json['usd'] as Map<String, dynamic>).entries)

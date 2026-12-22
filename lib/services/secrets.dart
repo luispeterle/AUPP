@@ -17,9 +17,6 @@ class Secrets {
   /// The session on the Worker (the statement while the AUPP API is off).
   static const workerToken = 'workerToken';
 
-  /// The Dinzo API key, when the app calls the Dinzo itself.
-  static const dinzoKey = 'dinzoKey';
-
   static const _storage = FlutterSecureStorage();
 
   /// In the browser, how long a login lasts: then the token and the keys go
@@ -66,8 +63,6 @@ class Secrets {
 
   /// The value in the vault.
   static String? cached(String name) {
-    // The browser never keeps the Dinzo key.
-    if (AppPlatform.isWeb && name == dinzoKey) return null;
     final value = _cache[name];
     return value == null || value.isEmpty ? null : value;
   }
@@ -77,7 +72,6 @@ class Secrets {
   /// Stores [value] (null removes it) in the vault. Throws [StateError] when the vault is not available.
   static Future<void> write(String name, String? value) async {
     if (!available) throw StateError('Sem cofre de senhas no sistema');
-    if (AppPlatform.isWeb && name == dinzoKey) return;
     try {
       if (AppPlatform.isWeb && value != null && value.isNotEmpty) {
         // Each login in the browser counts its 30 days from now.
@@ -97,15 +91,5 @@ class Secrets {
       _logger.handle(e, st, 'The system vault could not be written');
       throw StateError('Sem cofre de senhas no sistema');
     }
-  }
-
-  /// Everything in the vault goes (the browser's way out).
-  static Future<void> clearAll() async {
-    try {
-      await _storage.deleteAll();
-    } catch (e, st) {
-      _logger.handle(e, st, 'The system vault could not be cleared');
-    }
-    _cache.clear();
   }
 }

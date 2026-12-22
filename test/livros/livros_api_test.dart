@@ -77,18 +77,33 @@ void main() {
     expect(b.saudacao, 'Bom dia');
     expect(b.resumo.single.valor, '2');
     expect(b.abas.single.livros.single.titulo, 'Livro A');
-    expect(Biblioteca.fromJson({'situacao': 'sem_conta'}).situacao, Situacao.semConta);
+    expect(
+      Biblioteca.fromJson({'situacao': 'sem_conta'}).situacao,
+      Situacao.semConta,
+    );
   });
 
   test('grifos com o do dia', () {
     final g = Grifos.fromJson({
       'situacao': 'ok',
-      'do_dia': {'id': '1', 'doc': 'a', 'texto': 'Trecho', 'legenda': 'Cap. 1', 'livro': livro()},
+      'do_dia': {
+        'id': '1',
+        'doc': 'a',
+        'texto': 'Trecho',
+        'legenda': 'Cap. 1',
+        'livro': livro(),
+      },
       'livros': [
         {
           'livro': livro(),
           'grifos': [
-            {'id': '1', 'doc': 'a', 'texto': 'Trecho', 'nota': 'minha nota', 'legenda': ''},
+            {
+              'id': '1',
+              'doc': 'a',
+              'texto': 'Trecho',
+              'nota': 'minha nota',
+              'legenda': '',
+            },
           ],
         },
       ],
@@ -123,7 +138,13 @@ void main() {
         'semanas': [
           [
             {'dia': '2026-11-30', 'nivel': -1},
-            {'dia': '2026-12-01', 'nivel': 3, 'paginas': 30, 'segundos': null, 'sem_medida': false},
+            {
+              'dia': '2026-12-01',
+              'nivel': 3,
+              'paginas': 30,
+              'segundos': null,
+              'sem_medida': false,
+            },
           ],
         ],
         'resumo': [

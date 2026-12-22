@@ -20,10 +20,4 @@ class ServiceConfig {
   static Locale? currencyLocale; // set in main.dart
   static NumberFormat? currencyNumberFormat; // set in main.dart
   static NumberFormat? currencyNumberFormatWithoutGrouping; // set in main.dart
-
-  /// Cache of per-currency [NumberFormat] instances keyed by decimal digit
-  /// count. Populated lazily by [formatCurrencyAmount], cleared whenever the
-  /// global format is invalidated.
-  static final Map<int, NumberFormat> perCurrencyNumberFormatCache = {};
-
 }

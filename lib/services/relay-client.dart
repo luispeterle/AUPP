@@ -73,10 +73,6 @@ class RelayClient extends http.BaseClient {
       ? ApiClient.instance!.token
       : Secrets.cached(Secrets.workerToken);
 
-  /// With a server, the public APIs go through it.
-  static bool get relaying =>
-      _defaultServer() != null && _defaultToken() != null;
-
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final server = _server();

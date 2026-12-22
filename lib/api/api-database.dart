@@ -11,22 +11,10 @@ import 'package:aupp/records/refund-link.dart';
 import 'package:aupp/services/database/database-interface.dart';
 import 'package:aupp/services/database/exceptions.dart';
 import 'package:aupp/services/database/row-models.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
 import 'package:uuid/uuid.dart';
 
-/// The database of the current space: the home server's when this install
-/// uses one ([ApiClient.instance]), else the local file.
-DatabaseInterface get spaceDatabase =>
-    ApiClient.instance != null ? ApiDatabase.current : SqliteDatabase.instance;
-
-/// Makes [tags] exist with no record using them, in the current space.
-Future<void> addStandaloneTagsHere(Iterable<String> tags) =>
-    ApiClient.instance != null
-    ? ApiDatabase.current.addStandaloneTags(tags)
-    : SqliteDatabase.instance.addStandaloneTags(tags);
-
 /// A space's database on the home server: each method is a request with the
-/// same name, answered with the same rows the local file gives.
+/// same name.
 class ApiDatabase implements DatabaseInterface {
   factory ApiDatabase.forSpace(String space) =>
       _bySpace.putIfAbsent(space, () => ApiDatabase._(space));
@@ -113,7 +101,7 @@ class ApiDatabase implements DatabaseInterface {
   Future<int> addCategory(Category? category) async =>
       await _call('addCategory', {'category': category!.toMap()}) as int;
 
-  /// The category exists after this ([SqliteDatabase.ensureCategory]).
+  /// The category exists after this.
   Future<void> ensureCategory(Category category) =>
       _call('ensureCategory', {'category': category.toMap()});
 
@@ -310,7 +298,7 @@ class ApiDatabase implements DatabaseInterface {
     'categoryType': categoryType.index,
   })).toSet();
 
-  /// Makes [tags] exist with no record using them ([SqliteDatabase.addStandaloneTags]).
+  /// Makes [tags] exist with no record using them.
   Future<void> addStandaloneTags(Iterable<String> tags) =>
       _call('addStandaloneTags', {'tags': tags.toList()});
 

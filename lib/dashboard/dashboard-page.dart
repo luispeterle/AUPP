@@ -33,7 +33,7 @@ import 'package:aupp/models/wallet.dart';
 import 'package:aupp/records/records-list-page.dart';
 import 'package:aupp/statistics/statistics-page.dart';
 import 'package:aupp/records/controllers/tab_records_controller.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/services/database/data-changes.dart';
 import 'package:aupp/services/recurrent-record-service.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/wallets/wallets-tab-page.dart';
@@ -145,7 +145,7 @@ class DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
-    SqliteDatabase.dataChangeNotifier.addListener(_onDataChanged);
+    DataChanges.notifier.addListener(_onDataChanged);
     // Another person shown, or an account switched on or off.
     MoneyAccounts.changes.addListener(_onDataChanged);
     _familiaMudou = FamiliaApi.mudou.listen((_) => _loadFamilia());
@@ -153,7 +153,6 @@ class DashboardPageState extends State<DashboardPage> {
   }
 
   Future<void> _loadFamilia() async {
-    if (ApiClient.instance == null) return;
     try {
       final f = await FamiliaApi.inicio();
       if (mounted) setState(() => _familia = f);
@@ -165,7 +164,7 @@ class DashboardPageState extends State<DashboardPage> {
 
   @override
   void dispose() {
-    SqliteDatabase.dataChangeNotifier.removeListener(_onDataChanged);
+    DataChanges.notifier.removeListener(_onDataChanged);
     MoneyAccounts.changes.removeListener(_onDataChanged);
     _familiaMudou?.cancel();
     _reloadTimer?.cancel();
@@ -698,19 +697,11 @@ class DashboardPageState extends State<DashboardPage> {
   /// (from the recurrent records), the company's taxes, the subscriptions
   /// and the family's reminders, by date.
   Widget _buildBills() {
-    final dinzo = DinzoSyncService.connected;
     final familia = _familia;
     final today = DateTime.now();
     final subs =
         _data?.activeSubscriptions(person: PersonView.current) ??
         const <ActiveSubscription>[];
-    if (!dinzo &&
-        _duePayments.isEmpty &&
-        _estimativas.isEmpty &&
-        subs.isEmpty &&
-        familia == null) {
-      return const SizedBox.shrink();
-    }
     final bills =
         (_data?.upcomingBills(person: PersonView.current) ??
                 const <UpcomingBill>[])
@@ -1215,9 +1206,7 @@ class DashboardPageState extends State<DashboardPage> {
         _money(s.amount),
         style: Theme.of(context).textTheme.titleMedium,
       ),
-      onTap: ApiClient.instance == null || Spaces.viewOnly
-          ? null
-          : () => _renomearAssinatura(s),
+      onTap: Spaces.viewOnly ? null : () => _renomearAssinatura(s),
     );
   }
 

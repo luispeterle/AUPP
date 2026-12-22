@@ -146,7 +146,6 @@ pub fn montar_carteira(
     let s = dd.saldos(&contas, &posicoes, None, hoje);
     let j = json!({
         "investments": posicoes.iter().map(|p| p.bruto.clone()).collect::<Vec<_>>(),
-        "history": [],
         "income": proventos,
         "bankBalance": s.banco,
         "cardDebt": s.cartoes,
@@ -172,7 +171,7 @@ mod testes {
     fn guarda_e_le_e_as_posicoes_voltam_com_as_movimentacoes() {
         let (_d, con) = crate::metodos::teste::banco();
         let carteira = json!({"investments": [{"id": "i1", "asset_key": "k", "name": "CDB", "type": "FIXED_INCOME", "balance": 10.5,
-            "transactions": [{"id": "m", "type": "BUY", "date": "2026-01-02", "amount": 10.0}]}], "history": [], "income": [],
+            "transactions": [{"id": "m", "type": "BUY", "date": "2026-01-02", "amount": 10.0}]}], "income": [],
             "bankBalance": 1.0, "cardDebt": 0.0, "accounts": [], "balancesComplete": true, "fetchedAt": "2026-12-16T10:00:00.000000"});
         guardar(&con, CARTEIRA, &carteira).unwrap();
         assert_eq!(ler(&con, CARTEIRA).unwrap().unwrap(), carteira);

@@ -1,5 +1,6 @@
 // The screens show one person, or everyone (made-up people and banks).
 import 'package:aupp/people/spaces.dart';
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/accounts/money-accounts.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/models/record.dart';
@@ -24,6 +25,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    SpacePrefs.inMemoryForTesting();
     ConnectionsCache.use([
       const DinzoConnection(id: 'c2', accountIds: ['a2']),
     ]);
@@ -33,11 +35,7 @@ void main() {
     PersonView.useWallets([mine, trip, hers]);
   });
 
-  final records = [
-    record('meu', 1),
-    record('caixinha', 2),
-    record('dela', 3),
-  ];
+  final records = [record('meu', 1), record('caixinha', 2), record('dela', 3)];
 
   test('default view is the main person', () {
     expect(PersonView.current, People.mainId);
@@ -68,10 +66,16 @@ void main() {
 
   test('two people with the same bank are two banks', () async {
     ConnectionsCache.use([
-      const DinzoConnection(id: 'c1', connectorName: 'Nubank',
-          accountIds: ['a1']),
-      const DinzoConnection(id: 'c2', connectorName: 'Nubank',
-          accountIds: ['a2']),
+      const DinzoConnection(
+        id: 'c1',
+        connectorName: 'Nubank',
+        accountIds: ['a1'],
+      ),
+      const DinzoConnection(
+        id: 'c2',
+        connectorName: 'Nubank',
+        accountIds: ['a2'],
+      ),
     ]);
     final accounts = [
       for (final id in ['a1', 'a2'])
@@ -86,11 +90,13 @@ void main() {
     await PersonView.set(null);
     final together = BankHoldings.group(accounts, const []);
     expect(together, hasLength(2));
-    expect(together.map((b) => b.title).toSet(), {'Nubank · Eu', 'Nubank · Ana'});
+    expect(together.map((b) => b.title).toSet(), {
+      'Nubank · Eu',
+      'Nubank · Ana',
+    });
     await PersonView.set(ana.id);
     final hers = BankHoldings.group(accounts, const []);
     expect(hers.single.accounts.single.id, 'a2');
     expect(hers.single.title, 'Nubank');
   });
-
 }

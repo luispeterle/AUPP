@@ -33,9 +33,7 @@ Category _createFullCategory({
 
 void main() {
   group('Category Serialization (toMap/fromMap)', () {
-    test(
-        'should correctly serialize and deserialize a fully populated Category object',
-        () {
+    test('should correctly serialize and deserialize a fully populated Category object', () {
       final now = DateTime(2023, 1, 1);
       final testCategory = _createFullCategory();
       testCategory.color = Colors.blue.shade300;
@@ -48,8 +46,10 @@ void main() {
       expect(decodedCategory.color, equals(Colors.blue.shade300));
       expect(decodedCategory.iconCodePoint, isNull);
       expect(decodedCategory.categoryType, equals(CategoryType.income));
-      expect(decodedCategory.lastUsed?.millisecondsSinceEpoch,
-          equals(now.millisecondsSinceEpoch));
+      expect(
+        decodedCategory.lastUsed?.millisecondsSinceEpoch,
+        equals(now.millisecondsSinceEpoch),
+      );
       expect(decodedCategory.recordCount, equals(10));
       expect(decodedCategory.iconEmoji, equals('💸'));
       expect(decodedCategory.isArchived, isTrue);
@@ -74,8 +74,10 @@ void main() {
       expect(decodedCategory.name, equals('Minimal Category'));
       expect(decodedCategory.categoryType, equals(CategoryType.expense));
       expect(decodedCategory.color, isNull);
-      expect(decodedCategory.iconCodePoint,
-          equals(FontAwesomeIcons.question.codePoint));
+      expect(
+        decodedCategory.iconCodePoint,
+        equals(FontAwesomeIcons.question.codePoint),
+      );
       expect(decodedCategory.icon, equals(FontAwesomeIcons.question.data));
       expect(decodedCategory.lastUsed, isNull);
       expect(decodedCategory.recordCount, equals(0));
@@ -95,8 +97,10 @@ void main() {
       final decodedCategory = Category.fromMap(map);
 
       expect(decodedCategory.iconEmoji, equals('🍣'));
-      expect(decodedCategory.iconCodePoint,
-          isNull); // iconCodePoint should be null if emoji is present
+      expect(
+        decodedCategory.iconCodePoint,
+        isNull,
+      ); // iconCodePoint should be null if emoji is present
       expect(decodedCategory.icon, isNull); // icon should be null too
       expect(decodedCategory.name, equals('Emoji Category'));
     });
@@ -116,22 +120,30 @@ void main() {
       final category = Category('Default Icon');
       expect(category.icon, equals(FontAwesomeIcons.question.data));
       expect(
-          category.iconCodePoint, equals(FontAwesomeIcons.question.codePoint));
+        category.iconCodePoint,
+        equals(FontAwesomeIcons.question.codePoint),
+      );
     });
 
     test('should set the correct icon when iconCodePoint is provided', () {
-      final category = Category('Test',
-          iconCodePoint: CategoryIcons.category_icons[0].codePoint);
+      final category = Category(
+        'Test',
+        iconCodePoint: CategoryIcons.category_icons[0].codePoint,
+      );
       expect(category.icon, equals(CategoryIcons.category_icons[0]));
     });
 
     test('should offer the transfer icon for categories and wallets', () {
       expect(CategoryIcons.category_icons, contains(Icons.swap_horiz));
 
-      final category = Category('Transfer category',
-          iconCodePoint: Icons.swap_horiz.codePoint);
-      final wallet = Wallet('Transfer wallet',
-          iconCodePoint: Icons.swap_horiz.codePoint);
+      final category = Category(
+        'Transfer category',
+        iconCodePoint: Icons.swap_horiz.codePoint,
+      );
+      final wallet = Wallet(
+        'Transfer wallet',
+        iconCodePoint: Icons.swap_horiz.codePoint,
+      );
 
       expect(category.icon, equals(Icons.swap_horiz));
       expect(wallet.icon, equals(Icons.swap_horiz));
@@ -165,8 +177,10 @@ void main() {
 
     test('categories with different names should not be equal', () {
       final category1 = Category('Rent', categoryType: CategoryType.expense);
-      final category2 =
-          Category('Groceries', categoryType: CategoryType.expense);
+      final category2 = Category(
+        'Groceries',
+        categoryType: CategoryType.expense,
+      );
 
       expect(category1, isNot(equals(category2)));
     });

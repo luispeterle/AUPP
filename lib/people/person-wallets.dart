@@ -16,25 +16,6 @@ class PersonWallets {
 
   static bool _isMain(String personId) => personId == People.mainPerson;
 
-  /// The default wallet of [personId], made if missing.
-  static Future<Wallet> defaultOf(String personId) async {
-    final db = ServiceConfig.database;
-    if (_isMain(personId)) return (await db.getDefaultWallet())!;
-    return await db.getDefaultWallet(person: personId) ??
-        await ensure(personId);
-  }
-
-  /// The wallet to invest of [personId], if there is one.
-  static Future<Wallet?> toInvestOf(String personId) async {
-    final owner = _isMain(personId) ? null : personId;
-    for (final w in await ServiceConfig.database.getAllWallets()) {
-      if (w.isInvestmentReserve && !w.isArchived && w.person == owner) {
-        return w;
-      }
-    }
-    return null;
-  }
-
   /// Makes the default wallet and the wallet to invest of [personId] when
   /// she has none. Returns the default one.
   static Future<Wallet> ensure(String personId) async {

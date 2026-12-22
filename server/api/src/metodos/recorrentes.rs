@@ -1,4 +1,4 @@
-//! Recorrentes: `getRecurrentRecordPatterns`… `getEstimateLinks`, como em `SqliteDatabase`. O id (uuid) vem do app.
+//! Recorrentes: `getRecurrentRecordPatterns`… `getEstimateLinks`, os métodos de `ApiDatabase`. O id (uuid) vem do app.
 
 use rusqlite::Connection;
 use rusqlite::types::Value as Sql;

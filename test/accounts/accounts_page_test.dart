@@ -15,16 +15,19 @@ import 'package:timezone/data/latest_all.dart' as tz;
 
 import '../helpers/test_database.dart';
 
-Map<String, dynamic> account(String id, String type, String connector,
-        {List<String> finals = const []}) =>
-    {
-      'id': id,
-      'type': type,
-      'title': type == 'CREDIT' ? 'Cartão $connector' : 'Conta $connector',
-      'balance': 10,
-      'card_finals': finals,
-      'open_finance': {'connected': true, 'connector_name': connector},
-    };
+Map<String, dynamic> account(
+  String id,
+  String type,
+  String connector, {
+  List<String> finals = const [],
+}) => {
+  'id': id,
+  'type': type,
+  'title': type == 'CREDIT' ? 'Cartão $connector' : 'Conta $connector',
+  'balance': 10,
+  'card_finals': finals,
+  'open_finance': {'connected': true, 'connector_name': connector},
+};
 
 void main() {
   late Person ana;
@@ -46,10 +49,16 @@ void main() {
     ServiceConfig.currencyNumberFormatWithoutGrouping = null;
     await TestDatabaseHelper.setupTestDatabase();
     ConnectionsCache.use([
-      const DinzoConnection(id: 'c1', connectorName: 'Banco Azul',
-          accountIds: ['a1']),
-      const DinzoConnection(id: 'c2', connectorName: 'Banco Verde',
-          accountIds: ['a2', 'k2']),
+      const DinzoConnection(
+        id: 'c1',
+        connectorName: 'Banco Azul',
+        accountIds: ['a1'],
+      ),
+      const DinzoConnection(
+        id: 'c2',
+        connectorName: 'Banco Verde',
+        accountIds: ['a2', 'k2'],
+      ),
     ]);
     DashboardCache.use(
       DashboardData(
@@ -126,8 +135,10 @@ void main() {
   testWidgets('new connection badge', (tester) async {
     await open(tester);
     expect(find.text('nova'), findsNWidgets(2));
-    await People.setConnectionOwner('c1', People.mainId);
-    await People.setConnectionOwner('c2', People.mainId);
+    await tester.runAsync(() async {
+      await People.setConnectionOwner('c1', People.mainId);
+      await People.setConnectionOwner('c2', People.mainId);
+    });
     await tester.pumpWidget(const SizedBox());
     await open(tester);
     expect(find.text('nova'), findsNothing);

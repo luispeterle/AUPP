@@ -144,7 +144,12 @@ impl Livros {
 
     pub fn com(cliente: Cliente, contas: impl Fn(&str) -> Option<Conta> + Send + Sync + 'static) -> Livros {
         let capas = std::env::temp_dir().join("aupp-capas");
-        Livros { cliente, contas: Box::new(contas), cache: Mutex::new(HashMap::new()), capas }
+        Livros {
+            cliente,
+            contas: Box::new(contas),
+            cache: Mutex::new(HashMap::new()),
+            capas,
+        }
     }
 
     pub fn com_capas(mut self, pasta: std::path::PathBuf) -> Livros {

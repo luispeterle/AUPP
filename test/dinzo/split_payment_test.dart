@@ -37,6 +37,12 @@ void main() {
     );
   });
 
+  /// Every space also has the reserves; the purchase's caixinha is one of the
+  /// wallets that may pay.
+  Future<Wallet> caixinha(Record purchase) async =>
+      (await SplitPayment.payers(purchase))
+          .firstWhere((w) => w.name == 'Caixinha Saude');
+
   Future<Record> bike() async {
     await db().addRecord(
       Record(
@@ -56,27 +62,29 @@ void main() {
       w.name: w.balance ?? 0,
   };
 
-  test('the caixinha pays its part: balances move, one purchase stays',
-      () async {
-    final purchase = await bike();
-    final wallet = (await SplitPayment.payers(purchase)).single;
-    expect(wallet.name, 'Caixinha Saude');
+  test(
+    'the caixinha pays its part: balances move, one purchase stays',
+    () async {
+      final purchase = await bike();
+      final wallet = await caixinha(purchase);
+      expect(wallet.name, 'Caixinha Saude');
 
-    await SplitPayment.save(purchase, wallet, 600);
+      await SplitPayment.save(purchase, wallet, 600);
 
-    final b = await balances();
-    expect(b['Caixinha Saude'], closeTo(655.5, 0.001));
-    final part = (await SplitPayment.partOf(purchase))!;
-    expect(part.isTransfer, isTrue);
-    expect(part.walletId, saude);
-    expect(part.transferWalletId, 1);
-    expect(part.value, -600);
-    expect(part.splitParentDinzoId, 'tx-bike');
-  });
+      final b = await balances();
+      expect(b['Caixinha Saude'], closeTo(655.5, 0.001));
+      final part = (await SplitPayment.partOf(purchase))!;
+      expect(part.isTransfer, isTrue);
+      expect(part.walletId, saude);
+      expect(part.transferWalletId, 1);
+      expect(part.value, -600);
+      expect(part.splitParentDinzoId, 'tx-bike');
+    },
+  );
 
   test('saving again changes the part instead of adding another', () async {
     final purchase = await bike();
-    final wallet = (await SplitPayment.payers(purchase)).single;
+    final wallet = await caixinha(purchase);
     await SplitPayment.save(purchase, wallet, 600);
     await SplitPayment.save(purchase, wallet, 500);
     final parts = (await db().getAllRecords())
@@ -92,7 +100,7 @@ void main() {
 
   test('deleting the purchase deletes the caixinha part', () async {
     final purchase = await bike();
-    final wallet = (await SplitPayment.payers(purchase)).single;
+    final wallet = await caixinha(purchase);
     await SplitPayment.save(purchase, wallet, 600);
 
     await db().deleteRecordById(purchase.id);
@@ -106,7 +114,7 @@ void main() {
 
   test('the budget counts only what left this month\'s money', () async {
     final purchase = await bike();
-    final wallet = (await SplitPayment.payers(purchase)).single;
+    final wallet = await caixinha(purchase);
     await SplitPayment.save(purchase, wallet, 600);
 
     final plan = BudgetPlan(
@@ -116,9 +124,7 @@ void main() {
     final usage = BudgetPlanUsage.compute(
       plan: plan,
       records: (await db().getAllRecords()).whereType<Record>(),
-      walletsById: {
-        for (final w in await db().getAllWallets()) w.id!: w,
-      },
+      walletsById: {for (final w in await db().getAllWallets()) w.id!: w},
       defaultWalletId: 1,
       month: DateTime(2026, 10, 13),
       now: DateTime(2026, 10, 13, 18),

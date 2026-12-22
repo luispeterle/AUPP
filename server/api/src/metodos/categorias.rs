@@ -1,4 +1,4 @@
-//! Categorias: `getAllCategories`… `resetCategoryOrderIndexes`, como em `SqliteDatabase`.
+//! Categorias: `getAllCategories`… `resetCategoryOrderIndexes`, os métodos de `ApiDatabase`.
 
 use rusqlite::Connection;
 use rusqlite::types::Value as Sql;
@@ -11,7 +11,7 @@ use crate::historico::registrando;
 
 const MUDA: [&str; 1] = ["categories"];
 
-/// Garante a categoria (`SqliteDatabase.ensureCategory`): só existe quando usada.
+/// Garante a categoria (`ensureCategory`): só existe quando usada.
 pub fn garantir(con: &Connection, c: &Map<String, Value>) -> Result<(), Erro> {
     let existe = linha(
         con,

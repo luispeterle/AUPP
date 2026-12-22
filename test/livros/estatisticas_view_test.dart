@@ -6,7 +6,10 @@ import 'package:aupp/livros/livros-tema.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Widget _app(Widget child) => MaterialApp(theme: livrosTema(Brightness.light), home: Scaffold(body: child));
+Widget _app(Widget child) => MaterialApp(
+  theme: livrosTema(Brightness.light),
+  home: Scaffold(body: child),
+);
 
 Map<String, dynamic> _cal(String escala) => {
   'escala': escala,
@@ -16,7 +19,14 @@ Map<String, dynamic> _cal(String escala) => {
   'semanas': [
     for (var w = 0; w < (escala == 'ano' ? 52 : 5); w++)
       [
-        for (var d = 0; d < 7; d++) {'dia': '2026-01-01', 'nivel': (w + d) % 5, 'paginas': 3, 'segundos': null, 'sem_medida': false},
+        for (var d = 0; d < 7; d++)
+          {
+            'dia': '2026-01-01',
+            'nivel': (w + d) % 5,
+            'paginas': 3,
+            'segundos': null,
+            'sem_medida': false,
+          },
       ],
   ],
   'resumo': [
@@ -25,59 +35,75 @@ Map<String, dynamic> _cal(String escala) => {
   'humores': [],
 };
 
-Estatisticas _est(String escala, {bool tempo = false}) => Estatisticas.fromJson({
-  'situacao': 'ok',
-  'meta': {'ano': 2026, 'alvo': 12, 'feitos': 2},
-  'paginas_e_livros': [
-    {'rotulo': 'Páginas lidas', 'valor': '290'},
-    {'rotulo': 'Livros terminados', 'valor': '2'},
-  ],
-  'paginas_por_semana': [
-    for (var i = 0; i < 12; i++) {'inicio': '2026-10-05', 'paginas': i * 3, 'rotulo': i == 0 ? 'out' : ''},
-  ],
-  'terminados': [
-    {'doc': 'c', 'titulo': 'Livro C', 'data': '2 dez 2026'},
-  ],
-  'humores': [
-    {'nome': 'reflective', 'emoji': '🪞', 'total': 2},
-  ],
-  'ritmo': null,
-  'generos': [
-    {'nome': 'Ficção', 'total': 2},
-  ],
-  'tempo': tempo
-      ? [
-          {'rotulo': 'Sequência atual', 'valor': '2 dias'},
-        ]
-      : null,
-  'calendario': _cal(escala),
-  'hora_do_dia': tempo
-      ? [
-          {'rotulo': 'Manhã', 'segundos': 3600, 'texto': '1 h'},
-        ]
-      : null,
-  'dia_da_semana': null,
-  'aparelhos': [],
-});
+Estatisticas _est(String escala, {bool tempo = false}) =>
+    Estatisticas.fromJson({
+      'situacao': 'ok',
+      'meta': {'ano': 2026, 'alvo': 12, 'feitos': 2},
+      'paginas_e_livros': [
+        {'rotulo': 'Páginas lidas', 'valor': '290'},
+        {'rotulo': 'Livros terminados', 'valor': '2'},
+      ],
+      'paginas_por_semana': [
+        for (var i = 0; i < 12; i++)
+          {
+            'inicio': '2026-10-05',
+            'paginas': i * 3,
+            'rotulo': i == 0 ? 'out' : '',
+          },
+      ],
+      'terminados': [
+        {'doc': 'c', 'titulo': 'Livro C', 'data': '2 dez 2026'},
+      ],
+      'humores': [
+        {'nome': 'reflective', 'emoji': '🪞', 'total': 2},
+      ],
+      'ritmo': null,
+      'generos': [
+        {'nome': 'Ficção', 'total': 2},
+      ],
+      'tempo': tempo
+          ? [
+              {'rotulo': 'Sequência atual', 'valor': '2 dias'},
+            ]
+          : null,
+      'calendario': _cal(escala),
+      'hora_do_dia': tempo
+          ? [
+              {'rotulo': 'Manhã', 'segundos': 3600, 'texto': '1 h'},
+            ]
+          : null,
+      'dia_da_semana': null,
+      'aparelhos': [],
+    });
 
 class _Metas extends EdicoesLivros {
   final feitas = <String>[];
   @override
-  Future<bool> meta(int ano, int? alvo) async => (feitas..add('meta $ano $alvo')).isNotEmpty;
+  Future<bool> meta(int ano, int? alvo) async =>
+      (feitas..add('meta $ano $alvo')).isNotEmpty;
 }
 
-const _card = CardCompartilhar(situacao: Situacao.ok, titulo: '2026 em livros', nome: '2026', numeros: [Bloco('páginas lidas', '60')]);
+const _card = CardCompartilhar(
+  situacao: Situacao.ok,
+  titulo: '2026 em livros',
+  nome: '2026',
+  numeros: [Bloco('páginas lidas', '60')],
+);
 
 void main() {
   testWidgets('compartilhar abre a folha com o período', (tester) async {
     final pedidos = <String>[];
-    await tester.pumpWidget(_app(EstatisticasView(
-      carregar: (e, v) async => _est(e),
-      carregarCompartilhar: (p, v) async {
-        pedidos.add('$p/$v');
-        return _card;
-      },
-    )));
+    await tester.pumpWidget(
+      _app(
+        EstatisticasView(
+          carregar: (e, v) async => _est(e),
+          carregarCompartilhar: (p, v) async {
+            pedidos.add('$p/$v');
+            return _card;
+          },
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Compartilhar estatísticas'));
     for (var i = 0; i < 10; i++) {
@@ -92,7 +118,9 @@ void main() {
 
   testWidgets('tocar na meta edita a meta do ano', (tester) async {
     final e = _Metas();
-    await tester.pumpWidget(_app(EstatisticasView(carregar: (es, v) async => _est(es), edicoes: e)));
+    await tester.pumpWidget(
+      _app(EstatisticasView(carregar: (es, v) async => _est(es), edicoes: e)),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('2 de 12 livros'));
     await tester.pumpAndSettle();
@@ -105,8 +133,13 @@ void main() {
 
   testWidgets('sem meta dá para definir uma', (tester) async {
     final e = _Metas();
-    final semMeta = Estatisticas(situacao: Situacao.ok, calendario: _est('ano').calendario);
-    await tester.pumpWidget(_app(EstatisticasView(carregar: (es, v) async => semMeta, edicoes: e)));
+    final semMeta = Estatisticas(
+      situacao: Situacao.ok,
+      calendario: _est('ano').calendario,
+    );
+    await tester.pumpWidget(
+      _app(EstatisticasView(carregar: (es, v) async => semMeta, edicoes: e)),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Definir meta'));
     await tester.pumpAndSettle();
@@ -118,9 +151,15 @@ void main() {
   });
 
   testWidgets('o calendário se compartilha como imagem', (tester) async {
-    await tester.pumpWidget(_app(EstatisticasView(carregar: (e, v) async => _est(e))));
+    await tester.pumpWidget(
+      _app(EstatisticasView(carregar: (e, v) async => _est(e))),
+    );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.byTooltip('Compartilhar dias de leitura'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      find.byTooltip('Compartilhar dias de leitura'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.ensureVisible(find.byTooltip('Compartilhar dias de leitura'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Compartilhar dias de leitura'));
@@ -129,32 +168,56 @@ void main() {
   });
 
   testWidgets('visão geral sem tempo medido', (tester) async {
-    await tester.pumpWidget(_app(EstatisticasView(carregar: (e, v) async => _est(e))));
+    await tester.pumpWidget(
+      _app(EstatisticasView(carregar: (e, v) async => _est(e))),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Como você lê'), findsOneWidget);
     expect(find.text('2 de 12 livros'), findsOneWidget);
     expect(find.text('290'), findsOneWidget);
     expect(find.text('Páginas por semana'), findsOneWidget);
     expect(find.text('Tempo de leitura'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Dias de leitura'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      find.text('Dias de leitura'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Meu último ano'), findsOneWidget);
   });
 
   testWidgets('com tempo medido aparece a seção de tempo', (tester) async {
-    await tester.pumpWidget(_app(EstatisticasView(carregar: (e, v) async => _est(e, tempo: true))));
+    await tester.pumpWidget(
+      _app(EstatisticasView(carregar: (e, v) async => _est(e, tempo: true))),
+    );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Tempo de leitura'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      find.text('Tempo de leitura'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Sequência atual'), findsOneWidget);
   });
 
-  testWidgets('trocar a escala do calendário pede de novo com a escala', (tester) async {
+  testWidgets('trocar a escala do calendário pede de novo com a escala', (
+    tester,
+  ) async {
     final pedidos = <String>[];
-    await tester.pumpWidget(_app(EstatisticasView(carregar: (e, v) async {
-      pedidos.add('$e/$v');
-      return _est(e);
-    })));
+    await tester.pumpWidget(
+      _app(
+        EstatisticasView(
+          carregar: (e, v) async {
+            pedidos.add('$e/$v');
+            return _est(e);
+          },
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Mês'), 300, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      find.text('Mês'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.ensureVisible(find.byTooltip('Período anterior'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mês'));
@@ -172,23 +235,33 @@ void main() {
       situacao: Situacao.ok,
       lendo: const [LivroResumo(doc: 'a', titulo: 'Livro A', percentual: 0.4)],
       dias: [
-        DiaDaLinha('2026-12-${20 - p}', 'dia $p', [Evento('a', 'Livro A', 'Leu 8 páginas · 38% a 42%', null, false)]),
+        DiaDaLinha('2026-12-${20 - p}', 'dia $p', [
+          Evento('a', 'Livro A', 'Leu 8 páginas · 38% a 42%', null, false),
+        ]),
       ],
       mais: p == 0,
     );
-    await tester.pumpWidget(_app(EstatisticasView(
-      carregar: (e, v) async => _est(e),
-      carregarLinha: (p) async {
-        paginas.add(p);
-        return linha(p);
-      },
-    )));
+    await tester.pumpWidget(
+      _app(
+        EstatisticasView(
+          carregar: (e, v) async => _est(e),
+          carregarLinha: (p) async {
+            paginas.add(p);
+            return linha(p);
+          },
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Linha do tempo'));
     await tester.pumpAndSettle();
     expect(find.text('1 lendo'), findsOneWidget);
     expect(find.text('dia 0'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Ver dias anteriores'), 200, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(
+      find.text('Ver dias anteriores'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Ver dias anteriores'));
     await tester.pumpAndSettle();
     expect(paginas, [0, 1]);
@@ -200,7 +273,9 @@ void main() {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    await tester.pumpWidget(_app(EstatisticasView(carregar: (e, v) async => _est(e, tempo: true))));
+    await tester.pumpWidget(
+      _app(EstatisticasView(carregar: (e, v) async => _est(e, tempo: true))),
+    );
     await tester.pumpAndSettle();
     final lista = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(find.text('Mês'), 300, scrollable: lista);
@@ -209,26 +284,63 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(escala));
       await tester.pumpAndSettle();
-      final ex = tester.takeException(); if (ex != null) debugPrint('ESCALA $escala: ${(ex as FlutterError).toStringDeep()}'); expect(ex, isNull);
+      final ex = tester.takeException();
+      if (ex != null)
+        debugPrint('ESCALA $escala: ${(ex as FlutterError).toStringDeep()}');
+      expect(ex, isNull);
     }
     await tester.fling(lista, const Offset(0, -3000), 3000);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('faixa: a primeira semana só leva o mês se o próximo não vem logo', (tester) async {
-    List<Celula> semana(DateTime seg) => [
-      for (var d = 0; d < 7; d++)
-        Celula(dia: seg.add(Duration(days: d)).toIso8601String().substring(0, 10), nivel: 0),
-    ];
-    Calendario cal(DateTime inicio) => Calendario(
-      escala: 'trimestre', voltar: 0, rotulo: '', tituloMao: '', resumo: const [], humores: const [],
-      semanas: [for (var w = 0; w < 13; w++) semana(inicio.add(Duration(days: 7 * w)))],
-    );
-    await tester.pumpWidget(_app(SingleChildScrollView(child: CalendarioLeitura(calendario: cal(DateTime(2025, 12, 22)), onEscala: (_) {}, onVoltar: (_) {}))));
-    expect(find.text('dez'), findsNothing);
-    expect(find.text('jan'), findsOneWidget);
-    await tester.pumpWidget(_app(SingleChildScrollView(child: CalendarioLeitura(calendario: cal(DateTime(2025, 12, 1)), onEscala: (_) {}, onVoltar: (_) {}))));
-    expect(find.text('dez'), findsOneWidget);
-  });
+  testWidgets(
+    'faixa: a primeira semana só leva o mês se o próximo não vem logo',
+    (tester) async {
+      List<Celula> semana(DateTime seg) => [
+        for (var d = 0; d < 7; d++)
+          Celula(
+            dia: seg.add(Duration(days: d)).toIso8601String().substring(0, 10),
+            nivel: 0,
+          ),
+      ];
+      Calendario cal(DateTime inicio) => Calendario(
+        escala: 'trimestre',
+        voltar: 0,
+        rotulo: '',
+        tituloMao: '',
+        resumo: const [],
+        humores: const [],
+        semanas: [
+          for (var w = 0; w < 13; w++)
+            semana(inicio.add(Duration(days: 7 * w))),
+        ],
+      );
+      await tester.pumpWidget(
+        _app(
+          SingleChildScrollView(
+            child: CalendarioLeitura(
+              calendario: cal(DateTime(2025, 12, 22)),
+              onEscala: (_) {},
+              onVoltar: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(find.text('dez'), findsNothing);
+      expect(find.text('jan'), findsOneWidget);
+      await tester.pumpWidget(
+        _app(
+          SingleChildScrollView(
+            child: CalendarioLeitura(
+              calendario: cal(DateTime(2025, 12, 1)),
+              onEscala: (_) {},
+              onVoltar: (_) {},
+            ),
+          ),
+        ),
+      );
+      expect(find.text('dez'), findsOneWidget);
+    },
+  );
 }

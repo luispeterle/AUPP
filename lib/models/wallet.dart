@@ -26,10 +26,8 @@ enum WalletKind {
 
   const WalletKind(this.label);
 
-  static WalletKind of(Object? name) => values.firstWhere(
-    (kind) => kind.name == name,
-    orElse: () => normal,
-  );
+  static WalletKind of(Object? name) =>
+      values.firstWhere((kind) => kind.name == name, orElse: () => normal);
 }
 
 class Wallet extends Model {
@@ -52,8 +50,6 @@ class Wallet extends Model {
   int sortOrder;
   double? balance; // computed, not stored in DB
 
-  static const toInvestName = 'Investir';
-
   /// What this wallet is for, see [WalletKind].
   WalletKind kind;
 
@@ -64,7 +60,6 @@ class Wallet extends Model {
   bool get isInvestmentReserve => kind == WalletKind.toInvest;
   bool get isEmergencyReserve => kind == WalletKind.emergency;
   bool get isOpportunityReserve => kind == WalletKind.opportunity;
-
 
   Wallet(
     this.name, {
@@ -119,8 +114,9 @@ class Wallet extends Model {
 
   static Wallet fromMap(Map<String, dynamic> map) {
     final serializedColor = map['color'] as String?;
-    final isDefault =
-        map['is_default'] != null ? (map['is_default'] as int) == 1 : false;
+    final isDefault = map['is_default'] != null
+        ? (map['is_default'] as int) == 1
+        : false;
     final isPredefined = map['is_predefined'] != null
         ? (map['is_predefined'] as int) == 1
         : false;
@@ -132,8 +128,9 @@ class Wallet extends Model {
       color = Colors.green[300];
     }
 
-    final isArchived =
-        map['is_archived'] != null ? (map['is_archived'] as int) == 1 : false;
+    final isArchived = map['is_archived'] != null
+        ? (map['is_archived'] as int) == 1
+        : false;
     final sortOrder = (map['sort_order'] as int?) ?? 0;
     final initialAmount = (map['initial_amount'] as num?)?.toDouble() ?? 0.0;
     // balance is a computed column returned by SQL queries, not stored directly

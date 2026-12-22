@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/services/database/data-changes.dart';
 import 'package:aupp/services/logger.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
@@ -91,7 +91,7 @@ class CryptoQuoteService {
         DateTime.now().millisecondsSinceEpoch,
       );
       // Screens that show balances reload on database changes.
-      SqliteDatabase.dataChangeNotifier.value++;
+      DataChanges.notifier.value++;
       _logger.info('Crypto quotes in BRL: $prices');
       return true;
     } catch (e, st) {

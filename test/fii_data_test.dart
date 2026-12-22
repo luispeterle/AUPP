@@ -107,7 +107,11 @@ void main() {
     expect(funds[_other]!.kind, FiiKind.paper);
     // Only the newest quarter, the most of the revenue first.
     expect(fund.quarter, DateTime(2025, 12, 31));
-    expect(fund.properties.map((p) => p.name), ['Galpão A', 'Galpão B', 'Terreno C']);
+    expect(fund.properties.map((p) => p.name), [
+      'Galpão A',
+      'Galpão B',
+      'Terreno C',
+    ]);
     // By area, the land left out.
     expect(fund.vacancy, closeTo(400 / 4000, 1e-9));
     expect(fund.rentedCount, 2);
@@ -131,7 +135,9 @@ void main() {
       plainFundName('KINEA UNIQUE HY CDI FII RESPONSABILIDADE LIMITADA'),
     );
     expect(
-      plainFundName('PATRIA SECURITIES FUNDO DE INVESTIMENTO IMOBILIÁRIO - RESPONSABILIDADE  LIMITADA'),
+      plainFundName(
+        'PATRIA SECURITIES FUNDO DE INVESTIMENTO IMOBILIÁRIO - RESPONSABILIDADE  LIMITADA',
+      ),
       'PATRIA SECURITIES',
     );
   });
@@ -151,8 +157,17 @@ void main() {
   test('a ticker finds its fund by the ISIN, or by brapi\'s name', () {
     FiiStore.instance.setForTest(_parse().values);
     B3Market.funds.setForTest([
-      const MarketRow(ticker: 'TSTR11', name: 'FUNDO TESTE RENDA', price: 99, volume: 1000),
-      const MarketRow(ticker: 'OUTR11', name: 'OUTRO EXEMPLO FUNDO DE INVESTIMENTO IMOBILIÁRIO', price: 9),
+      const MarketRow(
+        ticker: 'TSTR11',
+        name: 'FUNDO TESTE RENDA',
+        price: 99,
+        volume: 1000,
+      ),
+      const MarketRow(
+        ticker: 'OUTR11',
+        name: 'OUTRO EXEMPLO FUNDO DE INVESTIMENTO IMOBILIÁRIO',
+        price: 9,
+      ),
     ]);
     expect(FiiStore.instance.byTicker('TSTR11')!.cnpj, _cnpj);
     expect(FiiStore.instance.byTicker('OUTR11')!.cnpj, _other);
@@ -166,7 +181,12 @@ void main() {
   testWidgets('the Ficha and Comparar of a fund lay out', (tester) async {
     FiiStore.instance.setForTest(_parse().values);
     B3Market.funds.setForTest([
-      const MarketRow(ticker: 'TSTR11', name: 'FUNDO TESTE RENDA', price: 99, volume: 1000),
+      const MarketRow(
+        ticker: 'TSTR11',
+        name: 'FUNDO TESTE RENDA',
+        price: 99,
+        volume: 1000,
+      ),
       const MarketRow(ticker: 'OUTR11', name: 'OUTRO EXEMPLO', price: 9),
     ]);
     for (final size in const [Size(1400, 1000), Size(400, 900)]) {

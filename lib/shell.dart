@@ -371,7 +371,6 @@ class ShellState extends State<Shell> {
       // The data, the Dinzo and the recurrences are the home server's work.
       SyncExtensions.runAll();
       await SyncExtensions.whenIdle();
-      InvestmentsCache.resumePending();
     } catch (e, st) {
       Logger.withContext('Shell').handle(e, st, 'A sync failed');
     }

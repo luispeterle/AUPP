@@ -9,7 +9,9 @@ import 'package:zxing2/qrcode.dart';
 /// A made-up bank boleto: the check digit (position 5) found by trying.
 String bankBarcode() {
   const before = '0019';
-  const after = '1234000015075' '00000023456789000123456178';
+  const after =
+      '1234000015075'
+      '00000023456789000123456178';
   for (var dv = 0; dv < 10; dv++) {
     final code = '$before$dv$after';
     if (PixCode.isBoletoBarcode(code)) return code;
@@ -63,7 +65,8 @@ void main() {
     final bank = bankBarcode();
     expect(PixCode.isBoletoBarcode(bank), isTrue);
     // One digit off fails it.
-    final wrong = '${bank.substring(0, 20)}'
+    final wrong =
+        '${bank.substring(0, 20)}'
         '${(int.parse(bank[20]) + 1) % 10}${bank.substring(21)}';
     expect(PixCode.isBoletoBarcode(wrong), isFalse);
     expect(PixCode.isBoletoBarcode('1234'), isFalse);
@@ -104,7 +107,8 @@ void main() {
 
   test('a barcode with a wrong check digit is not read', () {
     final code = bankBarcode();
-    final wrong = '${code.substring(0, 4)}${(int.parse(code[4]) + 1) % 10}'
+    final wrong =
+        '${code.substring(0, 4)}${(int.parse(code[4]) + 1) % 10}'
         '${code.substring(5)}';
     final (gray, width, height) = barcodeImage(wrong);
     expect(ItfReader.read(gray, width, height), isEmpty);
@@ -119,7 +123,8 @@ void main() {
     final qrSize = matrix.width * scale + 2 * margin;
     final width = barsWidth > qrSize ? barsWidth : qrSize;
     final height = qrSize + barsHeight;
-    final rgba = Uint8List(width * height * 4)..fillRange(0, width * height * 4, 255);
+    final rgba = Uint8List(width * height * 4)
+      ..fillRange(0, width * height * 4, 255);
     void set(int x, int y, int v) {
       final i = (y * width + x) * 4;
       rgba[i] = rgba[i + 1] = rgba[i + 2] = v;
@@ -145,8 +150,10 @@ void main() {
   test('only a whole Pix copia-e-cola is taken', () {
     final pix = PixCode.build(key: 'teste@exemplo.com');
     expect(PaymentCodeReader.isPixPayload(pix), isTrue);
-    expect(PaymentCodeReader.isPixPayload('${pix.substring(0, 20)}0000'),
-        isFalse);
+    expect(
+      PaymentCodeReader.isPixPayload('${pix.substring(0, 20)}0000'),
+      isFalse,
+    );
     expect(PaymentCodeReader.isPixPayload('https://exemplo.com'), isFalse);
   });
 }

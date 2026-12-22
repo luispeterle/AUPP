@@ -255,7 +255,7 @@ mod testes {
     use tokio_tungstenite::tungstenite::Message;
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
-    use crate::acesso::{PedidoLogin, sha256_hex};
+    use crate::acesso::{sha256_hex, teste};
     use crate::bancos::teste::banco_vazio;
     use crate::{Estado, servir};
 
@@ -272,16 +272,10 @@ mod testes {
         let dir = tempfile::tempdir().unwrap();
         banco_vazio(dir.path(), "eu");
         banco_vazio(dir.path(), "p-outro");
-        let usuarios = json!({"teste": {"auth": sha256_hex("abc"), "scopes": ["eu"]}});
+        let usuarios = json!({"teste": {"auth": teste::hash("teste", "abc"), "scopes": ["eu"]}});
         std::fs::write(dir.path().join("usuarios.json"), usuarios.to_string()).unwrap();
         let estado = Arc::new(Estado::abrir(dir.path()).unwrap());
-        let pedido = PedidoLogin {
-            user: Some("teste".into()),
-            auth: Some("abc".into()),
-            device: Some("app".into()),
-            password: None,
-        };
-        let token = estado.acesso.login(&pedido, "127.0.0.1").unwrap().token;
+        let token = estado.acesso.login(&teste::pedido("teste", "abc"), "127.0.0.1").unwrap().token;
         let ouvinte = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}/v1/ws", ouvinte.local_addr().unwrap());
         tokio::spawn(servir(ouvinte, estado.clone()));
@@ -300,19 +294,11 @@ mod testes {
         let dir = tempfile::tempdir().unwrap();
         banco_vazio(dir.path(), "eu");
         banco_vazio(dir.path(), "p-outro");
-        let usuarios = json!({"teste": {"auth": sha256_hex("abc"), "scopes": ["eu", "p-outro"]},
-                              "outra": {"auth": sha256_hex("xyz"), "scopes": ["p-outro"], "nome": "Outra"}});
+        let usuarios = json!({"teste": {"auth": teste::hash("teste", "abc"), "scopes": ["eu", "p-outro"]},
+                              "outra": {"auth": teste::hash("outra", "xyz"), "scopes": ["p-outro"], "nome": "Outra"}});
         std::fs::write(dir.path().join("usuarios.json"), usuarios.to_string()).unwrap();
         let estado = Arc::new(Estado::abrir(dir.path()).unwrap());
-        let entrar = |user: &str, auth: &str| {
-            let pedido = PedidoLogin {
-                user: Some(user.into()),
-                auth: Some(auth.into()),
-                device: Some("app".into()),
-                password: None,
-            };
-            estado.acesso.login(&pedido, "127.0.0.1").unwrap().token
-        };
+        let entrar = |user: &str, senha: &str| estado.acesso.login(&teste::pedido(user, senha), "127.0.0.1").unwrap().token;
         let (teste, outra) = (entrar("teste", "abc"), entrar("outra", "xyz"));
         let ouvinte = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("ws://{}/v1/ws", ouvinte.local_addr().unwrap());

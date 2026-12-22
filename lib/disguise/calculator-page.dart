@@ -20,8 +20,6 @@ class CalcColors {
   static const functionKey = Color(0xFFF5C842);
   static const operatorKey = Color(0xFF2E2300);
   static const operatorText = Color(0xFFFFD65B);
-  static const accent = Color(0xFFE09A00);
-
   static ThemeData theme(BuildContext context) {
     final base = Theme.of(context);
     return base.copyWith(
@@ -54,14 +52,17 @@ class _TapeEntry {
 
   _TapeEntry(this.expr, this.result, this.at);
 
-  Map<String, dynamic> toJson() =>
-      {'e': expr, 'r': result, 't': at.millisecondsSinceEpoch};
+  Map<String, dynamic> toJson() => {
+    'e': expr,
+    'r': result,
+    't': at.millisecondsSinceEpoch,
+  };
 
   static _TapeEntry fromJson(Map<String, dynamic> j) => _TapeEntry(
-        j['e'] as String,
-        (j['r'] as num).toDouble(),
-        DateTime.fromMillisecondsSinceEpoch(j['t'] as int),
-      );
+    j['e'] as String,
+    (j['r'] as num).toDouble(),
+    DateTime.fromMillisecondsSinceEpoch(j['t'] as int),
+  );
 }
 
 /// Adding-machine style calculator: every "=" goes to a paper tape that can
@@ -99,8 +100,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
 
   List<_TapeEntry> _loadTape() {
     try {
-      final raw =
-          ServiceConfig.sharedPreferences?.getString(PreferencesKeys.calcTape);
+      final raw = ServiceConfig.sharedPreferences?.getString(
+        PreferencesKeys.calcTape,
+      );
       if (raw == null) return [];
       return (jsonDecode(raw) as List)
           .map((e) => _TapeEntry.fromJson(e as Map<String, dynamic>))
@@ -149,8 +151,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
       }
       if (_showingResult) {
         _showingResult = false;
-        final continues = CalcEngine.operators.contains(key) ||
-            key == CalcEngine.percent;
+        final continues =
+            CalcEngine.operators.contains(key) || key == CalcEngine.percent;
         _expr = continues && _lastResult != null
             ? CalcEngine.toInput(_lastResult!)
             : '';
@@ -168,8 +170,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
       }
       return;
     }
-    final hasOperation =
-        RegExp(r'[0-9,][+−×÷%]|%').hasMatch(_expr.replaceFirst(RegExp(r'^−'), ''));
+    final hasOperation = RegExp(r'[0-9,][+−×÷%]|%')
+        .hasMatch(_expr.replaceFirst(RegExp(r'^−'), ''));
     if (hasOperation) {
       _tape.add(_TapeEntry(CalcEngine.display(_expr), result, DateTime.now()));
       _saveTape();
@@ -228,8 +230,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
               onTap: () => Navigator.pop(context, 'split'),
             ),
             ListTile(
-              leading:
-                  const Icon(Icons.delete_outline, color: CalcColors.ink),
+              leading: const Icon(Icons.delete_outline, color: CalcColors.ink),
               title: const Text('Apagar da fita'),
               onTap: () => Navigator.pop(context, 'delete'),
             ),
@@ -241,7 +242,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
     switch (action) {
       case 'copy':
         await Clipboard.setData(
-            ClipboardData(text: CalcEngine.format(entry.result)));
+          ClipboardData(text: CalcEngine.format(entry.result)),
+        );
         break;
       case 'split':
         _openSplit(entry.result);
@@ -286,7 +288,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
     final v = value ?? _currentValue;
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => SplitBillPage(initialTotal: v != null && v > 0 ? v : null),
+        builder: (_) =>
+            SplitBillPage(initialTotal: v != null && v > 0 ? v : null),
       ),
     );
   }
@@ -344,8 +347,11 @@ class _CalculatorPageState extends State<CalculatorPage> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.groups_outlined,
-                        size: 18, color: CalcColors.operatorText),
+                    Icon(
+                      Icons.groups_outlined,
+                      size: 18,
+                      color: CalcColors.operatorText,
+                    ),
                     SizedBox(width: 6),
                     Text(
                       'Racha conta',
@@ -384,7 +390,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
         ? '= ${CalcEngine.format(_lastResult ?? 0)}'
         : (_expr.isEmpty ? '0' : CalcEngine.display(_expr));
     final preview = _showingResult ? null : CalcEngine.evaluate(_expr);
-    final showPreview = preview != null &&
+    final showPreview =
+        preview != null &&
         RegExp(r'[+−×÷%]').hasMatch(_expr.replaceFirst(RegExp(r'^−'), ''));
 
     return Container(
@@ -425,7 +432,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
                       final index = _tape.length - 1 - i;
                       final entry = _tape[index];
                       final previous = index > 0 ? _tape[index - 1] : null;
-                      final newDay = previous == null ||
+                      final newDay =
+                          previous == null ||
                           !DateUtils.isSameDay(previous.at, entry.at);
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -490,8 +498,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
     final label = day == today
         ? 'Hoje'
         : day == today.subtract(const Duration(days: 1))
-            ? 'Ontem'
-            : DateFormat('dd/MM/yyyy').format(at);
+        ? 'Ontem'
+        : DateFormat('dd/MM/yyyy').format(at);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 2),
       child: Text(
@@ -514,8 +522,9 @@ class _CalculatorPageState extends State<CalculatorPage> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(20, 6, 20, 6),
         decoration: const BoxDecoration(
-          border:
-              Border(bottom: BorderSide(color: CalcColors.paperLine, width: 1)),
+          border: Border(
+            bottom: BorderSide(color: CalcColors.paperLine, width: 1),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -557,11 +566,7 @@ class _CalculatorPageState extends State<CalculatorPage> {
       child: Column(
         children: [
           for (final row in rows)
-            Row(
-              children: [
-                for (final key in row) Expanded(child: _key(key)),
-              ],
-            ),
+            Row(children: [for (final key in row) Expanded(child: _key(key))]),
         ],
       ),
     );
@@ -573,8 +578,8 @@ class _CalculatorPageState extends State<CalculatorPage> {
     final bg = isOperator
         ? CalcColors.operatorKey
         : isFunction
-            ? CalcColors.functionKey
-            : CalcColors.digitKey;
+        ? CalcColors.functionKey
+        : CalcColors.digitKey;
     final fg = isOperator ? CalcColors.operatorText : CalcColors.ink;
     final child = key == '⌫'
         ? Icon(Icons.backspace_outlined, color: fg, size: 24)

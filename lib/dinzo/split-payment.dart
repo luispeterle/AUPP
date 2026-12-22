@@ -30,7 +30,7 @@ class SplitPayment {
       (r.value ?? 0) < 0;
 
   static Future<Record?> partOf(Record purchase) async {
-    final db = await spaceSqlDatabase();
+    final db = ApiSql.current;
     final rows = await db.query(
       'records',
       columns: ['id'],

@@ -1,12 +1,10 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/people/spaces.dart';
-import 'package:aupp/services/local-blobs.dart';
 import 'package:aupp/services/logger.dart';
 
-/// One sync, as written to the history file.
+/// One sync of the history.
 class DinzoSyncLogEntry {
   final DateTime at;
 
@@ -73,19 +71,12 @@ class DinzoSyncLogEntry {
   }
 }
 
-/// History of Dinzo syncs in a JSON-lines file that survives restarts
-/// (the in-app Talker log is memory only), so a wrong import can be traced
-/// back. Lives outside the backup.
+/// The history of the Dinzo syncs: the home server's (`trabalho.registro`).
 class DinzoSyncLog {
   static final _logger = Logger.withClass(DinzoSyncLog);
 
-  /// Oldest entries are dropped beyond this size.
-  static const int maxBytes = 2 * 1024 * 1024;
-
-  static Future<BlobFile> _file() async =>
-      const BlobFile('dinzo_sync_log.jsonl');
-
-  static Future<void> add(DinzoSyncLogEntry entry) async {
+  /// A sync made on this device (an extension's), in the app's log.
+  static void add(DinzoSyncLogEntry entry) {
     _logger.info(
       'Sync ${entry.trigger}/${entry.mode} ${entry.outcome}: ${entry.summary}',
     );
@@ -95,76 +86,26 @@ class DinzoSyncLog {
     for (final item in entry.items) {
       _logger.info(item);
     }
-    try {
-      final file = await _file();
-      await file.writeAsString(
-        '${jsonEncode(entry.toJson())}\n',
-        mode: FileMode.append,
-        flush: true,
-      );
-      if (await file.length() > maxBytes) {
-        final lines = await file.readAsLines();
-        final kept = <String>[];
-        var size = 0;
-        for (final line in lines.reversed) {
-          size += line.length + 1;
-          if (size > maxBytes ~/ 2) break;
-          kept.add(line);
-        }
-        await file.writeAsString('${kept.reversed.join('\n')}\n', flush: true);
-      }
-    } catch (e, st) {
-      _logger.handle(e, st, 'Could not write the sync history');
-    }
   }
 
-  /// Newest first: with the home server, its syncs.
+  /// Newest first.
   static Future<List<DinzoSyncLogEntry>> read() async {
-    final client = ApiClient.instance;
-    if (client != null) {
-      try {
-        final rows = await client.call(
-          Spaces.active,
-          'trabalho.registro',
-          const {'quantos': 100},
-        );
-        return [
-          for (final r in rows as List? ?? const [])
-            if (r is Map) DinzoSyncLogEntry.fromServer(r),
-        ];
-      } catch (e, st) {
-        _logger.handle(e, st, 'Could not read the server sync history');
-        return [];
-      }
-    }
     try {
-      final file = await _file();
-      if (!await file.exists()) return [];
-      final entries = <DinzoSyncLogEntry>[];
-      for (final line in await file.readAsLines()) {
-        if (line.trim().isEmpty) continue;
-        try {
-          entries.add(
-            DinzoSyncLogEntry.fromJson(
-              jsonDecode(line) as Map<String, dynamic>,
-            ),
-          );
-        } catch (_) {
-          // A torn line from a crash mid-write: skip it.
-        }
-      }
-      return entries.reversed.toList();
+      final rows = await ApiClient.instance!.call(
+        Spaces.active,
+        'trabalho.registro',
+        const {'quantos': 100},
+      );
+      return [
+        for (final r in rows as List? ?? const [])
+          if (r is Map) DinzoSyncLogEntry.fromServer(r),
+      ];
     } catch (e, st) {
-      _logger.handle(e, st, 'Could not read the sync history');
+      _logger.handle(e, st, 'Could not read the server sync history');
       return [];
     }
   }
 
-  static Future<String> rawText() async {
-    if (ApiClient.instance != null) {
-      return [for (final e in await read()) jsonEncode(e.toJson())].join('\n');
-    }
-    final file = await _file();
-    return await file.exists() ? file.readAsString() : '';
-  }
+  static Future<String> rawText() async =>
+      [for (final e in await read()) jsonEncode(e.toJson())].join('\n');
 }

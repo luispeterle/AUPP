@@ -18,18 +18,6 @@ class BrapiApi {
   /// for several quotes at once and the limit lasts a second.
   static const _shortWait = Duration(seconds: 5);
 
-  static String? get key =>
-      ServiceConfig.sharedPreferences?.getString(PreferencesKeys.brapiApiKey);
-
-  static Future<void> setKey(String? key) async {
-    final prefs = ServiceConfig.sharedPreferences!;
-    if (key == null || key.trim().isEmpty) {
-      await prefs.remove(PreferencesKeys.brapiApiKey);
-    } else {
-      await prefs.setString(PreferencesKeys.brapiApiKey, key.trim());
-    }
-  }
-
   /// A GET on /api/v2. The body is null when it is not JSON or nothing was sent.
   static Future<({int status, Map<String, dynamic>? body})> get(
     http.Client client,
@@ -43,12 +31,9 @@ class BrapiApi {
       if (left > _shortWait) return (status: 429, body: null);
       if (left > Duration.zero) await Future<void>.delayed(left);
     }
-    final token = key;
+    // The key goes in on the server that relays it (RelayClient).
     final response = await client
-        .get(
-          Uri.https('brapi.dev', '/api/v2/$path', query),
-          headers: {if (token != null) 'Authorization': 'Bearer $token'},
-        )
+        .get(Uri.https('brapi.dev', '/api/v2/$path', query))
         .timeout(const Duration(seconds: 15));
     if (response.statusCode == 401) {
       _logger.warning('Key missing or invalid');

@@ -1,5 +1,6 @@
 // The person button: which accounts the Extrato shows, and the companies.
 import 'package:aupp/accounts/money-accounts.dart';
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/models/record.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
@@ -17,6 +18,7 @@ void main() {
   Future<void> start(Map<String, Object> values) async {
     SharedPreferences.setMockInitialValues(values);
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    SpacePrefs.inMemoryForTesting(values);
   }
 
   test('the account is the bank tag, or none', () {
@@ -73,10 +75,9 @@ void main() {
 
   test('a broken saved value falls back to the default', () async {
     await start({PreferencesKeys.companies: 'not json'});
-    expect(
-      MoneyAccounts.companies(known: ['Nubank PJ']).single.banks,
-      ['Nubank PJ'],
-    );
+    expect(MoneyAccounts.companies(known: ['Nubank PJ']).single.banks, [
+      'Nubank PJ',
+    ]);
   });
 
   group('transfers between own accounts', () {
@@ -90,17 +91,19 @@ void main() {
 
     final out = move(-900, 'Nubank PJ', 4);
     final into = move(900, 'C6', 5);
-    final client = Record(1200, 'Cliente', null, DateTime.utc(2026, 5, 3),
-        tags: {'Nubank PJ'});
+    final client = Record(
+      1200,
+      'Cliente',
+      null,
+      DateTime.utc(2026, 5, 3),
+      tags: {'Nubank PJ'},
+    );
 
     test('the two sides pair up, a day apart at most', () {
       final pairs = MoneyAccounts.transferPairs([out, into, client]);
       expect(pairs[out], same(into));
       expect(pairs[into], same(out));
-      expect(
-        MoneyAccounts.transferPairs([out, move(900, 'C6', 7)]),
-        isEmpty,
-      );
+      expect(MoneyAccounts.transferPairs([out, move(900, 'C6', 7)]), isEmpty);
     });
 
     test('everything on: both sides cancel out and stay off', () async {

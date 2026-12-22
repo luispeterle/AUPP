@@ -1,6 +1,7 @@
 // What each bank holds as everyday money is chosen person by person: her
 // Nubank does not follow his (made-up people and banks).
 import 'package:aupp/dinzo/daily-money.dart';
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/dinzo/dinzo-taxes.dart';
 import 'package:aupp/people/people.dart';
@@ -32,11 +33,18 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    SpacePrefs.inMemoryForTesting();
     ConnectionsCache.use([
-      const DinzoConnection(id: 'c1', connectorName: 'Nubank',
-          accountIds: ['a1']),
-      const DinzoConnection(id: 'c2', connectorName: 'Nubank',
-          accountIds: ['a2']),
+      const DinzoConnection(
+        id: 'c1',
+        connectorName: 'Nubank',
+        accountIds: ['a1'],
+      ),
+      const DinzoConnection(
+        id: 'c2',
+        connectorName: 'Nubank',
+        accountIds: ['a2'],
+      ),
     ]);
     ana = await People.add('Ana');
     await People.setConnectionOwner('c2', ana.id);

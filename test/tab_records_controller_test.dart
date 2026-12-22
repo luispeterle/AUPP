@@ -11,7 +11,7 @@ import 'package:aupp/models/wallet.dart';
 import 'package:aupp/records/controllers/tab_records_controller.dart';
 import 'package:aupp/records/iof-link.dart';
 import 'package:aupp/services/database/database-interface.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/api/api-sql.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -46,8 +46,7 @@ void main() {
 
   setUp(() async {
     // Initialize shared preferences with defaults
-    SharedPreferences.setMockInitialValues({
-    });
+    SharedPreferences.setMockInitialValues({});
     sharedPreferences = await SharedPreferences.getInstance();
     ServiceConfig.sharedPreferences = sharedPreferences;
 
@@ -140,22 +139,25 @@ void main() {
   });
 
   group('shiftMonthWeekYear', () {
-    test('going ahead shows the upcoming items, going back leaves them', () async {
-      controller.customIntervalFrom = DateTime(2025, 12, 1);
-      controller.customIntervalTo = getEndOfMonth(2025, 12);
-      TabRecordsController.showUpcoming = false;
+    test(
+      'going ahead shows the upcoming items, going back leaves them',
+      () async {
+        controller.customIntervalFrom = DateTime(2025, 12, 1);
+        controller.customIntervalTo = getEndOfMonth(2025, 12);
+        TabRecordsController.showUpcoming = false;
 
-      await controller.shiftInterval(-1);
-      expect(TabRecordsController.showUpcoming, isFalse);
+        await controller.shiftInterval(-1);
+        expect(TabRecordsController.showUpcoming, isFalse);
 
-      await controller.shiftInterval(1);
-      expect(TabRecordsController.showUpcoming, isTrue);
+        await controller.shiftInterval(1);
+        expect(TabRecordsController.showUpcoming, isTrue);
 
-      // Back again: stays on.
-      await controller.shiftInterval(-1);
-      expect(TabRecordsController.showUpcoming, isTrue);
-      TabRecordsController.showUpcoming = false;
-    });
+        // Back again: stays on.
+        await controller.shiftInterval(-1);
+        expect(TabRecordsController.showUpcoming, isTrue);
+        TabRecordsController.showUpcoming = false;
+      },
+    );
 
     test('should shift month forward by 1 with custom interval set to a full month', () async {
       // Setup: Custom interval is January 2025
@@ -189,12 +191,6 @@ void main() {
       expect(controller.customIntervalTo!.month, 2);
       expect(controller.customIntervalTo!.day, 28);
     });
-
-
-
-
-
-
 
     test('should update backgroundImageIndex to the new month', () async {
       // Setup: Custom interval is January
@@ -248,9 +244,6 @@ void main() {
       expect(controller.customIntervalTo!.year, 2024);
       expect(controller.customIntervalTo!.month, 12);
     });
-
-
-
   });
 
   group('_applyTransferAwareWalletFilter', () {
@@ -434,8 +427,12 @@ void main() {
 
     test('hides only what comes after today, past unlinked ones stay', () {
       final today = DateTime(2026, 11, 17);
-      final stored = Record(-5, 'Mercado', testCategory,
-          DateTime.utc(2026, 11, 20, 12));
+      final stored = Record(
+        -5,
+        'Mercado',
+        testCategory,
+        DateTime.utc(2026, 11, 20, 12),
+      );
       // Vienna is UTC+1: 21:00 of the 17th, then 00:30 of the 18th.
       final listed = TabRecordsController.withoutUpcoming([
         occurrence('Aluguel', DateTime.utc(2026, 11, 5, 12)),
@@ -526,9 +523,7 @@ void main() {
       double value,
       DateTime datetime,
     ) async {
-      final sqliteDb = SqliteDatabase.instance;
-      final rawDb = (await sqliteDb.database)!;
-      await rawDb.rawInsert(
+      await ApiSql.current.rawInsert(
         """
         INSERT INTO records (title, value, datetime, timezone, category_name, category_type, wallet_id)
         VALUES ('Record', ?, ?, 'UTC', ?, ?, ?)
@@ -542,7 +537,6 @@ void main() {
         ],
       );
     }
-
 
     test('the current month shows the balance at its end, including same-month records dated after today', () async {
       final walletId = await database.addWallet(
@@ -563,55 +557,66 @@ void main() {
       controller.updateCustomInterval(periodFrom, periodTo, 'This Month');
       await controller.updateRecurrentRecordsAndFetchRecords();
 
-      expect(controller.balanceAsOfDate, isNotNull);
       final wallet = controller.allWallets.firstWhere((w) => w.id == walletId);
       // balance = initial(100) + record(-40) = 60: the record isn't excluded
       // just because it's dated a day after "now".
       expect(wallet.balance, closeTo(60.0, 0.001));
     });
 
-    test('a future month counts the planned records of the months before it', () async {
-      final walletId = await database.addWallet(
-        Wallet('Test Wallet', initialAmount: 100.0),
-      );
-      final boxId = await database.addWallet(
-        Wallet('Box', initialAmount: 0.0),
-      );
-      final now = DateTime.now();
-      final firstPlanned = DateTime(now.year, now.month + 1, 10, 12);
-      await database.addRecurrentRecordPattern(RecurrentRecordPattern(
-        -50.0,
-        'Rent',
-        testCategory2,
-        firstPlanned.toUtc(),
-        RecurrentPeriod.EveryMonth,
-        walletId: walletId,
-      ));
-      await database.addRecurrentRecordPattern(RecurrentRecordPattern(
-        -20.0,
-        'To the box',
-        null,
-        firstPlanned.toUtc(),
-        RecurrentPeriod.EveryMonth,
-        walletId: walletId,
-        transferWalletId: boxId,
-      ));
+    test(
+      'a future month counts the planned records of the months before it',
+      () async {
+        final walletId = await database.addWallet(
+          Wallet('Test Wallet', initialAmount: 100.0),
+        );
+        final boxId = await database.addWallet(
+          Wallet('Box', initialAmount: 0.0),
+        );
+        final now = DateTime.now();
+        final firstPlanned = DateTime(now.year, now.month + 1, 10, 12);
+        await database.addRecurrentRecordPattern(
+          RecurrentRecordPattern(
+            -50.0,
+            'Rent',
+            testCategory2,
+            firstPlanned.toUtc(),
+            RecurrentPeriod.EveryMonth,
+            walletId: walletId,
+          ),
+        );
+        await database.addRecurrentRecordPattern(
+          RecurrentRecordPattern(
+            -20.0,
+            'To the box',
+            null,
+            firstPlanned.toUtc(),
+            RecurrentPeriod.EveryMonth,
+            walletId: walletId,
+            transferWalletId: boxId,
+          ),
+        );
 
-      final periodFrom = DateTime(now.year, now.month + 3, 1);
-      final periodTo = getEndOfMonth(periodFrom.year, periodFrom.month);
-      // Stored, but dated after the viewed month.
-      await _insertRecord(walletId, -1000.0, periodTo.add(const Duration(days: 5)));
+        final periodFrom = DateTime(now.year, now.month + 3, 1);
+        final periodTo = getEndOfMonth(periodFrom.year, periodFrom.month);
+        // Stored, but dated after the viewed month.
+        await _insertRecord(
+          walletId,
+          -1000.0,
+          periodTo.add(const Duration(days: 5)),
+        );
 
-      controller.updateCustomInterval(periodFrom, periodTo, 'In 3 months');
-      await controller.updateRecurrentRecordsAndFetchRecords();
+        controller.updateCustomInterval(periodFrom, periodTo, 'In 3 months');
+        await controller.updateRecurrentRecordsAndFetchRecords();
 
-      final wallet = controller.allWallets.firstWhere((w) => w.id == walletId);
-      final box = controller.allWallets.firstWhere((w) => w.id == boxId);
-      // 3 months of rent and transfers (next month up to the viewed one).
-      expect(wallet.balance, closeTo(100.0 - 3 * 70.0, 0.001));
-      expect(box.balance, closeTo(3 * 20.0, 0.001));
-    });
-
+        final wallet = controller.allWallets.firstWhere(
+          (w) => w.id == walletId,
+        );
+        final box = controller.allWallets.firstWhere((w) => w.id == boxId);
+        // 3 months of rent and transfers (next month up to the viewed one).
+        expect(wallet.balance, closeTo(100.0 - 3 * 70.0, 0.001));
+        expect(box.balance, closeTo(3 * 20.0, 0.001));
+      },
+    );
 
     test('a future month counts every scheduled occurrence up to its end, not only its own', () async {
       final walletId = await database.addWallet(
@@ -619,18 +624,24 @@ void main() {
       );
       final now = DateTime.now();
       // Monthly -100 from the 15th of next month on.
-      await database.addRecurrentRecordPattern(RecurrentRecordPattern(
-        -100.0,
-        'Rent',
-        testCategory2,
-        DateTime(now.year, now.month + 1, 15).toUtc(),
-        RecurrentPeriod.EveryMonth,
-        walletId: walletId));
+      await database.addRecurrentRecordPattern(
+        RecurrentRecordPattern(
+          -100.0,
+          'Rent',
+          testCategory2,
+          DateTime(now.year, now.month + 1, 15).toUtc(),
+          RecurrentPeriod.EveryMonth,
+          walletId: walletId,
+        ),
+      );
 
       Future<double?> balanceOf(int monthsAhead) async {
         final from = DateTime(now.year, now.month + monthsAhead, 1);
         controller.updateCustomInterval(
-            from, getEndOfMonth(from.year, from.month), 'Month');
+          from,
+          getEndOfMonth(from.year, from.month),
+          'Month',
+        );
         await controller.updateRecurrentRecordsAndFetchRecords();
         return controller.allWallets
             .firstWhere((w) => w.id == walletId)

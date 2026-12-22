@@ -53,29 +53,32 @@ void main() {
       p.title,
   ];
 
-  test('a one-off payment linked to what paid it is not created again',
-      () async {
-    final db = ServiceConfig.database;
-    await FiscalEstimates.refresh();
-    final id = paymentPattern()!;
-    expect(await db.getRecurrentRecordPattern(id), isNotNull);
+  test(
+    'a one-off payment linked to what paid it is not created again',
+    () async {
+      final db = ServiceConfig.database;
+      await FiscalEstimates.refresh();
+      final id = paymentPattern()!;
+      expect(await db.getRecurrentRecordPattern(id), isNotNull);
 
-    final occurrence = (await RecurrentRecordService().updateRecurrentRecords(
-      DateTime.utc(now.year, now.month + 1),
-    ))
-        .singleWhere((r) => r.recurrencePatternId == id);
-    final category =
-        await db.getCategory('Impostos/Taxas', CategoryType.expense);
-    final paid = await db.addRecord(
-      Record(-500, 'Pix', category, DateTime.utc(now.year, now.month, 1, 12)),
-    );
-    await EstimateLink.link(occurrence, paid);
-    expect(await db.getRecurrentRecordPattern(id), isNull);
+      final occurrence = (await RecurrentRecordService().updateRecurrentRecords(
+        DateTime.utc(now.year, now.month + 1),
+      )).singleWhere((r) => r.recurrencePatternId == id);
+      final category = await db.getCategory(
+        'Impostos/Taxas',
+        CategoryType.expense,
+      );
+      final paid = await db.addRecord(
+        Record(-500, 'Pix', category, DateTime.utc(now.year, now.month, 1, 12)),
+      );
+      await EstimateLink.link(occurrence, paid);
+      expect(await db.getRecurrentRecordPattern(id), isNull);
 
-    await FiscalEstimates.refresh();
-    expect(paymentPattern(), id);
-    expect(await titles(), isNot(contains('Taxa avulsa')));
-  });
+      await FiscalEstimates.refresh();
+      expect(paymentPattern(), id);
+      expect(await titles(), isNot(contains('Taxa avulsa')));
+    },
+  );
 
   test('a one-off payment whose estimate was deleted gets it back', () async {
     final db = ServiceConfig.database;

@@ -51,7 +51,12 @@ void main() {
       expect(
         [
           for (final g in groups)
-            (g.label, g.target, g.slices.map((s) => s.label).join(','), g.total),
+            (
+              g.label,
+              g.target,
+              g.slices.map((s) => s.label).join(','),
+              g.total,
+            ),
         ],
         [
           ('Ações Nacionais', 15.0, 'PETR4', 300.0),

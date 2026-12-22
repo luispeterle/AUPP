@@ -25,7 +25,6 @@ import 'dinzo-config.dart';
 import 'dinzo-models.dart';
 import 'dinzo-rate-limit.dart';
 import 'dinzo-sync-history-page.dart';
-import 'dinzo-sync-page.dart';
 import 'dinzo-sync-service.dart';
 
 /// Dinzo integration settings.
@@ -65,7 +64,6 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
     final server = DinzoRateLimiter.serverRemaining;
     final blocked = DinzoRateLimiter.blockedUntil;
     final isBlocked = blocked != null && blocked.isAfter(DateTime.now());
-    final lastSync = DinzoSyncService.lastSync;
     final theme = Theme.of(context);
     Widget bar(String label, int used, int limit, {int? appLimit}) => Padding(
       padding: const EdgeInsets.only(top: 6),
@@ -93,10 +91,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
           ? theme.colorScheme.error
           : Colors.blueGrey.shade600,
       title: 'Requisições à Dinzo',
-      subtitle:
-          'Última sincronização: '
-          '${lastSync == null ? 'nunca' : DateFormat('dd/MM/yyyy HH:mm').format(lastSync)}'
-          ' · toque para ver o histórico',
+      subtitle: 'Toque para ver o histórico',
       onPressed: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => const DinzoSyncHistoryPage()),
@@ -138,188 +133,24 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
     if (mounted) await Ocupado.rodar(context, _save);
   }
 
-  Future<void> _editKey() async {
-    final controller = TextEditingController();
-    final key = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Chave da API'),
-        content: TextField(
-          controller: controller,
-          obscureText: true,
-          autocorrect: false,
-          decoration: const InputDecoration(hintText: 'dz_live_...'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, ''),
-            child: const Text('Remover'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Salvar'),
-          ),
-        ],
-      ),
-    );
-    if (key == null) return;
-    if (key.isNotEmpty && !key.trim().startsWith('dz_live_')) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('A chave da Dinzo começa com dz_live_')),
-      );
-      return;
-    }
-    if (!mounted) return;
-    await Ocupado.rodar(context, () => DinzoSyncService.setApiKey(key));
-    if (!mounted) return;
-    setState(() {});
-    // The Dinzo is optional: connecting it (first key) starts the first,
-    // full sync right here.
-    if (key.isNotEmpty && DinzoSyncService.lastSync == null && mounted) {
-      await _salvar();
-      if (!mounted) return;
-      await Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const DinzoSyncPage()),
-      );
-      if (mounted) setState(() {});
-    }
-  }
-
-  Future<void> _editBrapiKey() async {
-    final controller = TextEditingController();
-    final key = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Chave da brapi.dev'),
-        content: TextField(
-          controller: controller,
-          obscureText: true,
-          autocorrect: false,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, ''),
-            child: const Text('Remover'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Salvar'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (key == null || !mounted) return;
-    await Ocupado.rodar(context, () => BrapiApi.setKey(key));
-    if (mounted) setState(() {});
-  }
-
-  bool get _bridgeOn => DinzoSyncService.apiKey == DinzoApi.bridgeKey;
-
-  /// Turns the Dinzo bridge on (checked with one call, then the local key is
-  /// deleted) or off (the key must be typed again).
-  Future<void> _setBridge(bool on) async {
-    final prefs = ServiceConfig.sharedPreferences!;
-    final messenger = ScaffoldMessenger.of(context);
-    if (!on) {
-      await prefs.setBool(PreferencesKeys.dinzoBridge, false);
-      if (mounted) setState(() {});
-      return;
-    }
-    await prefs.setBool(PreferencesKeys.dinzoBridge, true);
-    final api = DinzoApi(DinzoApi.bridgeKey);
-    try {
-      await api.me();
-      await DinzoSyncService.setApiKey(null);
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Dinzo pela ponte; a chave saiu deste aparelho'),
-        ),
-      );
-    } catch (e) {
-      await prefs.setBool(PreferencesKeys.dinzoBridge, false);
-      messenger.showSnackBar(
-        SnackBar(content: Text('A ponte não respondeu: $e')),
-      );
-    } finally {
-      api.close();
-    }
-    if (mounted) setState(() {});
-  }
-
   @override
   Widget build(BuildContext context) {
-    final hasKey = DinzoSyncService.apiKey != null;
     return PopScope(
       onPopInvokedWithResult: (_, __) => _save(),
       child: Scaffold(
         appBar: AppBar(title: const Text('Dinzo e cotações')),
         body: ListView(
           children: [
-            // Connected to the server: the keys live there, nothing to type.
-            if (RelayClient.relaying || ApiClient.instance != null)
-              SettingsItem(
-                icon: const Icon(
-                  Icons.cloud_done_outlined,
-                  color: Colors.white,
-                ),
-                iconBackgroundColor: Colors.deepPurple.shade400,
-                title: 'Chaves no servidor',
-                subtitle: 'Dinzo e brapi.dev passam pelo servidor',
-                onPressed: () {},
-              )
-            else if (_bridgeOn)
-              SettingsItem(
-                icon: const Icon(
-                  Icons.cloud_done_outlined,
-                  color: Colors.white,
-                ),
-                iconBackgroundColor: Colors.deepPurple.shade400,
-                title: 'Dinzo pela ponte do servidor',
-                subtitle: 'A chave fica só no servidor',
-                onPressed: () => _setBridge(false),
-              )
-            else
-              SettingsItem(
-                icon: const Icon(Icons.key, color: Colors.white),
-                iconBackgroundColor: Colors.deepPurple.shade400,
-                title: 'Chave da Dinzo',
-                subtitle: hasKey ? 'Configurada' : 'Não configurada',
-                onPressed: _editKey,
-              ),
-            if (!RelayClient.relaying &&
-                ApiClient.instance == null &&
-                !_bridgeOn &&
-                Worker.server != null)
-              SettingsItem(
-                icon: const Icon(Icons.cloud_outlined, color: Colors.white),
-                iconBackgroundColor: Colors.deepPurple.shade200,
-                title: 'Usar a ponte do servidor',
-                subtitle: 'Tira a chave da Dinzo deste aparelho',
-                onPressed: () => _setBridge(true),
-              ),
-            if (!RelayClient.relaying && ApiClient.instance == null)
-              SettingsItem(
-                icon: const Icon(Icons.show_chart, color: Colors.white),
-                iconBackgroundColor: Colors.green.shade600,
-                title: 'Chave da brapi.dev',
-                subtitle: BrapiApi.key != null
-                    ? 'Configurada'
-                    : 'Não configurada: sem ela, a B3 fica sem cotação',
-                onPressed: _editBrapiKey,
-              ),
+            // The keys live on the server, nothing to type.
+            SettingsItem(
+              icon: const Icon(Icons.cloud_done_outlined, color: Colors.white),
+              iconBackgroundColor: Colors.deepPurple.shade400,
+              title: 'Chaves no servidor',
+              subtitle: 'Dinzo e brapi.dev passam pelo servidor',
+              onPressed: () {},
+            ),
             for (final extension in SyncExtensions.all)
               extension.settingsSection(),
-            if (!RelayClient.relaying)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Text(
-                  'As chaves ficam só neste aparelho, fora dos backups.',
-                  style: subtitleTextStyle,
-                ),
-              ),
             ValueListenableBuilder<String?>(
               valueListenable: InvestmentData.status,
               builder: (context, status, _) {
@@ -374,33 +205,17 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
               icon: const Icon(Icons.history, color: Colors.white),
               iconBackgroundColor: Colors.blue.shade600,
               title: 'Sincronizar tudo de novo',
-              subtitle:
-                  'Busca todo o histórico e os investimentos; você '
-                  'confere antes de gravar',
-              onPressed: ApiClient.instance != null
-                  ? () async {
-                      await _salvar();
-                      ApiTrabalhos.runDinzo(Spaces.active, full: true);
-                      if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('O servidor está sincronizando tudo'),
-                        ),
-                      );
-                    }
-                  : DinzoSyncService.apiKey == null
-                  ? null
-                  : () async {
-                      await _salvar();
-                      if (!mounted) return;
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const DinzoSyncPage(full: true),
-                        ),
-                      );
-                      if (mounted) setState(() {});
-                    },
+              subtitle: 'Busca todo o histórico e os investimentos',
+              onPressed: () async {
+                await _salvar();
+                ApiTrabalhos.runDinzo(Spaces.active, full: true);
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('O servidor está sincronizando tudo'),
+                  ),
+                );
+              },
             ),
             ValueListenableBuilder<int>(
               valueListenable: DinzoRateLimiter.changes,
@@ -410,9 +225,7 @@ class _DinzoSettingsPageState extends State<DinzoSettingsPage> {
               icon: const Icon(Icons.block, color: Colors.white),
               iconBackgroundColor: Colors.grey.shade600,
               title: 'Lançamentos ignorados',
-              subtitle:
-                  '${_config.ignoredIds.length} ignorados · para reativar, '
-                  'toque neles na tela de sincronização',
+              subtitle: '${_config.ignoredIds.length} ignorados',
               onPressed: null,
             ),
             SettingsItem(
@@ -481,32 +294,15 @@ class _DinzoCategoryMapPageState extends State<DinzoCategoryMapPage> {
 
   /// The Dinzo's categories: from the home server, or with the key.
   static Future<List<DinzoCategory>> _dinzoCategories() async {
-    final client = ApiClient.instance;
-    if (client != null) {
-      final raw = await client.call(
-        Spaces.current,
-        'dinzo.categorias',
-        const {},
-      );
-      return [
-        for (final c in (raw as List).cast<Map>())
-          DinzoCategory.fromJson(Map<String, dynamic>.from(c)),
-      ];
-    }
-    final key = DinzoSyncService.apiKey;
-    if (key == null) {
-      throw DinzoApiException(
-        null,
-        'missing_key',
-        'Configure a chave da API primeiro.',
-      );
-    }
-    final api = DinzoApi(key);
-    try {
-      return await api.categories();
-    } finally {
-      api.close();
-    }
+    final raw = await ApiClient.instance!.call(
+      Spaces.current,
+      'dinzo.categorias',
+      const {},
+    );
+    return [
+      for (final c in (raw as List).cast<Map>())
+        DinzoCategory.fromJson(Map<String, dynamic>.from(c)),
+    ];
   }
 
   Future<void> _load() async {

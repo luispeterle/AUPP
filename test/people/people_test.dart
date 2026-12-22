@@ -1,6 +1,7 @@
 // Who owns each Dinzo connection, account and card (made-up people).
 
 import 'package:aupp/people/spaces.dart';
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/dinzo/dinzo-models.dart';
 import 'package:aupp/people/people.dart';
 import 'package:aupp/services/service-config.dart';
@@ -20,6 +21,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    SpacePrefs.inMemoryForTesting();
     ConnectionsCache.use([
       connection('c1', ['a1', 'a2']),
       connection('c2', ['a3']),

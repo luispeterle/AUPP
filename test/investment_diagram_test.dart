@@ -26,9 +26,18 @@ void main() {
     const questions = ['a', 'b', 'c'];
 
     test('yes counts +1 and no counts -1', () {
-      expect(questionnaireGrade(questions, {'a': true, 'b': true, 'c': true}), 3);
-      expect(questionnaireGrade(questions, {'a': true, 'b': true, 'c': false}), 1);
-      expect(questionnaireGrade(questions, {'a': false, 'b': false, 'c': false}), -3);
+      expect(
+        questionnaireGrade(questions, {'a': true, 'b': true, 'c': true}),
+        3,
+      );
+      expect(
+        questionnaireGrade(questions, {'a': true, 'b': true, 'c': false}),
+        1,
+      );
+      expect(
+        questionnaireGrade(questions, {'a': false, 'b': false, 'c': false}),
+        -3,
+      );
     });
 
     test('not fully answered has no grade, which is different from zero', () {
@@ -46,14 +55,29 @@ void main() {
     test('needs a positive grade and, when bought in units, a price', () {
       final ok = asset('A', DiagramClass.nationalStock, price: 10, grade: 1);
       expect(ok.isEligible, isTrue);
-      expect(asset('A', DiagramClass.nationalStock, price: 10).ineligibleReason, 'sem nota');
-      expect(asset('A', DiagramClass.nationalStock, price: 10, grade: 0).isEligible, isFalse);
-      expect(asset('A', DiagramClass.nationalStock, price: 10, grade: -3).isEligible, isFalse);
-      expect(asset('A', DiagramClass.nationalStock, grade: 3).ineligibleReason, 'sem cotação');
+      expect(
+        asset('A', DiagramClass.nationalStock, price: 10).ineligibleReason,
+        'sem nota',
+      );
+      expect(
+        asset('A', DiagramClass.nationalStock, price: 10, grade: 0).isEligible,
+        isFalse,
+      );
+      expect(
+        asset('A', DiagramClass.nationalStock, price: 10, grade: -3).isEligible,
+        isFalse,
+      );
+      expect(
+        asset('A', DiagramClass.nationalStock, grade: 3).ineligibleReason,
+        'sem cotação',
+      );
     });
 
     test('fixed income needs no price', () {
-      expect(asset('rf', DiagramClass.fixedIncome, grade: 5).isEligible, isTrue);
+      expect(
+        asset('rf', DiagramClass.fixedIncome, grade: 5).isEligible,
+        isTrue,
+      );
     });
   });
 
@@ -74,7 +98,13 @@ void main() {
       final plan = planContribution(
         assets: [
           asset('RF', DiagramClass.fixedIncome, value: 900, grade: 5),
-          asset('ACAO', DiagramClass.nationalStock, value: 100, price: 10, grade: 3),
+          asset(
+            'ACAO',
+            DiagramClass.nationalStock,
+            value: 100,
+            price: 10,
+            grade: 3,
+          ),
         ],
         targetPercent: {
           DiagramClass.fixedIncome: 50,
@@ -163,21 +193,24 @@ void main() {
       expect(plan.unassigned, 100);
     });
 
-    test('a class above its target gets nothing and it never suggests selling', () {
-      final plan = planContribution(
-        assets: [
-          asset('RF', DiagramClass.fixedIncome, value: 10000, grade: 8),
-          asset('A', DiagramClass.nationalStock, price: 10, grade: 1),
-        ],
-        targetPercent: {
-          DiagramClass.fixedIncome: 10,
-          DiagramClass.nationalStock: 90,
-        },
-        amount: 100,
-      );
-      expect(of(plan, 'RF'), isNull);
-      expect(of(plan, 'A')!.amount, 100);
-    });
+    test(
+      'a class above its target gets nothing and it never suggests selling',
+      () {
+        final plan = planContribution(
+          assets: [
+            asset('RF', DiagramClass.fixedIncome, value: 10000, grade: 8),
+            asset('A', DiagramClass.nationalStock, price: 10, grade: 1),
+          ],
+          targetPercent: {
+            DiagramClass.fixedIncome: 10,
+            DiagramClass.nationalStock: 90,
+          },
+          amount: 100,
+        );
+        expect(of(plan, 'RF'), isNull);
+        expect(of(plan, 'A')!.amount, 100);
+      },
+    );
 
     test('shares are whole, rounded down, and the change buys more of what lacks most', () {
       final plan = planContribution(
@@ -196,7 +229,9 @@ void main() {
 
     test('what is too expensive for the money stays undistributed', () {
       final plan = planContribution(
-        assets: [asset('CARA', DiagramClass.nationalStock, price: 500, grade: 1)],
+        assets: [
+          asset('CARA', DiagramClass.nationalStock, price: 500, grade: 1),
+        ],
         targetPercent: {DiagramClass.nationalStock: 100},
         amount: 100,
       );
@@ -250,10 +285,28 @@ void main() {
       for (final amount in [1.0, 37.5, 999.99, 10000.0, 123456.78]) {
         final plan = planContribution(
           assets: [
-            asset('A', DiagramClass.nationalStock, value: 3000, price: 31.7, grade: 5),
-            asset('B', DiagramClass.nationalStock, value: 100, price: 7.13, grade: 1),
+            asset(
+              'A',
+              DiagramClass.nationalStock,
+              value: 3000,
+              price: 31.7,
+              grade: 5,
+            ),
+            asset(
+              'B',
+              DiagramClass.nationalStock,
+              value: 100,
+              price: 7.13,
+              grade: 1,
+            ),
             asset('C', DiagramClass.fii, value: 500, price: 8.88, grade: 2),
-            asset('D', DiagramClass.crypto, value: 900, price: 412345.67, grade: 3),
+            asset(
+              'D',
+              DiagramClass.crypto,
+              value: 900,
+              price: 412345.67,
+              grade: 3,
+            ),
             asset('E', DiagramClass.fixedIncome, value: 20000, grade: 8),
             asset('F', DiagramClass.fixedIncome, value: 100, grade: 3),
           ],
@@ -348,15 +401,14 @@ void main() {
 
     test('FIIs, REITs and ETFs have their own questions', () {
       final state = DiagramState();
-      QuestionSet setOf(DiagramClass cls, {bool etf = false}) => DiagramAsset(
-        key: 'x',
-        label: 'x',
-        cls: cls,
-        isEtf: etf,
-      ).questionSet;
+      QuestionSet setOf(DiagramClass cls, {bool etf = false}) =>
+          DiagramAsset(key: 'x', label: 'x', cls: cls, isEtf: etf).questionSet;
       expect(state.questionsOf(setOf(DiagramClass.fii)), hasLength(9));
       expect(state.questionsOf(setOf(DiagramClass.reit)), hasLength(9));
-      expect(state.questionsOf(setOf(DiagramClass.nationalStock)), hasLength(15));
+      expect(
+        state.questionsOf(setOf(DiagramClass.nationalStock)),
+        hasLength(15),
+      );
       expect(state.questionsOf(setOf(DiagramClass.intlStock)), hasLength(15));
       expect(
         state.questionsOf(setOf(DiagramClass.nationalStock, etf: true)),
@@ -366,16 +418,29 @@ void main() {
 
     test('what does not apply counts nothing', () {
       expect(
-        questionnaireGrade(['a', 'b', 'c'], {'a': true, 'b': true}, skipped: {'c'}),
+        questionnaireGrade(
+          ['a', 'b', 'c'],
+          {'a': true, 'b': true},
+          skipped: {'c'},
+        ),
         2,
       );
       expect(questionnaireGrade(['a'], {}, skipped: {'a'}), isNull);
     });
 
     test('reviews on the 1st of February, May, August and November', () {
-      expect(DiagramState.reviewStart(DateTime(2026, 11, 1)), DateTime(2026, 11));
-      expect(DiagramState.reviewStart(DateTime(2026, 10, 31)), DateTime(2026, 8));
-      expect(DiagramState.reviewStart(DateTime(2027, 1, 15)), DateTime(2026, 11));
+      expect(
+        DiagramState.reviewStart(DateTime(2026, 11, 1)),
+        DateTime(2026, 11),
+      );
+      expect(
+        DiagramState.reviewStart(DateTime(2026, 10, 31)),
+        DateTime(2026, 8),
+      );
+      expect(
+        DiagramState.reviewStart(DateTime(2027, 1, 15)),
+        DateTime(2026, 11),
+      );
       expect(DiagramState.nextReview(DateTime(2026, 11, 1)), DateTime(2027, 2));
       expect(DiagramState.nextReview(DateTime(2027, 4, 30)), DateTime(2027, 5));
     });
@@ -401,7 +466,9 @@ void main() {
         status: {'VALE3': HoldStatus.paused},
         statusNotes: {'VALE3': holdReasons.first},
         gradedAt: {'VALE3': DateTime(2026, 1, 2)},
-        skipped: {'ITUB4': {'q'}},
+        skipped: {
+          'ITUB4': {'q'},
+        },
         watchedEtfs: {'IVVB11'},
         emergencyTarget: 30000,
       );
@@ -512,7 +579,10 @@ void main() {
   });
 
   test('quantities abroad survive a round trip and go with the asset', () {
-    final state = DiagramState(abroad: {'VOO': 2.5}, watched: {'VOO': DiagramClass.intlStock});
+    final state = DiagramState(
+      abroad: {'VOO': 2.5},
+      watched: {'VOO': DiagramClass.intlStock},
+    );
     final read = DiagramState.decode(state.encode());
     expect(read.abroad['VOO'], 2.5);
     read.forget('VOO');
@@ -522,7 +592,13 @@ void main() {
   test('stocks and ETFs abroad paint their own roots', () {
     final roots = cerradoRoots(
       assets: [
-        DiagramAsset(key: 'VOO', label: 'VOO', cls: DiagramClass.intlStock, value: 10, isEtf: true),
+        DiagramAsset(
+          key: 'VOO',
+          label: 'VOO',
+          cls: DiagramClass.intlStock,
+          value: 10,
+          isEtf: true,
+        ),
       ],
       emergencyReserve: 0,
       fixedIncomeHeld: 0,
@@ -535,16 +611,35 @@ void main() {
     test('paints what is held', () {
       final roots = cerradoRoots(
         assets: [
-          DiagramAsset(key: 'PETR4', label: 'PETR4', cls: DiagramClass.nationalStock, value: 10),
-          DiagramAsset(key: 'IVVB11', label: 'IVVB11', cls: DiagramClass.nationalStock, value: 10, isEtf: true),
+          DiagramAsset(
+            key: 'PETR4',
+            label: 'PETR4',
+            cls: DiagramClass.nationalStock,
+            value: 10,
+          ),
+          DiagramAsset(
+            key: 'IVVB11',
+            label: 'IVVB11',
+            cls: DiagramClass.nationalStock,
+            value: 10,
+            isEtf: true,
+          ),
           DiagramAsset(key: 'MXRF11', label: 'MXRF11', cls: DiagramClass.fii),
-          DiagramAsset(key: 'BTC', label: 'BTC', cls: DiagramClass.crypto, value: 5),
+          DiagramAsset(
+            key: 'BTC',
+            label: 'BTC',
+            cls: DiagramClass.crypto,
+            value: 5,
+          ),
         ],
         emergencyReserve: 100,
         fixedIncomeHeld: 0,
       );
       expect(
-        [for (final e in roots.entries) if (e.value) e.key],
+        [
+          for (final e in roots.entries)
+            if (e.value) e.key,
+        ],
         [
           CerradoRoot.emergency,
           CerradoRoot.stocks,
@@ -570,26 +665,36 @@ void main() {
       expect(diagramClassOf('COE'), isNull);
     });
 
-    Position held(String code, String name, String type, {double balance = 1000}) =>
-        InvestmentsOverview.from([
-          DinzoInvestment.fromJson({
-            'id': code,
-            'asset_key': code,
-            'name': name,
-            'code': code,
-            'type': type,
-            'balance': balance,
-            'quantity': 10,
-            'value': balance / 10,
-          }),
-        ], DateTime(2026, 11, 1)).positions.single;
+    Position held(
+      String code,
+      String name,
+      String type, {
+      double balance = 1000,
+    }) => InvestmentsOverview.from([
+      DinzoInvestment.fromJson({
+        'id': code,
+        'asset_key': code,
+        'name': name,
+        'code': code,
+        'type': type,
+        'balance': balance,
+        'quantity': 10,
+        'value': balance / 10,
+      }),
+    ], DateTime(2026, 11, 1)).positions.single;
 
     test('a fund of bonds on the B3 is fixed income, on its own line', () {
-      expect(isFixedIncomeFund('AUPO11', 'BTG PACTUAL TEVA AUVP ITBR LIQUIDEZ'), isTrue);
+      expect(
+        isFixedIncomeFund('AUPO11', 'BTG PACTUAL TEVA AUVP ITBR LIQUIDEZ'),
+        isTrue,
+      );
       expect(isFixedIncomeFund('IMAB11', ''), isTrue);
       expect(isFixedIncomeFund('5PRE11', ''), isTrue);
       expect(isFixedIncomeFund('LFTS11', ''), isTrue);
-      expect(isFixedIncomeFund('AUVP11', 'BTG PACTUAL TEVA AUVP ACOES FUNDAMENTOS'), isFalse);
+      expect(
+        isFixedIncomeFund('AUVP11', 'BTG PACTUAL TEVA AUVP ACOES FUNDAMENTOS'),
+        isFalse,
+      );
       expect(isFixedIncomeFund('BOVA11', ''), isFalse);
       expect(isFixedIncomeFund('DIVO11', ''), isFalse);
       expect(isFixedIncomeFund('PETR4', 'PETROBRAS PN'), isFalse);
@@ -626,7 +731,12 @@ void main() {
       final plan = planContribution(
         assets: [
           aupo.withData(price: 110),
-          const DiagramAsset(key: 'rf:cdi', label: 'CDI', cls: DiagramClass.fixedIncome, grade: 5),
+          const DiagramAsset(
+            key: 'rf:cdi',
+            label: 'CDI',
+            cls: DiagramClass.fixedIncome,
+            grade: 5,
+          ),
         ],
         targetPercent: {DiagramClass.fixedIncome: 100},
         amount: 1000,

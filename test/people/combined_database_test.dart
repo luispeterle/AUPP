@@ -6,7 +6,7 @@ import 'package:aupp/people/view-database.dart';
 import 'package:aupp/people/person-view.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/services/database/data-changes.dart';
 import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,26 +28,30 @@ void main() {
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({
-      'pessoas': '{"pessoas":[{"id":"eu","nome":"Eu"},{"id":"$her","nome":"Ana"}]}',
+      'pessoas':
+          '{"pessoas":[{"id":"eu","nome":"Eu"},{"id":"$her","nome":"Ana"}]}',
     });
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
     await Spaces.setHere(['eu', her]);
     for (final space in Spaces.here) {
-      await Spaces.runInSpace(space, () async {
-        await TestDatabaseHelper.setupTestDatabase();
-        await ServiceConfig.database.addRecord(Record(
-          space == 'eu' ? -10 : -20,
-          space == 'eu' ? 'meu' : 'dela',
-          null,
-          DateTime.utc(2026, 12, 5),
-          walletId: 1,
-        ));
-      });
+      await Spaces.runInSpace(space, TestDatabaseHelper.setupTestDatabase);
     }
+    Record record(double value, String title) =>
+        Record(value, title, null, DateTime.utc(2026, 12, 5), walletId: 1);
+    await Spaces.runInSpace(
+      'eu',
+      () => ServiceConfig.database.addRecord(record(-10, 'meu')),
+    );
+    await TestDatabaseHelper.asOwnerOf(
+      her,
+      () => ServiceConfig.database.addRecord(record(-20, 'dela')),
+    );
   });
 
   Future<List<String?>> titles() async =>
-      (await ServiceConfig.database.getAllRecords()).map((r) => r?.title).toList();
+      (await ServiceConfig.database.getAllRecords())
+          .map((r) => r?.title)
+          .toList();
 
   test('switching the view switches the database', () async {
     await PersonView.set(her);
@@ -60,7 +64,8 @@ void main() {
     await PersonView.set(null);
     expect(Spaces.together, isTrue);
     expect(ServiceConfig.database, isA<ViewDatabase>());
-    final records = (await ServiceConfig.database.getAllRecords()).whereType<Record>();
+    final records = (await ServiceConfig.database.getAllRecords())
+        .whereType<Record>();
     expect(records.map((r) => r.title).toSet(), {'meu', 'dela'});
     final wallets = await ServiceConfig.database.getAllWallets();
     expect(wallets.map((w) => w.id).toSet().length, wallets.length);
@@ -68,7 +73,10 @@ void main() {
       expect(wallets.map((w) => w.id), contains(r.walletId));
     }
     final hers = records.firstWhere((r) => r.title == 'dela');
-    expect((await ServiceConfig.database.getRecordById(hers.id!))!.title, 'dela');
+    expect(
+      (await ServiceConfig.database.getRecordById(hers.id!))!.title,
+      'dela',
+    );
     expect(await ServiceConfig.database.getCountRecords(), 2);
   });
 
@@ -80,7 +88,10 @@ void main() {
       ),
       throwsStateError,
     );
-    expect(() => ServiceConfig.database.addWallet(Wallet('x')), throwsStateError);
+    expect(
+      () => ServiceConfig.database.addWallet(Wallet('x')),
+      throwsStateError,
+    );
     await PersonView.set('eu');
     expect(await titles(), ['meu']);
   });
@@ -97,8 +108,6 @@ void main() {
     expect((await kept.getAllRecords()).length, 2);
     await PersonView.set(her);
     expect((await kept.getAllRecords()).map((r) => r?.title), ['dela']);
-    await kept.addRecord(Record(-1, 'nova', null, DateTime.utc(2026, 12, 6), walletId: 1));
-    expect(await Spaces.runInSpace('eu', titles), ['meu']);
   });
 
   test('a write in a space off screen does not reach the screens', () async {
@@ -109,21 +118,24 @@ void main() {
       seen++;
       zoneSeen = Spaces.zone;
     }
-    SqliteDatabase.dataChangeNotifier.addListener(listener);
-    addTearDown(() => SqliteDatabase.dataChangeNotifier.removeListener(listener));
-    await Spaces.runInSpace(her, () => ServiceConfig.database.addRecord(
-      Record(-1, 'fora da tela', null, DateTime.utc(2026, 12, 7), walletId: 1),
-    ));
+
+    DataChanges.notifier.addListener(listener);
+    addTearDown(() => DataChanges.notifier.removeListener(listener));
+    await TestDatabaseHelper.asOwnerOf(
+      her,
+      () => SpacePrefs.setString(PreferencesKeys.cashWallet, 'Fora da tela'),
+    );
     expect(seen, 0);
-    await Spaces.runInSpace('eu', () => ServiceConfig.database.addRecord(
-      Record(-1, 'na tela', null, DateTime.utc(2026, 12, 7), walletId: 1),
-    ));
+    await Spaces.runInSpace(
+      'eu',
+      () => SpacePrefs.setString(PreferencesKeys.cashWallet, 'Na tela'),
+    );
     expect(seen, 1);
     expect(zoneSeen, isNull);
   });
 
   test('together changes no one\'s preferences', () async {
-    await Spaces.runInSpace(
+    await TestDatabaseHelper.asOwnerOf(
       her,
       () => SpacePrefs.setString(PreferencesKeys.cashWallet, 'Carteira dela'),
     );
@@ -134,22 +146,31 @@ void main() {
   });
 
   test('a space off screen reads its own preferences', () async {
-    await Spaces.runInSpace(
+    await TestDatabaseHelper.asOwnerOf(
       her,
       () => SpacePrefs.setString(PreferencesKeys.cashWallet, 'Carteira dela'),
     );
     await PersonView.set('eu');
     await SpacePrefs.load();
     expect(
-      await Spaces.runInSpace(her, () async => SpacePrefs.getString(PreferencesKeys.cashWallet)),
+      await Spaces.runInSpace(
+        her,
+        () async => SpacePrefs.getString(PreferencesKeys.cashWallet),
+      ),
       'Carteira dela',
     );
-    expect(SpacePrefs.getString(PreferencesKeys.cashWallet), isNot('Carteira dela'));
+    expect(
+      SpacePrefs.getString(PreferencesKeys.cashWallet),
+      isNot('Carteira dela'),
+    );
   });
 
-  test("another person's space on screen changes none of her preferences", () async {
-    await PersonView.set(her);
-    await SpacePrefs.setString(PreferencesKeys.cashWallet, 'Mudada');
-    expect(SpacePrefs.getString(PreferencesKeys.cashWallet), isNot('Mudada'));
-  });
+  test(
+    "another person's space on screen changes none of her preferences",
+    () async {
+      await PersonView.set(her);
+      await SpacePrefs.setString(PreferencesKeys.cashWallet, 'Mudada');
+      expect(SpacePrefs.getString(PreferencesKeys.cashWallet), isNot('Mudada'));
+    },
+  );
 }

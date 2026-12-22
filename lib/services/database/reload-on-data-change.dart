@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:aupp/api/api-client.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
+import 'package:aupp/services/database/data-changes.dart';
 import 'package:flutter/widgets.dart';
 
 /// A screen that shows saved data loads it again whenever it changes: a
@@ -38,7 +38,7 @@ mixin ReloadOnDataChange<T extends StatefulWidget> on State<T> {
   @override
   void initState() {
     super.initState();
-    SqliteDatabase.dataChangeNotifier.addListener(_dataChanged);
+    DataChanges.notifier.addListener(_dataChanged);
     // The home server says a write changed something (this device's too):
     // like a local write, never while the screen's own load runs.
     _api = ApiClient.changes.listen((_) => _dataChanged());
@@ -48,7 +48,7 @@ mixin ReloadOnDataChange<T extends StatefulWidget> on State<T> {
   void dispose() {
     _reloadSoon?.cancel();
     _api?.cancel();
-    SqliteDatabase.dataChangeNotifier.removeListener(_dataChanged);
+    DataChanges.notifier.removeListener(_dataChanged);
     super.dispose();
   }
 }

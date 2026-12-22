@@ -270,7 +270,6 @@ pub fn comecou(con: &Connection) -> Result<bool, Erro> {
         .is_some())
 }
 
-/// `startedFor`.
 pub fn comecou_para(con: &Connection, pessoa: &str) -> Result<bool, Erro> {
     Ok(con
         .query_row(
@@ -282,7 +281,7 @@ pub fn comecou_para(con: &Connection, pessoa: &str) -> Result<bool, Erro> {
         .is_some())
 }
 
-/// `adjustedSince`: o mês do primeiro ajuste de [pessoa] (nenhuma = a principal).
+/// o mês do primeiro ajuste de [pessoa] (nenhuma = a principal).
 pub fn ajustado_desde(con: &Connection, pessoa: Option<&str>) -> Result<Option<NaiveDate>, Erro> {
     let id: Option<String> = match pessoa {
         None => {
@@ -348,7 +347,6 @@ pub fn carteiras(con: &Connection, ate: Option<i64>) -> Result<Vec<Carteira>, Er
     Ok(lista)
 }
 
-/// `PersonWallets.toInvestOf`.
 pub fn carteira_investir(con: &Connection, pessoa: Option<&str>) -> Result<Option<i64>, Erro> {
     Ok(carteiras(con, None)?.into_iter().find(|w| w.investir && !w.arquivada && w.pessoa.as_deref() == pessoa).map(|w| w.id))
 }

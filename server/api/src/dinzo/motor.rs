@@ -69,7 +69,6 @@ impl Retrato {
         Retrato { categoria: c, ..self.clone() }
     }
 
-    /// `sameFieldsAs`.
     pub fn mesmos_campos(&self, o: &Retrato) -> bool {
         self.titulo == o.titulo
             && (self.valor - o.valor).abs() < 0.005
@@ -100,7 +99,7 @@ impl Retrato {
         })
     }
 
-    /// `ofRecord`: o lançamento como está agora; das [sincronizadas], só as que ele ainda tem.
+    /// o lançamento como está agora; das [sincronizadas], só as que ele ainda tem.
     pub fn do_registro(r: &Registro, conta: Option<String>, sincronizadas: &[String]) -> Retrato {
         let d = &r.data;
         Retrato {
@@ -116,7 +115,6 @@ impl Retrato {
     }
 }
 
-/// `sameTags`.
 pub fn mesmas_tags(a: &[String], b: &[String]) -> bool {
     a.len() == b.len() && a.iter().all(|t| b.contains(t))
 }
@@ -160,7 +158,6 @@ impl Vinculo {
     }
 }
 
-/// `DinzoPlanKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tipo {
     Criar,
@@ -171,7 +168,6 @@ pub enum Tipo {
     Pulada,
 }
 
-/// `DinzoSkipReason`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Motivo {
     Escondida,
@@ -201,7 +197,6 @@ pub struct Registro {
     pub reembolso: Option<String>,
 }
 
-/// `DinzoPlanItem`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
     pub tipo: Tipo,
@@ -246,7 +241,6 @@ impl Item {
     }
 }
 
-/// `DinzoSyncPlan`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Plano {
     pub itens: Vec<Item>,
@@ -257,7 +251,6 @@ impl Plano {
         self.itens.iter().filter(move |i| i.tipo == tipo)
     }
 
-    /// `withoutReview`.
     pub fn sem_revisao(&self) -> Plano {
         Plano {
             itens: self.itens.iter().filter(|i| !i.precisa_revisao()).cloned().collect(),
@@ -279,17 +272,14 @@ type Pessoa = Box<dyn Fn(Option<&str>) -> Option<String> + Send + Sync>;
 
 /// As funções que o motor do Dart recebe por parâmetro.
 pub struct Regras {
-    /// `isDailyAccount`.
     pub conta_do_dia: Box<dyn Fn(&Conta) -> bool + Send + Sync>,
-    /// `isDailyBank` (a chave de `BancosDoDia`).
+    /// Se o banco é do dia a dia (a chave de `BancosDoDia`).
     pub banco_do_dia: Box<dyn Fn(&str) -> bool + Send + Sync>,
-    /// `isDailyProduct`.
     pub produto_do_dia: Box<dyn Fn(&str, &str) -> bool + Send + Sync>,
     /// `personOf`: nenhuma = a pessoa principal.
     pub pessoa_da_conta: Pessoa,
     /// `buyerOf`.
     pub comprador: Box<dyn Fn(Option<&str>, Option<&str>) -> Option<String> + Send + Sync>,
-    /// `identifiersOf`.
     pub documentos_de: Box<dyn Fn(&str) -> Vec<String> + Send + Sync>,
 }
 
@@ -389,7 +379,7 @@ fn produto_de(tx: &Transacao) -> Option<&'static str> {
     textos(tx).into_iter().find_map(produto_movido)
 }
 
-/// `cleanTitle`: "Tipo|Contraparte" fica a contraparte; espaços juntados.
+/// "Tipo|Contraparte" fica a contraparte; espaços juntados.
 pub fn titulo_limpo(descricao: &str) -> String {
     let partes: Vec<&str> = descricao.split('|').collect();
     let titulo = if partes.len() > 1 && !partes.last().unwrap().trim().is_empty() { partes.last().unwrap() } else { descricao };
@@ -420,7 +410,6 @@ fn chave_da_compra(tx: &Transacao) -> String {
     normalizado(tx.descricao_original.as_deref().unwrap_or(&tx.descricao))
 }
 
-/// `isLaterInstallmentOf`.
 pub fn parcela_seguinte_de(primeira: &Transacao, tx: &Transacao) -> bool {
     let n = primeira.parcelas.unwrap_or(0);
     if tx.conta != primeira.conta
@@ -447,7 +436,7 @@ pub fn total_parcelado(primeira: &Transacao, conhecidas: &HashMap<i64, f64>) -> 
     arredonda2(total)
 }
 
-/// `bankName`: o que o próprio banco escreveu, antes de qualquer renomeação.
+/// o que o próprio banco escreveu, antes de qualquer renomeação.
 pub fn nome_no_banco(tx: &Transacao) -> Option<String> {
     let nome = ESPACOS.replace_all(tx.descricao_original.as_deref().unwrap_or(&tx.descricao), " ").trim().to_string();
     (!nome.is_empty()).then_some(nome)
@@ -457,7 +446,7 @@ pub const PREFIXO_BANCO: &str = "No banco: ";
 pub const PREFIXO_CARTAO: &str = "Cartão final ";
 pub const PREFIXO_COMPRADOR: &str = "Compra de: ";
 
-/// `notesWithBankName`: as linhas que são da sincronização ("No banco: …", "Cartão final …", "Compra de: …"); o
+/// as linhas que são da sincronização ("No banco: …", "Cartão final …", "Compra de: …"); o
 /// resto das notas nunca é mexido.
 pub fn notas_com_banco(notas: Option<&str>, tx: &Transacao, comprador: Option<&str>) -> Option<String> {
     let nome = nome_no_banco(tx);
@@ -512,7 +501,7 @@ fn sem_sujeira(titulo: &str) -> String {
     if t.is_empty() { titulo.to_string() } else { t }
 }
 
-/// `tidyTitle`: com maiúsculas de título e sem a loja que o logo já diz nem o que o banco põe em volta.
+/// com maiúsculas de título e sem a loja que o logo já diz nem o que o banco põe em volta.
 pub fn titulo_arrumado(titulo: &str, texto_do_banco: Option<&str>) -> String {
     titulo_pt_br(&marcas::sem_marca(&sem_sujeira(titulo), texto_do_banco))
 }
@@ -571,12 +560,10 @@ impl Motor {
         (self.regras.pessoa_da_conta)(Some(conta))
     }
 
-    /// `buyerNameOf`.
     pub fn comprador_de(&self, tx: &Transacao) -> Option<String> {
         (self.regras.comprador)(Some(&tx.conta), tx.cartao.as_deref().map(str::trim))
     }
 
-    /// `toInvestWalletFor`.
     pub fn carteira_investir_de_tx(&self, tx: &Transacao) -> Option<i64> {
         match self.pessoa(&tx.conta) {
             None => self.carteira_investir,
@@ -613,7 +600,6 @@ impl Motor {
         (self.regras.produto_do_dia)(&BancosDoDia::chave(&nome_do_banco(conta), self.pessoa(&conta.id).as_deref()), produto)
     }
 
-    /// `onTheWayIn`.
     pub fn a_caminho(&self, transacoes: &[Transacao]) -> Vec<ACaminho> {
         transacoes
             .iter()
@@ -635,12 +621,11 @@ impl Motor {
             .collect()
     }
 
-    /// `isBillPayment`.
     pub fn pagamento_de_fatura(&self, tx: &Transacao) -> bool {
         self.pagamentos_de_fatura.contains(&tx.id) || textos(tx).iter().any(|t| PAGAMENTO_DE_FATURA.is_match(t))
     }
 
-    /// `isOwnTransfer`: entre as contas da própria pessoa (a contraparte é um dos documentos dela).
+    /// entre as contas da própria pessoa (a contraparte é um dos documentos dela).
     pub fn entre_contas(&self, tx: &Transacao) -> bool {
         if self.pagamento_de_fatura(tx) {
             return false;
@@ -671,7 +656,6 @@ impl Motor {
         false
     }
 
-    /// `skipReason`.
     pub fn motivo_para_pular(&self, tx: &Transacao) -> Option<Motivo> {
         if self.config.ignoradas.contains(&tx.id) {
             return Some(Motivo::IgnoradaPelaPessoa);
@@ -722,7 +706,7 @@ impl Motor {
         false
     }
 
-    /// `misfiledAportes`: aportes e resgates que a Dinzo guardou em outra categoria, com a subcategoria de
+    /// aportes e resgates que a Dinzo guardou em outra categoria, com a subcategoria de
     /// Investimentos que serve.
     pub fn aportes_mal_arquivados<'a>(&self, transacoes: &'a [Transacao]) -> Vec<(&'a Transacao, Categoria)> {
         let sob = |titulo: &str| {
@@ -739,27 +723,22 @@ impl Motor {
             .collect()
     }
 
-    /// `isAporte`.
     pub fn aporte(&self, tx: &Transacao) -> bool {
         self.aportes.contains_key(&tx.id) || self.ordens.contains_key(&tx.id)
     }
 
-    /// `aporteBankOf`.
     pub fn banco_do_aporte(&self, tx: &Transacao) -> Option<String> {
         self.aportes.get(&tx.id).cloned().flatten()
     }
 
-    /// `bankOfAccount`.
     pub fn banco_da_conta(&self, conta: Option<&str>) -> Option<String> {
         conta.and_then(|c| self.contas.get(c)).map(nome_do_banco)
     }
 
-    /// `isOutsideAccount`.
     pub fn conta_de_fora(&self, conta: &str) -> bool {
         self.conta_bancaria(conta).is_some_and(|c| !(self.regras.conta_do_dia)(c))
     }
 
-    /// `isOutsideDailyBanks`.
     pub fn fora_dos_bancos_do_dia(&self, tx: &Transacao) -> bool {
         self.conta_de_fora(&tx.conta)
     }
@@ -835,7 +814,7 @@ impl Motor {
         self.ordens = ordens;
     }
 
-    /// `orderOf`: o produto que a ordem compra ou vende; nenhum se não é ordem.
+    /// o produto que a ordem compra ou vende; nenhum se não é ordem.
     pub fn ordem_de(&self, tx: &Transacao) -> Option<&'static str> {
         let conta = self.conta_bancaria(&tx.conta)?;
         if !self.no_banco(tx) {
@@ -939,7 +918,6 @@ impl Motor {
         self.reembolsados = reembolsados;
     }
 
-    /// `categoryTypeOf`.
     pub fn tipo_de_categoria(&self, tx: &Transacao) -> i64 {
         if self.aporte(tx) {
             INVESTIMENTO
@@ -950,7 +928,7 @@ impl Motor {
         }
     }
 
-    /// `resolveCategory`: a categoria da Dinzo como está; uma regra da loja ou um mapeamento ganham dela.
+    /// a categoria da Dinzo como está; uma regra da loja ou um mapeamento ganham dela.
     pub fn categoria_de(&self, tx: &Transacao) -> String {
         if self.aporte(tx) {
             return if tx.debito() { APORTE } else { RESGATE }.into();
@@ -973,12 +951,11 @@ impl Motor {
             .unwrap_or_else(|| SEM_CATEGORIA.into())
     }
 
-    /// `bankTag`.
     pub fn tag_do_banco(&self, tx: &Transacao) -> Option<String> {
         self.contas.get(&tx.conta).map(nome_do_banco)
     }
 
-    /// `methodTag`: como o dinheiro andou.
+    /// como o dinheiro andou.
     pub fn tag_do_meio(&self, tx: &Transacao) -> Option<String> {
         let conta = self.contas.get(&tx.conta)?;
         if conta.cartao() {
@@ -1001,7 +978,6 @@ impl Motor {
         tx.debito().then(|| "Débito".into())
     }
 
-    /// `syncedTagsFor`.
     pub fn tags_sincronizadas(&self, tx: &Transacao) -> Vec<String> {
         let mut tags: Vec<String> = [
             self.tag_do_banco(tx),
@@ -1018,7 +994,6 @@ impl Motor {
         tags
     }
 
-    /// `parentTitles`.
     pub fn titulos_dos_pais(&self) -> HashMap<String, String> {
         self.categorias
             .values()
@@ -1026,7 +1001,6 @@ impl Motor {
             .collect()
     }
 
-    /// `resolveWallet`.
     pub fn carteira_de(&self, tx: &Transacao) -> Option<i64> {
         if self.aporte(tx) {
             return self.carteira_investir_de_tx(tx);
@@ -1037,7 +1011,6 @@ impl Motor {
         self.config.regras_das_lojas.get(&chave_da_loja(&tx.descricao)).and_then(|r| r.carteira).or(self.carteira_padrao)
     }
 
-    /// `titleFor`.
     pub fn titulo_de(&self, tx: &Transacao) -> String {
         let cru = self.titulo_cru(tx);
         let cru = if tx.parcelas.is_some() { PARCELA_NO_FIM.replace(&cru, "").into_owned() } else { cru };
@@ -1084,7 +1057,7 @@ impl Motor {
         }
     }
 
-    /// `sourceFor`: o lançamento como a Dinzo sozinha o teria.
+    /// o lançamento como a Dinzo sozinha o teria.
     pub fn origem_de(&self, tx: &Transacao) -> Retrato {
         let multiplicador = if tx.parcelada() { tx.parcelas.unwrap() as f64 } else { 1.0 };
         let valor = self.totais_parcelados.get(&tx.id).copied().unwrap_or_else(|| arredonda2(tx.valor * multiplicador));
@@ -1100,7 +1073,6 @@ impl Motor {
         }
     }
 
-    /// `descriptionFor`.
     pub fn descricao_de(&self, tx: &Transacao) -> Option<String> {
         let mut partes = Vec::new();
         if tx.parcelada() {

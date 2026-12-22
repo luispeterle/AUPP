@@ -476,7 +476,7 @@ class WalletsTabPageState extends State<WalletsTabPage>
             )
           else ...[
             // What Dinzo says is at each bank.
-            if (!_showArchived && DinzoSyncService.connected)
+            if (!_showArchived)
               IconButton(
                 icon: const Icon(Icons.account_balance),
                 tooltip: 'Saldo nos bancos',

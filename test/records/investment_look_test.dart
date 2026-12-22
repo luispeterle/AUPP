@@ -56,7 +56,10 @@ void main() {
   });
 
   test('nothing for an aporte without a ticker or for other records', () {
-    expect(InvestmentLook.logoOf(aporte('Aporte do Nubank para o BTG')), isNull);
+    expect(
+      InvestmentLook.logoOf(aporte('Aporte do Nubank para o BTG')),
+      isNull,
+    );
     expect(InvestmentLook.logoOf(aporte('Taxa B3')), isNull);
     final purchase = Record(
       -10,

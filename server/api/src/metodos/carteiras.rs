@@ -1,4 +1,4 @@
-//! Carteiras: `getAllWallets`… `resetWalletOrderIndexes`, como em `SqliteDatabase`. O saldo vem calculado na linha
+//! Carteiras: `getAllWallets`… `resetWalletOrderIndexes`, os métodos de `ApiDatabase`. O saldo vem calculado na linha
 //! (`balance`).
 
 use rusqlite::types::Value as Sql;

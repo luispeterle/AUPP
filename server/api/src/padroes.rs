@@ -1,5 +1,4 @@
-//! O que todo espaço de pessoa tem desde que nasce: as categorias da Dinzo (a árvore dela, como o app cria num
-//! banco novo, `dinzoDefaultCategories`) e as carteiras que o resto precisa (a padrão, a do dinheiro em papel,
+//! O que todo espaço de pessoa tem desde que nasce: as categorias da Dinzo (a árvore dela) e as carteiras que o resto precisa (a padrão, a do dinheiro em papel,
 //! a reserva de emergência e a de investir). O servidor confere ao abrir os bancos e cria só o que falta.
 
 use rusqlite::{Connection, OptionalExtension, Transaction};
@@ -113,8 +112,7 @@ fn carteiras(tx: &Transaction) -> Result<Vec<String>, Erro> {
     Ok(criado)
 }
 
-/// A árvore da Dinzo: (nome, tipo, mãe, cor hex). As mães vêm antes das filhas. Igual à do app
-/// (`lib/dinzo/dinzo-default-categories.dart`).
+/// A árvore da Dinzo: (nome, tipo, mãe, cor hex). As mães vêm antes das filhas.
 const CATEGORIAS: &[(&str, i64, Option<&str>, Option<&str>)] = &[
     ("Alimentação", 0, None, Some("FFA500")),
     ("Cafeteria", 0, Some("Alimentação"), None),
@@ -316,20 +314,5 @@ mod testes {
         con.execute("INSERT INTO space_prefs (key, value) VALUES ('cashWallet', 'Sumiu')", []).unwrap();
         garantir(&mut con).unwrap();
         assert!(carteiras(&con).iter().any(|c| c.0 == "Dinheiro em Papel"));
-    }
-
-    #[test]
-    fn a_lista_e_a_mesma_do_app() {
-        let dart = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../lib/dinzo/dinzo-default-categories.dart")).unwrap();
-        let do_app: Vec<String> = dart
-            .lines()
-            .filter_map(|l| l.trim().strip_prefix("_DefaultCategory("))
-            .map(|l| l.trim_end_matches("),").replace('\'', ""))
-            .collect();
-        let daqui: Vec<String> = CATEGORIAS
-            .iter()
-            .map(|(n, t, m, c)| format!("{n}, {}, {}, {}", *t == 1, m.unwrap_or("null"), c.unwrap_or("null")))
-            .collect();
-        assert_eq!(daqui, do_app);
     }
 }

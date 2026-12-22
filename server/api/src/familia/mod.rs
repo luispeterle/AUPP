@@ -61,7 +61,11 @@ pub fn familia(usuarios: &Map<String, Value>, usuario: &str) -> Vec<Pessoa> {
     outros.sort();
     std::iter::once(usuario)
         .chain(outros.into_iter().map(String::as_str))
-        .map(|u| Pessoa { usuario: u.to_string(), nome: nome(usuarios, u), espaco: escopos(usuarios, u).into_iter().next() })
+        .map(|u| Pessoa {
+            usuario: u.to_string(),
+            nome: nome(usuarios, u),
+            espaco: escopos(usuarios, u).into_iter().next(),
+        })
         .collect()
 }
 
@@ -119,7 +123,12 @@ impl Contexto {
                 ..p.clone()
             })
             .collect();
-        Contexto { usuario: self.usuario.clone(), espaco: self.espaco.clone(), pessoas, hoje: self.hoje }
+        Contexto {
+            usuario: self.usuario.clone(),
+            espaco: self.espaco.clone(),
+            pessoas,
+            hoje: self.hoje,
+        }
     }
 
     pub fn espaco_de(&self, usuario: &str) -> Option<String> {
@@ -133,8 +142,12 @@ impl Contexto {
     /// Quem pede (`perfil`, e o nome para o "Bom dia") e os outros, cada um com o emoji e a cor do perfil.
     fn pessoas_json(&self, con: &Connection) -> Result<Value, Erro> {
         let perfis = perfil::perfis(con)?;
-        let outros: Vec<Value> =
-            self.pessoas.iter().filter(|p| p.usuario != self.usuario).map(|p| perfil::pessoa_json(&perfis, self, &p.usuario)).collect();
+        let outros: Vec<Value> = self
+            .pessoas
+            .iter()
+            .filter(|p| p.usuario != self.usuario)
+            .map(|p| perfil::pessoa_json(&perfis, self, &p.usuario))
+            .collect();
         Ok(json!({
             "eu": self.usuario,
             "nome": self.nome_de(&self.usuario),
@@ -189,8 +202,7 @@ fn chamar(con: &mut Connection, ctx: &Contexto, m: &str, a: &Value) -> Result<(V
                 v["opcoes"] = perfil::opcoes_json();
                 Ok((v, false))
             }
-            "familia.perfil" => perfil::definir(con, ctx, a["emoji"].as_str(), a["cor"].as_str(), a["nome"].as_str())
-                .map(|_| (Value::Null, true)),
+            "familia.perfil" => perfil::definir(con, ctx, a["emoji"].as_str(), a["cor"].as_str(), a["nome"].as_str()).map(|_| (Value::Null, true)),
             "familia.inicio" => Ok((inicio(con, ctx)?, false)),
             _ => Err(Erro::NaoExiste(m.to_string())),
         },
@@ -232,7 +244,11 @@ pub mod teste {
     }
 
     pub fn ctx(usuario: &str) -> Contexto {
-        let pessoas = ["ana", "bia"].map(|u| Pessoa { usuario: u.into(), nome: nome(&Map::new(), u), espaco: Some(format!("p-{u}")) });
+        let pessoas = ["ana", "bia"].map(|u| Pessoa {
+            usuario: u.into(),
+            nome: nome(&Map::new(), u),
+            espaco: Some(format!("p-{u}")),
+        });
         Contexto {
             usuario: usuario.into(),
             espaco: "casa-x".into(),

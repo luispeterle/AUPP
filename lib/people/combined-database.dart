@@ -30,13 +30,11 @@ class CombinedDatabase implements DatabaseInterface {
     Future<T> Function(int index, DatabaseInterface db) read,
   ) async => [
     for (var i = 0; i < _spaces.length; i++)
-      await Spaces.runInSpace(
-        _spaces[i],
-        () => read(i, spaceDatabase),
-      ),
+      await Spaces.runInSpace(_spaces[i], () => read(i, ApiDatabase.current)),
   ];
 
-  static int? _out(int? id, int index) => id == null ? null : id + index * _step;
+  static int? _out(int? id, int index) =>
+      id == null ? null : id + index * _step;
 
   /// The space of a combined id and its own id there.
   static (String, int) _in(int id) =>
@@ -61,9 +59,12 @@ class CombinedDatabase implements DatabaseInterface {
     return p;
   }
 
-  static Future<T> _at<T>(int id, Future<T> Function(int own, DatabaseInterface db) read) {
+  static Future<T> _at<T>(
+    int id,
+    Future<T> Function(int own, DatabaseInterface db) read,
+  ) {
     final (space, own) = _in(id);
-    return Spaces.runInSpace(space, () => read(own, spaceDatabase));
+    return Spaces.runInSpace(space, () => read(own, ApiDatabase.current));
   }
 
   /// [record] of [space], with the ids it has in this view.
@@ -96,8 +97,13 @@ class CombinedDatabase implements DatabaseInterface {
   }
 
   @override
-  Future<Category?> getCategory(String categoryName, CategoryType categoryType) async {
-    for (final c in await _each((_, db) => db.getCategory(categoryName, categoryType))) {
+  Future<Category?> getCategory(
+    String categoryName,
+    CategoryType categoryType,
+  ) async {
+    for (final c in await _each(
+      (_, db) => db.getCategory(categoryName, categoryType),
+    )) {
       if (c != null) return c;
     }
     return null;
@@ -105,8 +111,10 @@ class CombinedDatabase implements DatabaseInterface {
 
   // Records.
   @override
-  Future<Record?> getRecordById(int id) =>
-      _at(id, (own, db) async => _record(await db.getRecordById(own), _indexOf(id)));
+  Future<Record?> getRecordById(int id) => _at(
+    id,
+    (own, db) async => _record(await db.getRecordById(own), _indexOf(id)),
+  );
 
   @override
   Future<DateTime?> getDateTimeFirstRecord() async {
@@ -119,16 +127,22 @@ class CombinedDatabase implements DatabaseInterface {
 
   @override
   Future<List<Record?>> getAllRecords() async => [
-    for (final (i, list) in (await _each((i, db) async => (i, await db.getAllRecords()))))
+    for (final (i, list) in (await _each(
+      (i, db) async => (i, await db.getAllRecords()),
+    )))
       for (final r in list) _record(r, i),
   ];
 
   @override
   Future<int> getCountRecords() async =>
-      (await _each((_, db) => db.getCountRecords())).fold<int>(0, (a, b) => a + b);
+      (await _each((_, db) => db.getCountRecords()))
+          .fold<int>(0, (a, b) => a + b);
 
   @override
-  Future<List<Record?>> getAllRecordsInInterval(DateTime? from, DateTime? to) async => [
+  Future<List<Record?>> getAllRecordsInInterval(
+    DateTime? from,
+    DateTime? to,
+  ) async => [
     for (final (i, list) in (await _each(
       (i, db) async => (i, await db.getAllRecordsInInterval(from, to)),
     )))
@@ -139,8 +153,13 @@ class CombinedDatabase implements DatabaseInterface {
   Future<Record?> getMatchingRecord(Record? record) async => null;
 
   @override
-  Future<List<String>> suggestedRecordTitles(String search, String categoryName) async => {
-    for (final list in await _each((_, db) => db.suggestedRecordTitles(search, categoryName)))
+  Future<List<String>> suggestedRecordTitles(
+    String search,
+    String categoryName,
+  ) async => {
+    for (final list in await _each(
+      (_, db) => db.suggestedRecordTitles(search, categoryName),
+    ))
       ...list,
   }.toList();
 
@@ -184,8 +203,8 @@ class CombinedDatabase implements DatabaseInterface {
       }
     }
     return [
-      for (final e in sums.entries.toList()
-        ..sort((a, b) => b.value.compareTo(a.value)))
+      for (final e
+          in sums.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
         {'key': e.key, 'value': e.value},
     ];
   }
@@ -196,7 +215,10 @@ class CombinedDatabase implements DatabaseInterface {
       (i, db) async => (i, await db.getAllRecordTagAssociations()),
     )))
       for (final a in list)
-        RecordTagAssociation(recordId: _out(a.recordId, i)!, tagName: a.tagName),
+        RecordTagAssociation(
+          recordId: _out(a.recordId, i)!,
+          tagName: a.tagName,
+        ),
   ];
 
   // Recurrences.
@@ -209,9 +231,12 @@ class CombinedDatabase implements DatabaseInterface {
   ];
 
   @override
-  Future<RecurrentRecordPattern?> getRecurrentRecordPattern(String? recurrentPatternId) async {
+  Future<RecurrentRecordPattern?> getRecurrentRecordPattern(
+    String? recurrentPatternId,
+  ) async {
     for (final (i, p) in await _each(
-      (i, db) async => (i, await db.getRecurrentRecordPattern(recurrentPatternId)),
+      (i, db) async =>
+          (i, await db.getRecurrentRecordPattern(recurrentPatternId)),
     )) {
       if (p != null) return _pattern(p, i);
     }
@@ -226,7 +251,9 @@ class CombinedDatabase implements DatabaseInterface {
   // Wallets.
   @override
   Future<List<Wallet>> getAllWallets() async => [
-    for (final (i, list) in (await _each((i, db) async => (i, await db.getAllWallets()))))
+    for (final (i, list) in (await _each(
+      (i, db) async => (i, await db.getAllWallets()),
+    )))
       for (final w in list) _wallet(w, i),
   ];
 
@@ -246,7 +273,9 @@ class CombinedDatabase implements DatabaseInterface {
 
   @override
   Future<Wallet?> getWalletByName(String name) async {
-    for (final (i, w) in await _each((i, db) async => (i, await db.getWalletByName(name)))) {
+    for (final (i, w) in await _each(
+      (i, db) async => (i, await db.getWalletByName(name)),
+    )) {
       if (w != null) return _wallet(w, i);
     }
     return null;
@@ -256,7 +285,7 @@ class CombinedDatabase implements DatabaseInterface {
   Future<Wallet?> getPredefinedWallet() async {
     final w = await Spaces.runInSpace(
       _spaces.first,
-      () => spaceDatabase.getPredefinedWallet(),
+      () => ApiDatabase.current.getPredefinedWallet(),
     );
     return w == null ? null : _wallet(w, 0);
   }
@@ -265,7 +294,7 @@ class CombinedDatabase implements DatabaseInterface {
   Future<Wallet?> getDefaultWallet({String? person}) async {
     final w = await Spaces.runInSpace(
       _spaces.first,
-      () => spaceDatabase.getDefaultWallet(),
+      () => ApiDatabase.current.getDefaultWallet(),
     );
     return w == null ? null : _wallet(w, 0);
   }
@@ -274,13 +303,23 @@ class CombinedDatabase implements DatabaseInterface {
   @override
   Future<int> addCategory(Category? category) => _readOnly();
   @override
-  Future<int> updateCategory(String? existingCategoryName, CategoryType? existingCategoryType, Category? updatedCategory) => _readOnly();
+  Future<int> updateCategory(
+    String? existingCategoryName,
+    CategoryType? existingCategoryType,
+    Category? updatedCategory,
+  ) => _readOnly();
   @override
-  Future<void> deleteCategory(String? name, CategoryType? categoryType) => _readOnly();
+  Future<void> deleteCategory(String? name, CategoryType? categoryType) =>
+      _readOnly();
   @override
-  Future<void> archiveCategory(String categoryName, CategoryType categoryType, bool isArchived) => _readOnly();
+  Future<void> archiveCategory(
+    String categoryName,
+    CategoryType categoryType,
+    bool isArchived,
+  ) => _readOnly();
   @override
-  Future<void> resetCategoryOrderIndexes(List<Category> orderedCategories) => _readOnly();
+  Future<void> resetCategoryOrderIndexes(List<Category> orderedCategories) =>
+      _readOnly();
   @override
   Future<void> deleteRecordById(int? id) => _readOnly();
   @override
@@ -290,25 +329,37 @@ class CombinedDatabase implements DatabaseInterface {
   @override
   Future<void> addRecordsInBatch(List<Record?> records) => _readOnly();
   @override
-  Future<void> addRecordsInBatchNoDuplicateCheck(List<Record?> records) => _readOnly();
+  Future<void> addRecordsInBatchNoDuplicateCheck(List<Record?> records) =>
+      _readOnly();
   @override
-  Future<int?> updateRecordById(int? recordId, Record? newRecord) => _readOnly();
+  Future<int?> updateRecordById(int? recordId, Record? newRecord) =>
+      _readOnly();
   @override
-  Future<void> updateRecordWalletInBatch(List<int> ids, int? walletId) => _readOnly();
+  Future<void> updateRecordWalletInBatch(List<int> ids, int? walletId) =>
+      _readOnly();
   @override
   Future<void> duplicateRecordsInBatch(List<int> ids) => _readOnly();
   @override
-  Future<void> deleteFutureRecordsByPatternId(String recurrentPatternId, DateTime startingTime) => _readOnly();
+  Future<void> deleteFutureRecordsByPatternId(
+    String recurrentPatternId,
+    DateTime startingTime,
+  ) => _readOnly();
   @override
   Future<void> renameTag(String old, String newTag) => _readOnly();
   @override
   Future<void> deleteTag(String tagToDelete) => _readOnly();
   @override
-  Future<void> addRecurrentRecordPattern(RecurrentRecordPattern recordPattern) => _readOnly();
+  Future<void> addRecurrentRecordPattern(
+    RecurrentRecordPattern recordPattern,
+  ) => _readOnly();
   @override
-  Future<void> deleteRecurrentRecordPatternById(String? recurrentPatternId) => _readOnly();
+  Future<void> deleteRecurrentRecordPatternById(String? recurrentPatternId) =>
+      _readOnly();
   @override
-  Future<void> updateRecordPatternById(String? recurrentPatternId, RecurrentRecordPattern pattern) => _readOnly();
+  Future<void> updateRecordPatternById(
+    String? recurrentPatternId,
+    RecurrentRecordPattern pattern,
+  ) => _readOnly();
   @override
   Future<int> addWallet(Wallet wallet) => _readOnly();
   @override

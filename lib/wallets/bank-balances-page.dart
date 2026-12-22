@@ -53,8 +53,6 @@ class BankHoldings {
   );
   double get fixedIncomeTotal => _sum(fixedIncome);
   double get otherTotal => _sum(otherInvestments);
-  double get cardsTotal =>
-      cards.fold(0.0, (sum, c) => sum + (c.excludeFromTotals ? 0 : c.balance ?? 0));
 
   /// What is there, cards left out (they are what is owed).
   double get total => accountsTotal + fixedIncomeTotal + otherTotal;
@@ -92,7 +90,8 @@ class BankHoldings {
     }
     for (final inv in investments.where((i) => !i.archived)) {
       person = several ? People.ownerOfPosition(inv) : null;
-      if (PersonView.current case final shown? when several && person != shown) {
+      if (PersonView.current case final shown?
+          when several && person != shown) {
         continue;
       }
       final bank = of(Institution.of(inv));
@@ -173,8 +172,7 @@ class _BankBalancesPageState extends State<BankBalancesPage>
       DinzoAccount.fromJson(raw),
   ];
 
-  List<DinzoInvestment> get _positions =>
-      _investments?.investments ?? const [];
+  List<DinzoInvestment> get _positions => _investments?.investments ?? const [];
 
   static String _when(DateTime at) =>
       '${at.day.toString().padLeft(2, '0')}/${at.month.toString().padLeft(2, '0')} '
@@ -182,10 +180,7 @@ class _BankBalancesPageState extends State<BankBalancesPage>
 
   @override
   Widget build(BuildContext context) {
-    final fetched = [
-      ?_dashboard?.fetchedAt,
-      ?_investments?.fetchedAt,
-    ]..sort();
+    final fetched = [?_dashboard?.fetchedAt, ?_investments?.fetchedAt]..sort();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Saldo nos bancos'),
@@ -231,7 +226,12 @@ class _BankBalancesPageState extends State<BankBalancesPage>
                     ),
                   ),
                 for (final bank in BankHoldings.group(_accounts, _positions))
-                  _BankCard(bank, bills: _dashboard?.upcomingBills(person: PersonView.current) ?? const []),
+                  _BankCard(
+                    bank,
+                    bills:
+                        _dashboard?.upcomingBills(person: PersonView.current) ??
+                        const [],
+                  ),
                 _MoneyCard(
                   DailyMoney.balances(
                     _accounts,
@@ -350,7 +350,8 @@ class _BankCard extends StatelessWidget {
     String? note,
     Color? color,
   }) {
-    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6);
+    final muted = Theme.of(context).colorScheme.onSurface
+        .withValues(alpha: 0.6);
     return ListTile(
       dense: true,
       title: Text(label, style: const TextStyle(fontSize: 15)),
@@ -370,7 +371,8 @@ class _BankCard extends StatelessWidget {
     List<DinzoInvestment> list,
     double total,
   ) {
-    final muted = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6);
+    final muted = Theme.of(context).colorScheme.onSurface
+        .withValues(alpha: 0.6);
     final sorted = [...list]..sort((a, b) => b.balance.compareTo(a.balance));
     return Theme(
       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -380,7 +382,10 @@ class _BankCard extends StatelessWidget {
           '$label · ${list.length} ${list.length == 1 ? 'item' : 'itens'}',
           style: const TextStyle(fontSize: 15),
         ),
-        trailing: Text(formatMoney(total), style: const TextStyle(fontSize: 15)),
+        trailing: Text(
+          formatMoney(total),
+          style: const TextStyle(fontSize: 15),
+        ),
         childrenPadding: const EdgeInsets.only(left: 16),
         children: [
           for (final inv in sorted)
@@ -388,9 +393,10 @@ class _BankCard extends StatelessWidget {
               dense: true,
               visualDensity: VisualDensity.compact,
               title: Text(
-                [productOf(inv), _rateOf(inv)]
-                    .where((s) => s.isNotEmpty)
-                    .join(' · '),
+                [
+                  productOf(inv),
+                  _rateOf(inv),
+                ].where((s) => s.isNotEmpty).join(' · '),
               ),
               subtitle: Text(
                 [
@@ -436,7 +442,9 @@ class _BankCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Text(
-            card.balance == null ? 'sem saldo' : '− ${formatMoney(card.balance!)}',
+            card.balance == null
+                ? 'sem saldo'
+                : '− ${formatMoney(card.balance!)}',
             style: TextStyle(fontSize: 15, color: theme.colorScheme.error),
           ),
           Text('limite usado', style: TextStyle(fontSize: 11, color: muted)),

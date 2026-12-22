@@ -16,7 +16,8 @@ void main() {
     expect(Record.paymentCodeKind('00020126580014BR.GOV.BCB.PIX...'), 'Pix');
     expect(
       Record.paymentCodeKind(
-          '34191.79001 01043.510047 91020.150008 1 96610000012345'),
+        '34191.79001 01043.510047 91020.150008 1 96610000012345',
+      ),
       'Boleto',
     );
     expect(Record.paymentCodeKind('qualquer coisa'), 'Código');
@@ -36,7 +37,10 @@ void main() {
     final map = pattern.toMap()..['category'] = null;
     final back = RecurrentRecordPattern.fromMap(map);
     expect(back.paymentCodes, {'2026-11-08': '000201pix'});
-    expect(RecurrentRecordPattern.fromMap({...map, 'payment_codes': null})
-        .paymentCodes, isEmpty);
+    expect(
+      RecurrentRecordPattern.fromMap({...map, 'payment_codes': null})
+          .paymentCodes,
+      isEmpty,
+    );
   });
 }

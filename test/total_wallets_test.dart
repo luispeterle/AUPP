@@ -1,6 +1,7 @@
 // The spending wallets (Extrato's "Total") are kept by name.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:aupp/models/wallet.dart';
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:aupp/services/total-wallets.dart';
 import 'package:aupp/settings/constants/preferences-keys.dart';
@@ -15,6 +16,7 @@ void main() {
   Future<void> start(Map<String, Object> values) async {
     SharedPreferences.setMockInitialValues(values);
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    SpacePrefs.inMemoryForTesting(values);
   }
 
   test('nothing chosen: only the default wallet', () async {

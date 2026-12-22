@@ -3,9 +3,8 @@ import 'package:aupp/investments/crypto-analytics.dart';
 import 'package:aupp/investments/crypto-history.dart';
 
 void main() {
-  test('a position has its cost, what it made and its average', () {
+  test('a position has its cost and what it made', () {
     final p = CryptoPosition('XMR', 2, 300, cost: 200, costIsEstimate: true);
-    expect(p.averagePrice, 100);
     expect(p.profit, 400);
     expect(p.profitPct, 200);
     expect(CryptoPosition('XMR', 2, 300).profit, isNull);

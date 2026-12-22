@@ -1028,10 +1028,6 @@ class TabRecordsController {
       if (w.id != null) w.id!: w,
   };
 
-  /// The end-of-period date wallet balances are currently snapshotted to, or
-  /// null when showing the live balance (current/future period).
-  DateTime? get balanceAsOfDate => _balanceAsOfDate;
-
   /// The wallets behind the top balance, in wallet order, when there are two
   /// to five: the wallet row shows each balance instead of a label. More
   /// than that would not fit, so the label stays.

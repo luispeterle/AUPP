@@ -310,7 +310,7 @@ class Record extends Model {
 
   /// Part of a purchase paid with a caixinha ([SplitPayment]): a
   /// transfer caixinha → the purchase's wallet, keyed by the purchase's
-  /// dinzo_id. Deleted together with the purchase (see SqliteDatabase).
+  /// dinzo_id. Deleted together with the purchase.
   static const splitPrefix = 'livre:split:';
 
   bool get isSplitPart => dinzoId?.startsWith(splitPrefix) ?? false;

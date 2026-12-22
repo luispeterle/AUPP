@@ -27,9 +27,8 @@ pub const CORES: [(&str, &str); 8] = [
 
 /// Os emojis sugeridos no perfil; qualquer outro também vale.
 pub const EMOJIS: &[&str] = &[
-    "🦍", "🐺", "🦅", "🦈", "🐗", "🐂", "🦁", "🐯", "🐻", "🦊", "🐼", "🐨", "🐱", "🐶", "🐰", "🐸", "🐧", "🦄",
-    "💪", "🧔", "🤠", "😎", "🗿", "💀", "🔥", "⚡", "🍺", "🥩", "🎮", "🎸", "⚽", "🏀", "🏋️", "🏍️", "🏎️", "🚗",
-    "🔧", "🪓", "🚀", "🎧", "☕", "🍕", "🌸", "🌻", "🌙", "⭐", "🍀", "🌊",
+    "🦍", "🐺", "🦅", "🦈", "🐗", "🐂", "🦁", "🐯", "🐻", "🦊", "🐼", "🐨", "🐱", "🐶", "🐰", "🐸", "🐧", "🦄", "💪", "🧔", "🤠", "😎", "🗿", "💀", "🔥", "⚡",
+    "🍺", "🥩", "🎮", "🎸", "⚽", "🏀", "🏋️", "🏍️", "🏎️", "🚗", "🔧", "🪓", "🚀", "🎧", "☕", "🍕", "🌸", "🌻", "🌙", "⭐", "🍀", "🌊",
 ];
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -97,7 +96,11 @@ pub fn definir(con: &Connection, ctx: &Contexto, emoji: Option<&str>, cor: Optio
     let mut todos = perfis(con)?;
     todos.insert(
         ctx.usuario.clone(),
-        Perfil { emoji: emoji.map(str::to_string), cor: cor.map(str::to_string), nome: nome.map(str::to_string) },
+        Perfil {
+            emoji: emoji.map(str::to_string),
+            cor: cor.map(str::to_string),
+            nome: nome.map(str::to_string),
+        },
     );
     gravar(con, CHAVE, &todos)
 }

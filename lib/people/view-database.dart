@@ -6,13 +6,12 @@ import 'package:aupp/models/record.dart';
 import 'package:aupp/models/recurrent-record-pattern.dart';
 import 'package:aupp/models/wallet.dart';
 import 'package:aupp/services/database/database-interface.dart';
-import 'package:aupp/services/database/sqlite-database.dart';
 
 import 'combined-database.dart';
 import 'spaces.dart';
 
 /// The database of the view, chosen on every call: the person's own
-/// ([SqliteDatabase], which follows [Spaces.current]) or, together, all of
+/// ([ApiDatabase.current], which follows [Spaces.current]) or, together, all of
 /// them read only ([CombinedDatabase]). Screens and services keep this one
 /// object, so a screen made in one view never reads or writes another.
 class ViewDatabase implements DatabaseInterface {
@@ -21,55 +20,62 @@ class ViewDatabase implements DatabaseInterface {
   static final instance = ViewDatabase._();
 
   DatabaseInterface get _db =>
-      Spaces.together ? CombinedDatabase.instance : spaceDatabase;
+      Spaces.together ? CombinedDatabase.instance : ApiDatabase.current;
 
   @override
-  Future<List<Category?>> getAllCategories() =>
-      _db.getAllCategories();
+  Future<List<Category?>> getAllCategories() => _db.getAllCategories();
 
   @override
   Future<List<Category?>> getCategoriesByType(CategoryType categoryType) =>
       _db.getCategoriesByType(categoryType);
 
   @override
-  Future<Category?> getCategory(String categoryName, CategoryType categoryType) =>
-      _db.getCategory(categoryName, categoryType);
+  Future<Category?> getCategory(
+    String categoryName,
+    CategoryType categoryType,
+  ) => _db.getCategory(categoryName, categoryType);
 
   @override
-  Future<int> addCategory(Category? category) =>
-      _db.addCategory(category);
+  Future<int> addCategory(Category? category) => _db.addCategory(category);
 
   @override
-  Future<int> updateCategory(String? existingCategoryName, CategoryType? existingCategoryType, Category? updatedCategory) =>
-      _db.updateCategory(existingCategoryName, existingCategoryType, updatedCategory);
+  Future<int> updateCategory(
+    String? existingCategoryName,
+    CategoryType? existingCategoryType,
+    Category? updatedCategory,
+  ) => _db.updateCategory(
+    existingCategoryName,
+    existingCategoryType,
+    updatedCategory,
+  );
 
   @override
   Future<void> deleteCategory(String? name, CategoryType? categoryType) =>
       _db.deleteCategory(name, categoryType);
 
   @override
-  Future<void> archiveCategory( String categoryName, CategoryType categoryType, bool isArchived) =>
-      _db.archiveCategory(categoryName, categoryType, isArchived);
+  Future<void> archiveCategory(
+    String categoryName,
+    CategoryType categoryType,
+    bool isArchived,
+  ) => _db.archiveCategory(categoryName, categoryType, isArchived);
 
   @override
   Future<void> resetCategoryOrderIndexes(List<Category> orderedCategories) =>
       _db.resetCategoryOrderIndexes(orderedCategories);
 
   @override
-  Future<Record?> getRecordById(int id) =>
-      _db.getRecordById(id);
+  Future<Record?> getRecordById(int id) => _db.getRecordById(id);
 
   @override
-  Future<void> deleteRecordById(int? id) =>
-      _db.deleteRecordById(id);
+  Future<void> deleteRecordById(int? id) => _db.deleteRecordById(id);
 
   @override
   Future<void> deleteRecordsInBatch(List<int> ids) =>
       _db.deleteRecordsInBatch(ids);
 
   @override
-  Future<int> addRecord(Record? record) =>
-      _db.addRecord(record);
+  Future<int> addRecord(Record? record) => _db.addRecord(record);
 
   @override
   Future<void> addRecordsInBatch(List<Record?> records) =>
@@ -92,16 +98,13 @@ class ViewDatabase implements DatabaseInterface {
       _db.duplicateRecordsInBatch(ids);
 
   @override
-  Future<DateTime?> getDateTimeFirstRecord() =>
-      _db.getDateTimeFirstRecord();
+  Future<DateTime?> getDateTimeFirstRecord() => _db.getDateTimeFirstRecord();
 
   @override
-  Future<List<Record?>> getAllRecords() =>
-      _db.getAllRecords();
+  Future<List<Record?>> getAllRecords() => _db.getAllRecords();
 
   @override
-  Future<int> getCountRecords() =>
-      _db.getCountRecords();
+  Future<int> getCountRecords() => _db.getCountRecords();
 
   @override
   Future<List<Record?>> getAllRecordsInInterval(DateTime? from, DateTime? to) =>
@@ -112,32 +115,38 @@ class ViewDatabase implements DatabaseInterface {
       _db.getMatchingRecord(record);
 
   @override
-  Future<void> deleteFutureRecordsByPatternId( String recurrentPatternId, DateTime startingTime) =>
-      _db.deleteFutureRecordsByPatternId(recurrentPatternId, startingTime);
+  Future<void> deleteFutureRecordsByPatternId(
+    String recurrentPatternId,
+    DateTime startingTime,
+  ) => _db.deleteFutureRecordsByPatternId(recurrentPatternId, startingTime);
 
   @override
-  Future<List<String>> suggestedRecordTitles( String search, String categoryName) =>
-      _db.suggestedRecordTitles(search, categoryName);
+  Future<List<String>> suggestedRecordTitles(
+    String search,
+    String categoryName,
+  ) => _db.suggestedRecordTitles(search, categoryName);
 
   @override
   Future<List<String>> getTagsForRecord(int recordId) =>
       _db.getTagsForRecord(recordId);
 
   @override
-  Future<Set<String>> getAllTags() =>
-      _db.getAllTags();
+  Future<Set<String>> getAllTags() => _db.getAllTags();
 
   @override
-  Future<Set<String>> getRecentlyUsedTags() =>
-      _db.getRecentlyUsedTags();
+  Future<Set<String>> getRecentlyUsedTags() => _db.getRecentlyUsedTags();
 
   @override
-  Future<Set<String>> getMostUsedTagsForCategory( String categoryName, CategoryType categoryType) =>
-      _db.getMostUsedTagsForCategory(categoryName, categoryType);
+  Future<Set<String>> getMostUsedTagsForCategory(
+    String categoryName,
+    CategoryType categoryType,
+  ) => _db.getMostUsedTagsForCategory(categoryName, categoryType);
 
   @override
-  Future<List<Map<String, dynamic>>> getAggregatedRecordsByTagInInterval( DateTime? from, DateTime? to) =>
-      _db.getAggregatedRecordsByTagInInterval(from, to);
+  Future<List<Map<String, dynamic>>> getAggregatedRecordsByTagInInterval(
+    DateTime? from,
+    DateTime? to,
+  ) => _db.getAggregatedRecordsByTagInInterval(from, to);
 
   @override
   Future<List<RecordTagAssociation>> getAllRecordTagAssociations() =>
@@ -148,60 +157,57 @@ class ViewDatabase implements DatabaseInterface {
       _db.renameTag(old, newTag);
 
   @override
-  Future<void> deleteTag(String tagToDelete) =>
-      _db.deleteTag(tagToDelete);
+  Future<void> deleteTag(String tagToDelete) => _db.deleteTag(tagToDelete);
 
   @override
   Future<List<RecurrentRecordPattern>> getRecurrentRecordPatterns() =>
       _db.getRecurrentRecordPatterns();
 
   @override
-  Future<RecurrentRecordPattern?> getRecurrentRecordPattern( String? recurrentPatternId) =>
-      _db.getRecurrentRecordPattern(recurrentPatternId);
+  Future<RecurrentRecordPattern?> getRecurrentRecordPattern(
+    String? recurrentPatternId,
+  ) => _db.getRecurrentRecordPattern(recurrentPatternId);
 
   @override
-  Future<void> addRecurrentRecordPattern(RecurrentRecordPattern recordPattern) =>
-      _db.addRecurrentRecordPattern(recordPattern);
+  Future<void> addRecurrentRecordPattern(
+    RecurrentRecordPattern recordPattern,
+  ) => _db.addRecurrentRecordPattern(recordPattern);
 
   @override
   Future<void> deleteRecurrentRecordPatternById(String? recurrentPatternId) =>
       _db.deleteRecurrentRecordPatternById(recurrentPatternId);
 
   @override
-  Future<List<String>> getEstimateLinks() =>
-      _db.getEstimateLinks();
+  Future<List<String>> getEstimateLinks() => _db.getEstimateLinks();
 
   @override
-  Future<void> updateRecordPatternById( String? recurrentPatternId, RecurrentRecordPattern pattern) =>
-      _db.updateRecordPatternById(recurrentPatternId, pattern);
+  Future<void> updateRecordPatternById(
+    String? recurrentPatternId,
+    RecurrentRecordPattern pattern,
+  ) => _db.updateRecordPatternById(recurrentPatternId, pattern);
 
   @override
-  Future<List<Wallet>> getAllWallets() =>
-      _db.getAllWallets();
+  Future<List<Wallet>> getAllWallets() => _db.getAllWallets();
 
   @override
   Future<List<Wallet>> getWalletsBalanceAsOf(DateTime asOfDate) =>
       _db.getWalletsBalanceAsOf(asOfDate);
 
   @override
-  Future<Wallet?> getWalletById(int id) =>
-      _db.getWalletById(id);
+  Future<Wallet?> getWalletById(int id) => _db.getWalletById(id);
 
   @override
-  Future<Wallet?> getWalletByName(String name) =>
-      _db.getWalletByName(name);
+  Future<Wallet?> getWalletByName(String name) => _db.getWalletByName(name);
 
   @override
-  Future<int> addWallet(Wallet wallet) =>
-      _db.addWallet(wallet);
+  Future<int> addWallet(Wallet wallet) => _db.addWallet(wallet);
 
   @override
   Future<void> updateWallet(int id, Wallet wallet) =>
       _db.updateWallet(id, wallet);
 
   @override
-  Future<void> deleteWalletAndRecords(int id) =>
-      _db.deleteWalletAndRecords(id);
+  Future<void> deleteWalletAndRecords(int id) => _db.deleteWalletAndRecords(id);
 
   @override
   Future<void> moveRecordsToWallet(int fromId, int toId) =>
@@ -212,16 +218,13 @@ class ViewDatabase implements DatabaseInterface {
       _db.archiveWallet(id, isArchived);
 
   @override
-  Future<void> setDefaultWallet(int id) =>
-      _db.setDefaultWallet(id);
+  Future<void> setDefaultWallet(int id) => _db.setDefaultWallet(id);
 
   @override
-  Future<void> setPredefinedWallet(int id) =>
-      _db.setPredefinedWallet(id);
+  Future<void> setPredefinedWallet(int id) => _db.setPredefinedWallet(id);
 
   @override
-  Future<Wallet?> getPredefinedWallet() =>
-      _db.getPredefinedWallet();
+  Future<Wallet?> getPredefinedWallet() => _db.getPredefinedWallet();
 
   @override
   Future<Wallet?> getDefaultWallet({String? person}) =>
@@ -232,6 +235,5 @@ class ViewDatabase implements DatabaseInterface {
       _db.resetWalletOrderIndexes(ordered);
 
   @override
-  Future<void> deleteDatabase() =>
-      _db.deleteDatabase();
+  Future<void> deleteDatabase() => _db.deleteDatabase();
 }

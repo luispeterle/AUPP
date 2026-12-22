@@ -195,7 +195,10 @@ pub fn dia(s: &str) -> Option<NaiveDate> {
 pub fn decodificar(b64: &str, anchor_day: i64) -> Vec<NaiveDate> {
     let bytes = base64::engine::general_purpose::STANDARD.decode(b64.trim()).unwrap_or_default();
     let ancora = epoca() + chrono::Duration::days(anchor_day);
-    (0..bytes.len() * 8).filter(|&n| bytes[n >> 3] >> (n & 7) & 1 == 1).map(|n| ancora - chrono::Duration::days(n as i64)).collect()
+    (0..bytes.len() * 8)
+        .filter(|&n| bytes[n >> 3] >> (n & 7) & 1 == 1)
+        .map(|n| ancora - chrono::Duration::days(n as i64))
+        .collect()
 }
 
 /// Os dias lidos até [hoje]: o histórico dos aparelhos e os dias de sync e escolhidos (`reading_days`).
@@ -309,7 +312,9 @@ impl Niveis {
             n => (v[n / 2 - 1] + v[n / 2]) / 2.0,
         };
         let anterior = 14.0;
-        Niveis { base: (anterior * padrao + n as f64 * mediana) / (anterior + n as f64) }
+        Niveis {
+            base: (anterior * padrao + n as f64 * mediana) / (anterior + n as f64),
+        }
     }
 
     pub fn nivel(&self, quanto: Option<f64>) -> i32 {
@@ -451,7 +456,8 @@ mod testes {
     fn resumo_so_com_o_x3_tem_tempo() {
         // Desde a 0.5.1 o resumo soma as sessões do X3 e o lista em `devices`, mesmo sem outro aparelho.
         let r: Resumo = serde_json::from_value(json!({"seconds": 600, "dow": [0, 600, 0, 0, 0, 0, 0],
-            "devices": [{"device": "CrossPoint"}], "daily": [{"date": "2026-12-22", "seconds": 600}]})).unwrap();
+            "devices": [{"device": "CrossPoint"}], "daily": [{"date": "2026-12-22", "seconds": 600}]}))
+        .unwrap();
         assert!(r.tem_tempo(), "10 min do X3 contam como tempo medido");
     }
 

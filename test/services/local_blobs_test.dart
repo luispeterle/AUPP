@@ -1,7 +1,6 @@
-// What the app keeps beside the database (caches, sync bases): files on a
-// device, a table in the browser; the same calls for both.
+// The app's caches: files on a device, a table in the browser; the same
+// calls for both.
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:aupp/services/local-blobs.dart';
 import 'package:flutter/services.dart';
@@ -30,18 +29,15 @@ void main() {
 
   for (final inTable in [false, true]) {
     final where = inTable ? 'in a table (the browser)' : 'in files';
-    test('$where: write, read, list by prefix, delete', () async {
+    test('$where: write and read', () async {
       LocalBlobs.tableForTesting = inTable;
       expect(await LocalBlobs.readText('cache.json'), isNull);
       await LocalBlobs.writeText('cache.json', '{"a":1}');
       await LocalBlobs.write('base/r1.db', Uint8List.fromList([1, 2, 3]));
-      await LocalBlobs.write('base/r2.db', Uint8List.fromList([4]));
       expect(await LocalBlobs.readText('cache.json'), '{"a":1}');
       expect(await LocalBlobs.read('base/r1.db'), [1, 2, 3]);
-      expect((await LocalBlobs.list('base/')).toSet(), {'base/r1.db', 'base/r2.db'});
-      await LocalBlobs.delete('base/r1.db');
-      expect(await LocalBlobs.list('base/'), ['base/r2.db']);
-      expect(await LocalBlobs.exists('base/r1.db'), isFalse);
+      expect(await LocalBlobs.exists('base/r1.db'), isTrue);
+      expect(await LocalBlobs.exists('base/r2.db'), isFalse);
       await LocalBlobs.writeText('cache.json', '{"a":2}');
       expect(await LocalBlobs.readText('cache.json'), '{"a":2}');
     });

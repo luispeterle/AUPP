@@ -37,7 +37,8 @@ class DinzoConfig {
   /// "<dinzo category id>|<expense|income>" → AUPP category name.
   Map<String, String> categoryMap;
 
-  /// [DinzoSyncEngine.merchantKey] → rule. Wins over [categoryMap].
+  /// Merchant key (the title in lowercase, without digits) → rule. Wins
+  /// over [categoryMap].
   Map<String, DinzoMerchantRule> merchantRules;
 
   /// Dinzo transaction ids the user chose to never integrate.
@@ -83,5 +84,4 @@ class DinzoConfig {
       ignoredIds: (json['ignoredIds'] as List?)?.cast<String>().toSet(),
     );
   }
-
 }

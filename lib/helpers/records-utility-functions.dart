@@ -1,4 +1,5 @@
 import 'dart:collection';
+
 import 'package:aupp/services/locale-service.dart';
 
 import 'package:flutter/material.dart';
@@ -26,7 +27,10 @@ List<RecordsPerDay> groupRecordsByDay(List<Record?> records) {
   for (var record in records) {
     if (record != null) {
       DateTime dateKey = DateTime(
-          record.dateTime.year, record.dateTime.month, record.dateTime.day);
+        record.dateTime.year,
+        record.dateTime.month,
+        record.dateTime.day,
+      );
 
       if (!movementsGroups.containsKey(dateKey)) {
         movementsGroups[dateKey] = [];
@@ -79,8 +83,11 @@ Locale getCurrencyLocale() {
 ///
 /// If [decimalDigits] is provided, it overrides the global
 /// default of [getNumberDecimalDigits] for this format only.
-NumberFormat getNumberFormatWithCustomizations(
-    {turnOffGrouping = false, locale, int? decimalDigits}) {
+NumberFormat getNumberFormatWithCustomizations({
+  turnOffGrouping = false,
+  locale,
+  int? decimalDigits,
+}) {
   NumberFormat? numberFormat;
 
   decimalDigits ??= getNumberDecimalDigits();
@@ -93,28 +100,35 @@ NumberFormat getNumberFormatWithCustomizations(
     final localeTag = LocaleService.tag;
 
     NumberFormat referenceNumberFormat = new NumberFormat.currency(
-        locale: localeTag, symbol: "", decimalDigits: decimalDigits);
+      locale: localeTag,
+      symbol: "",
+      decimalDigits: decimalDigits,
+    );
 
     numberFormatSymbols['custom_locale'] = new NumberSymbols(
-        NAME: "c",
-        DECIMAL_SEP: getDecimalSeparator(),
-        GROUP_SEP: getGroupingSeparator(),
-        PERCENT: referenceNumberFormat.symbols.PERCENT,
-        ZERO_DIGIT: referenceNumberFormat.symbols.ZERO_DIGIT,
-        PLUS_SIGN: referenceNumberFormat.symbols.PLUS_SIGN,
-        MINUS_SIGN: referenceNumberFormat.symbols.MINUS_SIGN,
-        EXP_SYMBOL: referenceNumberFormat.symbols.EXP_SYMBOL,
-        PERMILL: referenceNumberFormat.symbols.PERMILL,
-        INFINITY: referenceNumberFormat.symbols.INFINITY,
-        NAN: referenceNumberFormat.symbols.NAN,
-        DECIMAL_PATTERN: referenceNumberFormat.symbols.DECIMAL_PATTERN,
-        SCIENTIFIC_PATTERN: referenceNumberFormat.symbols.SCIENTIFIC_PATTERN,
-        PERCENT_PATTERN: referenceNumberFormat.symbols.PERCENT_PATTERN,
-        CURRENCY_PATTERN: referenceNumberFormat.symbols.CURRENCY_PATTERN,
-        DEF_CURRENCY_CODE: referenceNumberFormat.symbols.DEF_CURRENCY_CODE);
+      NAME: "c",
+      DECIMAL_SEP: getDecimalSeparator(),
+      GROUP_SEP: getGroupingSeparator(),
+      PERCENT: referenceNumberFormat.symbols.PERCENT,
+      ZERO_DIGIT: referenceNumberFormat.symbols.ZERO_DIGIT,
+      PLUS_SIGN: referenceNumberFormat.symbols.PLUS_SIGN,
+      MINUS_SIGN: referenceNumberFormat.symbols.MINUS_SIGN,
+      EXP_SYMBOL: referenceNumberFormat.symbols.EXP_SYMBOL,
+      PERMILL: referenceNumberFormat.symbols.PERMILL,
+      INFINITY: referenceNumberFormat.symbols.INFINITY,
+      NAN: referenceNumberFormat.symbols.NAN,
+      DECIMAL_PATTERN: referenceNumberFormat.symbols.DECIMAL_PATTERN,
+      SCIENTIFIC_PATTERN: referenceNumberFormat.symbols.SCIENTIFIC_PATTERN,
+      PERCENT_PATTERN: referenceNumberFormat.symbols.PERCENT_PATTERN,
+      CURRENCY_PATTERN: referenceNumberFormat.symbols.CURRENCY_PATTERN,
+      DEF_CURRENCY_CODE: referenceNumberFormat.symbols.DEF_CURRENCY_CODE,
+    );
 
     numberFormat = new NumberFormat.currency(
-        locale: "custom_locale", symbol: "", decimalDigits: decimalDigits);
+      locale: "custom_locale",
+      symbol: "",
+      decimalDigits: decimalDigits,
+    );
 
     // Copy over some properties
     numberFormat.maximumIntegerDigits =
@@ -136,10 +150,16 @@ NumberFormat getNumberFormatWithCustomizations(
         referenceNumberFormat.minimumSignificantDigits;
   } on Exception catch (_) {
     numberFormat = new NumberFormat.currency(
-        locale: "en_US", symbol: "", decimalDigits: decimalDigits);
+      locale: "en_US",
+      symbol: "",
+      decimalDigits: decimalDigits,
+    );
   } on ArgumentError catch (_) {
     numberFormat = new NumberFormat.currency(
-        locale: "en_US", symbol: "", decimalDigits: decimalDigits);
+      locale: "en_US",
+      symbol: "",
+      decimalDigits: decimalDigits,
+    );
   }
 
   if (turnOffGrouping) {
@@ -151,8 +171,9 @@ NumberFormat getNumberFormatWithCustomizations(
 
 void setNumberFormatCache() {
   Locale toSet = ServiceConfig.currencyLocale!;
-  ServiceConfig.currencyNumberFormat =
-      getNumberFormatWithCustomizations(locale: toSet);
+  ServiceConfig.currencyNumberFormat = getNumberFormatWithCustomizations(
+    locale: toSet,
+  );
   ServiceConfig.currencyNumberFormatWithoutGrouping =
       getNumberFormatWithCustomizations(locale: toSet, turnOffGrouping: true);
 }
@@ -213,13 +234,16 @@ String stripUnknownPatternCharacters(String toParse) {
   String groupingSeparator = getGroupingSeparator();
   // Use a regular expression to keep only digits,
   // the decimal separator, and the grouping separator
-  String pattern = '[0-9' +
+  String pattern =
+      '[0-9' +
       RegExp.escape(decimalSeparator) +
       RegExp.escape(groupingSeparator) +
       ']';
   RegExp regex = RegExp(pattern);
-  String result =
-      toParse.split('').where((char) => regex.hasMatch(char)).join();
+  String result = toParse
+      .split('')
+      .where((char) => regex.hasMatch(char))
+      .join();
   return result;
 }
 
@@ -237,16 +261,11 @@ Future<DateTime?> getDateTimeFirstRecord(DatabaseInterface database) async {
 }
 
 Future<List<Record?>> getRecordsByInterval(
-    DatabaseInterface database, DateTime? _from, DateTime? _to) async {
+  DatabaseInterface database,
+  DateTime? _from,
+  DateTime? _to,
+) async {
   return await database.getAllRecordsInInterval(_from, _to);
-}
-
-Future<List<Record?>> getRecordsByYear(DatabaseInterface database, int year) async {
-  /// Returns the list of movements of a given year identified by
-  /// :year integer.
-  DateTime _from = new DateTime(year, 1, 1);
-  DateTime _to = new DateTime(year, 12, 31, 23, 59);
-  return await getRecordsByInterval(database, _from, _to);
 }
 
 HomepageTimeInterval getHomepageTimeIntervalEnumSetting() =>
@@ -277,16 +296,21 @@ String getHeaderFromHomepageTimeInterval(HomepageTimeInterval timeInterval) {
 }
 
 Future<List<DateTime>> getTimeIntervalFromHomepageTimeInterval(
-    DatabaseInterface database, HomepageTimeInterval timeInterval,
-    {int monthStartDay = 1}) async {
+  DatabaseInterface database,
+  HomepageTimeInterval timeInterval, {
+  int monthStartDay = 1,
+}) async {
   DateTime now = DateTime.now();
 
   if (timeInterval == HomepageTimeInterval.All) {
     DateTime? firstRecord = await database.getDateTimeFirstRecord();
     if (firstRecord == null) {
       // Fallback to current month if no records exist
-      return calculateInterval(HomepageTimeInterval.CurrentMonth, now,
-          monthStartDay: monthStartDay);
+      return calculateInterval(
+        HomepageTimeInterval.CurrentMonth,
+        now,
+        monthStartDay: monthStartDay,
+      );
     }
     return [firstRecord, now];
   }
@@ -295,7 +319,8 @@ Future<List<DateTime>> getTimeIntervalFromHomepageTimeInterval(
 }
 
 HomepageTimeInterval mapOverviewTimeIntervalToHomepageTimeInterval(
-    OverviewTimeInterval overviewTimeInterval) {
+  OverviewTimeInterval overviewTimeInterval,
+) {
   if (overviewTimeInterval == OverviewTimeInterval.FixAllRecords) {
     return HomepageTimeInterval.All;
   }
@@ -306,24 +331,6 @@ HomepageTimeInterval mapOverviewTimeIntervalToHomepageTimeInterval(
     return HomepageTimeInterval.CurrentMonth;
   }
   return HomepageTimeInterval.CurrentMonth;
-}
-
-Future<List<Record?>> getRecordsByHomepageTimeInterval(
-    DatabaseInterface database, HomepageTimeInterval timeInterval,
-    {int monthStartDay = 1}) async {
-  DateTime _now = DateTime.now();
-  switch (timeInterval) {
-    case HomepageTimeInterval.CurrentMonth:
-      var cycle = calculateMonthCycle(DateTime.now(), monthStartDay);
-      return await getRecordsByInterval(database, cycle[0], cycle[1]);
-    case HomepageTimeInterval.CurrentYear:
-      return await getRecordsByYear(database, _now.year);
-    case HomepageTimeInterval.All:
-      return await getAllRecords(database);
-    case HomepageTimeInterval.CurrentWeek:
-      return await getRecordsByInterval(
-          database, getStartOfWeek(_now), getEndOfWeek(_now));
-  }
 }
 
 /// The caixinha's part of each purchase paid partly with one
@@ -356,7 +363,9 @@ List<Record> realExpenses(Iterable<Record?> records) {
       if (r != null && r.countsAsExpense)
         parts[r.dinzoId] == null
             ? r
-            : r.copyWith(value: (r.value ?? 0) + (parts[r.dinzoId]!.value ?? 0)),
+            : r.copyWith(
+                value: (r.value ?? 0) + (parts[r.dinzoId]!.value ?? 0),
+              ),
   ];
 }
 
@@ -396,15 +405,13 @@ List<Record?> balanceRelevantRecords(List<Record?> records) =>
     records.where((r) => r != null && r.countsTowardTotals).toList();
 
 // Softer green/red (the Material 700/400 shades were too strong).
-Color incomeAmountColor(Brightness brightness) =>
-    brightness == Brightness.dark
-        ? const Color(0xFF81B98C)
-        : const Color(0xFF4F8A5B);
+Color incomeAmountColor(Brightness brightness) => brightness == Brightness.dark
+    ? const Color(0xFF81B98C)
+    : const Color(0xFF4F8A5B);
 
-Color expenseAmountColor(Brightness brightness) =>
-    brightness == Brightness.dark
-        ? const Color(0xFFE08A84)
-        : const Color(0xFFB5524D);
+Color expenseAmountColor(Brightness brightness) => brightness == Brightness.dark
+    ? const Color(0xFFE08A84)
+    : const Color(0xFFB5524D);
 
 Color _greenShade(Brightness brightness) => incomeAmountColor(brightness);
 
@@ -437,9 +444,9 @@ Color? getRecordAmountColor(Record record, Brightness brightness) {
 /// The sum of [records].
 double recordsTotal(Iterable<Record?> records, {bool isAbsValue = false}) =>
     records.whereType<Record>().fold(
-          0.0,
-          (sum, r) => sum + (isAbsValue ? r.value!.abs() : r.value!),
-        );
+      0.0,
+      (sum, r) => sum + (isAbsValue ? r.value!.abs() : r.value!),
+    );
 
 /// [value] in reais, with the symbol.
 String formatMoney(double value) {

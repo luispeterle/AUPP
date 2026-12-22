@@ -1,4 +1,5 @@
 import 'package:aupp/investments/asset-lots-view.dart';
+import 'package:aupp/people/space-prefs.dart';
 import 'package:aupp/investments/asset-lots.dart';
 import 'package:aupp/investments/portfolio-tab.dart';
 import 'package:aupp/services/service-config.dart';
@@ -10,6 +11,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     ServiceConfig.sharedPreferences = await SharedPreferences.getInstance();
+    SpacePrefs.inMemoryForTesting();
     ServiceConfig.currencyLocale = const Locale('pt', 'BR');
     ServiceConfig.currencyNumberFormat = null;
     ServiceConfig.currencyNumberFormatWithoutGrouping = null;

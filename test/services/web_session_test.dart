@@ -1,6 +1,5 @@
 // In the browser the login lasts 30 days, and the Dinzo key never lives
 // there (made-up values).
-import 'package:aupp/dinzo/dinzo-sync-service.dart';
 import 'package:aupp/services/app-platform.dart';
 import 'package:aupp/services/secrets.dart';
 import 'package:aupp/services/service-config.dart';
@@ -37,16 +36,6 @@ void main() {
     expect(Secrets.cached(Secrets.workerToken), isNull);
     expect(Secrets.cached(Secrets.apiToken), isNull);
     expect(Secrets.sessionEnded, isTrue);
-  });
-
-  test('the Dinzo key is never kept in the browser', () async {
-    await DinzoSyncService.setApiKey('dz_live_teste');
-    expect(Secrets.cached(Secrets.dinzoKey), isNull);
-    expect(
-      ServiceConfig.sharedPreferences!.getString('dinzoApiKey'),
-      isNull,
-    );
-    expect(DinzoSyncService.apiKey, isNull);
   });
 
   test('outside the browser nothing expires', () async {
