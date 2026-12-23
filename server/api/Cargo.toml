@@ -18,7 +18,7 @@ pbkdf2 = "0.13"
 parking_lot = "0.12"
 regex = "1"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "query"] }
-rusqlite = { version = "0.39", features = ["bundled", "preupdate_hook"] }
+rusqlite = { version = "0.44", features = ["bundled", "preupdate_hook"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.151", features = ["preserve_order"] }
 sha2 = "0.11.0"
@@ -29,8 +29,8 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 aes-gcm = "0.11.1"
 tower-http = { version = "0.7.1", features = ["cors"] }
 # O ícone na bandeja (aupp-api --bandeja, main.rs::bandeja): o serviço aupp-api-bandeja sobe com a sessão gráfica.
-tao = "0.37.1"
-tray-icon = "0.26.0"
+tao = "0.38.0"
+tray-icon = "0.29.0"
 open = "5.4.4"
 png = "0.18"
 md-5 = "0.11"

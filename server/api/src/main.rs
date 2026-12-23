@@ -54,9 +54,9 @@ mod bandeja {
     pub fn rodar(dados: std::path::PathBuf, porta: u16) -> ! {
         let event_loop = EventLoopBuilder::<MenuEvent>::with_user_event().build();
         let proxy = event_loop.create_proxy();
-        MenuEvent::set_event_handler(Some(move |e| {
+        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e| {
             let _ = proxy.send_event(e);
-        }));
+        })));
         let titulo = MenuItem::new(format!("AUPP API {}", env!("CARGO_PKG_VERSION")), false, None);
         let endereco = MenuItem::new(format!("127.0.0.1:{porta}"), false, None);
         let pasta = MenuItem::new("Abrir a pasta dos bancos", true, None);

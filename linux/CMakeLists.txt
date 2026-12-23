@@ -70,9 +70,32 @@ set_target_properties(${BINARY_NAME}
 )
 
 
+# O PDFium do plugin printing (leitor de boletos em PDF, que vêm de terceiros):
+# o padrão do plugin é o chromium/5200, de 2022, cheio de falhas corrigidas
+# desde então. Fixado num recente e conferido pelo SHA-256 da release
+# (github.com/bblanchon/pdfium-binaries): um download diferente para o build.
+set(PDFIUM_VERSION "8230" CACHE STRING "Version of pdfium used" FORCE)
+set(PDFIUM_SHA256_linux-x64 "c6574db9540041abed514ec5ab51a764a281b9c36bee764b81397ac39ead63a8")
+set(PDFIUM_SHA256_linux-arm64 "2aa7b6864f8640a3d529ccbb9658c57c43a95eb311e0e6eafcf663dd44ae5842")
+
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
 include(flutter/generated_plugins.cmake)
+
+set(PDFIUM_TGZ "${CMAKE_BINARY_DIR}/pdfium-download/pdfium-download-prefix/src/pdfium-${FLUTTER_TARGET_PLATFORM}.tgz")
+set(PDFIUM_ESPERADO "${PDFIUM_SHA256_${FLUTTER_TARGET_PLATFORM}}")
+if(NOT EXISTS "${PDFIUM_TGZ}" OR PDFIUM_ESPERADO STREQUAL "")
+  message(FATAL_ERROR "PDFium: sem o download ou sem o hash para ${FLUTTER_TARGET_PLATFORM}")
+endif()
+file(SHA256 "${PDFIUM_TGZ}" PDFIUM_BAIXADO)
+if(NOT PDFIUM_BAIXADO STREQUAL PDFIUM_ESPERADO)
+  file(REMOVE "${PDFIUM_TGZ}")
+  message(FATAL_ERROR "PDFium: SHA-256 ${PDFIUM_BAIXADO} não é o da release ${PDFIUM_VERSION}")
+endif()
+file(STRINGS "${CMAKE_BINARY_DIR}/pdfium-src/VERSION" PDFIUM_BUILD REGEX "^BUILD=")
+if(NOT PDFIUM_BUILD STREQUAL "BUILD=${PDFIUM_VERSION}")
+  message(FATAL_ERROR "PDFium: extraído ${PDFIUM_BUILD}, esperado ${PDFIUM_VERSION}")
+endif()
 
 
 # === Installation ===
