@@ -75,12 +75,12 @@ fn nome_limpo(nome: &str) -> Result<&str, Erro> {
     if nome.is_empty() { Err(Erro::Argumento("nome".into())) } else { Ok(nome) }
 }
 
-/// Onde a lista fica nas abas de quem pede: o Mercado, as dele, as de todos, as dos outros.
+/// Onde a lista fica nas abas de quem pede: o Mercado, as de todos, as dele, as dos outros.
 fn grupo(ctx: &Contexto, l: &Lista) -> u8 {
     match l.dona.as_deref() {
         _ if l.id == MERCADO => 0,
-        Some(d) if d == ctx.usuario => 1,
-        None => 2,
+        None => 1,
+        Some(d) if d == ctx.usuario => 2,
         Some(_) => 3,
     }
 }
@@ -488,7 +488,7 @@ mod testes {
         // O Início é só o Mercado.
         assert_eq!(do_inicio(&con, 5).unwrap().0.len(), 2);
         let l = listas_json(&con, &ctx("ana"), &Perfis::new()).unwrap();
-        assert_eq!(l, json!([{"id": MERCADO, "nome": "Mercado", "abertos": 2, "grupo": 0}, {"id": farmacia, "nome": "Farmácia", "abertos": 2, "grupo": 2}]));
+        assert_eq!(l, json!([{"id": MERCADO, "nome": "Mercado", "abertos": 2, "grupo": 0}, {"id": farmacia, "nome": "Farmácia", "abertos": 2, "grupo": 1}]));
     }
 
     #[test]
@@ -537,7 +537,7 @@ mod testes {
     }
 
     #[test]
-    fn abas_minhas_de_todos_e_dos_outros_cada_uma_na_sua_ordem() {
+    fn abas_de_todos_minhas_e_dos_outros_cada_uma_na_sua_ordem() {
         let con = banco();
         let casa = nova_lista(&con, &ctx("ana"), "Casa", false).unwrap();
         let bia = nova_lista(&con, &ctx("bia"), "Bia", true).unwrap();
@@ -547,11 +547,11 @@ mod testes {
             let v = listas_json(&con, &ctx(quem), &Perfis::new()).unwrap();
             v.as_array().unwrap().iter().map(|l| l["nome"].as_str().unwrap().to_string()).collect()
         };
-        assert_eq!(abas("ana"), ["Mercado", "Ana", "Carro", "Casa", "Bia"]);
-        assert_eq!(abas("bia"), ["Mercado", "Bia", "Casa", "Ana", "Carro"]);
+        assert_eq!(abas("ana"), ["Mercado", "Casa", "Ana", "Carro", "Bia"]);
+        assert_eq!(abas("bia"), ["Mercado", "Casa", "Bia", "Ana", "Carro"]);
         ordenar_listas(&con, &ctx("ana"), &[carro.clone(), ana.clone()]).unwrap();
-        assert_eq!(abas("ana"), ["Mercado", "Carro", "Ana", "Casa", "Bia"]);
-        assert_eq!(abas("bia"), ["Mercado", "Bia", "Casa", "Carro", "Ana"]);
+        assert_eq!(abas("ana"), ["Mercado", "Casa", "Carro", "Ana", "Bia"]);
+        assert_eq!(abas("bia"), ["Mercado", "Casa", "Bia", "Carro", "Ana"]);
         // O Mercado e as dos outros não se mexem.
         assert_eq!(ordenar_listas(&con, &ctx("ana"), &[bia]).unwrap_err().codigo(), "negado");
         assert_eq!(ordenar_listas(&con, &ctx("ana"), &[casa, MERCADO.into()]).unwrap_err().codigo(), "negado");

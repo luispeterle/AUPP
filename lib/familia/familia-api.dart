@@ -165,7 +165,7 @@ class ListaCompras {
   final String id;
   final String nome;
 
-  /// The Mercado (0), mine (1), everyone's (2), someone else's (3): a tab
+  /// The Mercado (0), everyone's (1), mine (2), someone else's (3): a tab
   /// moves only among its own group.
   final int grupo;
 
