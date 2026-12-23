@@ -116,12 +116,8 @@ void main() {
   test('estatísticas sem tempo medido', () {
     final e = Estatisticas.fromJson({
       'situacao': 'ok',
-      'meta': null,
-      'paginas_e_livros': [
+      'resumo': [
         {'rotulo': 'Páginas lidas', 'valor': '290'},
-      ],
-      'paginas_por_semana': [
-        {'inicio': '2026-12-21', 'paginas': 8, 'rotulo': 'dez'},
       ],
       'terminados': [],
       'humores': [],
@@ -129,7 +125,6 @@ void main() {
       'generos': [
         {'nome': 'Ficção', 'total': 2},
       ],
-      'tempo': null,
       'calendario': {
         'escala': 'mes',
         'voltar': 0,
@@ -156,11 +151,48 @@ void main() {
       'dia_da_semana': null,
       'aparelhos': [],
     });
-    expect(e.tempo, isNull);
+    expect(e.resumo.single.valor, '290');
     expect(e.horaDoDia, isNull);
     expect(e.calendario.semanas.first[1].nivel, 3);
     expect(e.calendario.semanas.first[0].nivel, -1);
-    expect(e.paginasPorSemana.single.paginas, 8);
     expect(e.generos.single.total, 2);
+  });
+
+  test('o dia com livros, sessões e sem tempo medido', () {
+    final d = DiaDeLeitura.fromJson({
+      'situacao': 'ok',
+      'dia': '2026-12-22',
+      'rotulo': 'Hoje',
+      'data': 'ter, 22 dez',
+      'hoje': true,
+      'anterior': '2026-12-21',
+      'seguinte': null,
+      'tempo': '1 h 13 min',
+      'paginas': 11,
+      'livros': [
+        {
+          'doc': 'a',
+          'titulo': 'Livro A',
+          'tempo': '1 h 13 min',
+          'paginas': 11,
+          'trecho': '7% a 11%',
+          'sessoes': ['17:04 · 1 h 11 min', '19:01 · 2 min'],
+        },
+      ],
+    });
+    expect(d.hoje, isTrue);
+    expect(d.seguinte, isNull);
+    expect(d.livros.single.sessoes, hasLength(2));
+    expect(d.livros.single.trecho, '7% a 11%');
+    final sem = DiaDeLeitura.fromJson({
+      'situacao': 'ok',
+      'dia': '2026-12-03',
+      'tempo': null,
+      'paginas': 0,
+      'livros': [],
+    });
+    expect(sem.tempo, isNull);
+    expect(sem.livros, isEmpty);
+    expect(DiaDeLeitura.fromJson({'situacao': 'sem_conta'}).situacao, Situacao.semConta);
   });
 }

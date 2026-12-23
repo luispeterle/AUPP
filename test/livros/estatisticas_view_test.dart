@@ -21,7 +21,7 @@ Map<String, dynamic> _cal(String escala) => {
       [
         for (var d = 0; d < 7; d++)
           {
-            'dia': '2026-01-01',
+            'dia': DateTime.utc(2026, 1, 5 + w * 7 + d).toIso8601String().substring(0, 10),
             'nivel': (w + d) % 5,
             'paginas': 3,
             'segundos': null,
@@ -38,18 +38,10 @@ Map<String, dynamic> _cal(String escala) => {
 Estatisticas _est(String escala, {bool tempo = false}) =>
     Estatisticas.fromJson({
       'situacao': 'ok',
-      'meta': {'ano': 2026, 'alvo': 12, 'feitos': 2},
-      'paginas_e_livros': [
+      'resumo': [
         {'rotulo': 'Páginas lidas', 'valor': '290'},
         {'rotulo': 'Livros terminados', 'valor': '2'},
-      ],
-      'paginas_por_semana': [
-        for (var i = 0; i < 12; i++)
-          {
-            'inicio': '2026-10-05',
-            'paginas': i * 3,
-            'rotulo': i == 0 ? 'out' : '',
-          },
+        if (tempo) {'rotulo': 'Sequência atual', 'valor': '2 dias'},
       ],
       'terminados': [
         {'doc': 'c', 'titulo': 'Livro C', 'data': '2 dez 2026'},
@@ -61,11 +53,6 @@ Estatisticas _est(String escala, {bool tempo = false}) =>
       'generos': [
         {'nome': 'Ficção', 'total': 2},
       ],
-      'tempo': tempo
-          ? [
-              {'rotulo': 'Sequência atual', 'valor': '2 dias'},
-            ]
-          : null,
       'calendario': _cal(escala),
       'hora_do_dia': tempo
           ? [
@@ -76,12 +63,50 @@ Estatisticas _est(String escala, {bool tempo = false}) =>
       'aparelhos': [],
     });
 
-class _Metas extends EdicoesLivros {
-  final feitas = <String>[];
-  @override
-  Future<bool> meta(int ano, int? alvo) async =>
-      (feitas..add('meta $ano $alvo')).isNotEmpty;
+/// The day card's answer for [dia] (null is today, 2026-12-22).
+DiaDeLeitura _dia(String? dia) {
+  final d = dia ?? '2026-12-22';
+  final hoje = d == '2026-12-22';
+  return DiaDeLeitura.fromJson({
+    'situacao': 'ok',
+    'dia': d,
+    'rotulo': hoje ? 'Hoje' : 'dia $d',
+    'data': 'data $d',
+    'hoje': hoje,
+    'anterior': '2026-12-21',
+    'seguinte': hoje ? null : '2026-12-22',
+    'tempo': '1 h 13 min',
+    'paginas': 11,
+    'livros': [
+      if (hoje)
+        {
+          'doc': 'a',
+          'titulo': 'Livro A',
+          'tempo': '1 h 13 min',
+          'paginas': 11,
+          'trecho': '7% a 11%',
+          'sessoes': ['17:04 · 1 h 11 min', '19:01 · 2 min'],
+        },
+    ],
+  });
 }
+
+EstatisticasView _view({
+  bool tempo = false,
+  List<String>? pedidos,
+  List<String?>? dias,
+  Future<CardCompartilhar> Function(String, int)? compartilhar,
+}) => EstatisticasView(
+  carregar: (e, v) async {
+    pedidos?.add('$e/$v');
+    return _est(e, tempo: tempo);
+  },
+  carregarDia: (d) async {
+    dias?.add(d);
+    return _dia(d);
+  },
+  carregarCompartilhar: compartilhar,
+);
 
 const _card = CardCompartilhar(
   situacao: Situacao.ok,
@@ -95,9 +120,8 @@ void main() {
     final pedidos = <String>[];
     await tester.pumpWidget(
       _app(
-        EstatisticasView(
-          carregar: (e, v) async => _est(e),
-          carregarCompartilhar: (p, v) async {
+        _view(
+          compartilhar: (p, v) async {
             pedidos.add('$p/$v');
             return _card;
           },
@@ -116,43 +140,9 @@ void main() {
     expect(pedidos, ['ano/0', 'semana/0']);
   });
 
-  testWidgets('tocar na meta edita a meta do ano', (tester) async {
-    final e = _Metas();
-    await tester.pumpWidget(
-      _app(EstatisticasView(carregar: (es, v) async => _est(es), edicoes: e)),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('2 de 12 livros'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '20');
-    await tester.pump();
-    await tester.tap(find.text('Salvar'));
-    await tester.pumpAndSettle();
-    expect(e.feitas, ['meta 2026 20']);
-  });
-
-  testWidgets('sem meta dá para definir uma', (tester) async {
-    final e = _Metas();
-    final semMeta = Estatisticas(
-      situacao: Situacao.ok,
-      calendario: _est('ano').calendario,
-    );
-    await tester.pumpWidget(
-      _app(EstatisticasView(carregar: (es, v) async => semMeta, edicoes: e)),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Definir meta'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '5');
-    await tester.pump();
-    await tester.tap(find.text('Salvar'));
-    await tester.pumpAndSettle();
-    expect(e.feitas, ['meta ${DateTime.now().year} 5']);
-  });
-
   testWidgets('o calendário se compartilha como imagem', (tester) async {
     await tester.pumpWidget(
-      _app(EstatisticasView(carregar: (e, v) async => _est(e))),
+      _app(_view()),
     );
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
@@ -169,14 +159,16 @@ void main() {
 
   testWidgets('visão geral sem tempo medido', (tester) async {
     await tester.pumpWidget(
-      _app(EstatisticasView(carregar: (e, v) async => _est(e))),
+      _app(_view()),
     );
     await tester.pumpAndSettle();
     expect(find.text('Como você lê'), findsOneWidget);
-    expect(find.text('2 de 12 livros'), findsOneWidget);
+    expect(find.text('Resumo geral'), findsOneWidget);
     expect(find.text('290'), findsOneWidget);
-    expect(find.text('Páginas por semana'), findsOneWidget);
-    expect(find.text('Tempo de leitura'), findsNothing);
+    expect(find.text('Páginas por semana'), findsNothing);
+    expect(find.textContaining('Meta'), findsNothing);
+    expect(find.textContaining('meta'), findsNothing);
+    expect(find.text('Sequência atual'), findsNothing);
     await tester.scrollUntilVisible(
       find.text('Dias de leitura'),
       300,
@@ -185,17 +177,64 @@ void main() {
     expect(find.text('Meu último ano'), findsOneWidget);
   });
 
-  testWidgets('com tempo medido aparece a seção de tempo', (tester) async {
-    await tester.pumpWidget(
-      _app(EstatisticasView(carregar: (e, v) async => _est(e, tempo: true))),
-    );
+  testWidgets('com tempo medido o resumo traz a sequência', (tester) async {
+    await tester.pumpWidget(_app(_view(tempo: true)));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Tempo de leitura'),
+      find.text('Sequência atual'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Sequência atual'), findsOneWidget);
+    expect(find.text('2 dias'), findsOneWidget);
+  });
+
+  testWidgets('o dia vem no topo com os livros e as sessões', (tester) async {
+    await tester.pumpWidget(_app(_view()));
+    await tester.pumpAndSettle();
+    expect(find.text('Hoje'), findsOneWidget);
+    expect(find.text('1 h 13 min'), findsNWidgets(2));
+    expect(find.text('11'), findsOneWidget);
+    expect(find.text('Livro A'), findsWidgets);
+    expect(find.text('11 páginas · 7% a 11%'), findsOneWidget);
+    expect(find.text('17:04 · 1 h 11 min  ·  19:01 · 2 min'), findsOneWidget);
+    // Hoje já é o dia: sem o botão de voltar para hoje e sem dia seguinte.
+    expect(find.widgetWithText(TextButton, 'Hoje'), findsNothing);
+    final seguinte = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.chevron_right).first);
+    expect(seguinte.onPressed, isNull);
+  });
+
+  testWidgets('◀ volta um dia e Hoje volta para hoje', (tester) async {
+    final dias = <String?>[];
+    await tester.pumpWidget(_app(_view(dias: dias)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Dia anterior'));
+    await tester.pumpAndSettle();
+    expect(find.text('dia 2026-12-21'), findsOneWidget);
+    expect(find.text('Nenhuma leitura neste dia'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Hoje'));
+    await tester.pumpAndSettle();
+    expect(dias, [null, '2026-12-21', null]);
+    expect(find.text('Livro A'), findsWidgets);
+  });
+
+  testWidgets('tocar num dia do calendário mostra aquele dia no topo', (tester) async {
+    final dias = <String?>[];
+    await tester.pumpWidget(_app(_view(dias: dias)));
+    await tester.pumpAndSettle();
+    final lista = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('Mês'), 300, scrollable: lista);
+    await tester.ensureVisible(find.text('Mês'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mês'));
+    await tester.pumpAndSettle();
+    final dia = find.byTooltip('7 jan: 3 páginas');
+    await tester.ensureVisible(dia);
+    await tester.pumpAndSettle();
+    await tester.tap(dia);
+    await tester.pumpAndSettle();
+    expect(dias.last, '2026-01-07');
+    // A tela sobe até o cartão, que mostra o dia tocado.
+    expect(find.text('dia 2026-01-07'), findsOneWidget);
   });
 
   testWidgets('trocar a escala do calendário pede de novo com a escala', (
@@ -209,6 +248,7 @@ void main() {
             pedidos.add('$e/$v');
             return _est(e);
           },
+          carregarDia: (d) async => _dia(d),
         ),
       ),
     );
@@ -245,6 +285,7 @@ void main() {
       _app(
         EstatisticasView(
           carregar: (e, v) async => _est(e),
+          carregarDia: (d) async => _dia(d),
           carregarLinha: (p) async {
             paginas.add(p);
             return linha(p);
@@ -274,7 +315,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      _app(EstatisticasView(carregar: (e, v) async => _est(e, tempo: true))),
+      _app(_view(tempo: true)),
     );
     await tester.pumpAndSettle();
     final lista = find.byType(Scrollable).first;

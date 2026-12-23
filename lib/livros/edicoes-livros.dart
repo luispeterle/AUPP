@@ -152,54 +152,6 @@ Future<LivroResumo?> escolherDuplicado(BuildContext context, LivroResumo l, Futu
   return sim == true ? escolhido : null;
 }
 
-/// The year's goal: a number of books; "Remover" takes it away.
-Future<({int? alvo})?> pedirMeta(BuildContext context, int ano, int? atual) => showDialog(
-  context: context,
-  builder: (_) => _MetaDialogo(ano: ano, atual: atual),
-);
-
-class _MetaDialogo extends StatefulWidget {
-  const _MetaDialogo({required this.ano, this.atual});
-  final int ano;
-  final int? atual;
-
-  @override
-  State<_MetaDialogo> createState() => _MetaDialogoState();
-}
-
-class _MetaDialogoState extends State<_MetaDialogo> {
-  late final _alvo = TextEditingController(text: widget.atual?.toString() ?? '');
-
-  @override
-  void dispose() {
-    _alvo.dispose();
-    super.dispose();
-  }
-
-  int? get _valor => int.tryParse(_alvo.text.trim()).takeIf((n) => n >= 1 && n <= 10000);
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text('Meta de ${widget.ano}'),
-    content: TextField(
-      controller: _alvo,
-      autofocus: true,
-      keyboardType: TextInputType.number,
-      decoration: const InputDecoration(labelText: 'Livros no ano'),
-      onChanged: (_) => setState(() {}),
-    ),
-    actions: [
-      if (widget.atual != null) TextButton(onPressed: () => Navigator.pop(context, (alvo: null)), child: const Text('Remover')),
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-      TextButton(onPressed: _valor == null ? null : () => Navigator.pop(context, (alvo: _valor)), child: const Text('Salvar')),
-    ],
-  );
-}
-
-extension _Se on int? {
-  int? takeIf(bool Function(int) teste) => this != null && teste(this!) ? this : null;
-}
-
 /// A clipping's ⋯: share it as an image, edit its note, delete it.
 class MenuGrifo extends StatelessWidget {
   const MenuGrifo({super.key, required this.grifo, this.livro, this.edicoes = const EdicoesLivros(), this.recarregar});

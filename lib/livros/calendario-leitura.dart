@@ -11,15 +11,27 @@ const _meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', '
 
 /// `ReadingCalendar`: a square per day, shaded against your usual day. The
 /// month is a calendar; 3 months and the year are weekday strips (the year
-/// in two halves, so the squares keep a readable size).
+/// in two halves, so the squares keep a readable size). Tapping a day picks
+/// it ([onDia]); the picked one ([selecionado]) gets an outline.
 class CalendarioLeitura extends StatelessWidget {
-  const CalendarioLeitura({super.key, required this.calendario, required this.onEscala, required this.onVoltar});
+  const CalendarioLeitura({
+    super.key,
+    required this.calendario,
+    required this.onEscala,
+    required this.onVoltar,
+    this.selecionado,
+    this.onDia,
+  });
 
   final Calendario calendario;
   final ValueChanged<String> onEscala;
 
   /// How many periods back (0 is the current one).
   final ValueChanged<int> onVoltar;
+
+  /// "AAAA-MM-DD" of the day the card above shows.
+  final String? selecionado;
+  final ValueChanged<String>? onDia;
 
   @override
   Widget build(BuildContext context) {
@@ -74,14 +86,21 @@ class CalendarioLeitura extends StatelessWidget {
           const SizedBox(height: 12),
           _Escalas(atual: cal.escala, onEscala: onEscala),
           const SizedBox(height: 16),
-          if (cal.escala == 'mes') _Mes(cal.semanas) else ...[
-            if (cal.escala == 'ano') ...[
-              _Faixa(cal.semanas.take(26).toList()),
-              const SizedBox(height: 12),
-              _Faixa(cal.semanas.skip(26).toList()),
-            ] else
-              _Faixa(cal.semanas),
-          ],
+          _Escolha(
+            selecionado: selecionado,
+            onDia: onDia,
+            child: cal.escala == 'mes'
+                ? _Mes(cal.semanas)
+                : cal.escala == 'ano'
+                ? Column(
+                    children: [
+                      _Faixa(cal.semanas.take(26).toList()),
+                      const SizedBox(height: 12),
+                      _Faixa(cal.semanas.skip(26).toList()),
+                    ],
+                  )
+                : _Faixa(cal.semanas),
+          ),
           const SizedBox(height: 16),
           Wrap(
             spacing: 24,
@@ -117,6 +136,18 @@ Color _tom(CoresLivros c, int nivel) => switch (nivel) {
   _ => c.s(100),
 };
 
+/// The picked day and what a tap does, for every square below.
+class _Escolha extends InheritedWidget {
+  const _Escolha({required this.selecionado, required this.onDia, required super.child});
+  final String? selecionado;
+  final ValueChanged<String>? onDia;
+
+  static _Escolha? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_Escolha>();
+
+  @override
+  bool updateShouldNotify(_Escolha old) => old.selecionado != selecionado || old.onDia != onDia;
+}
+
 class _Quadrado extends StatelessWidget {
   const _Quadrado(this.celula, {this.redondo = 2});
   final Celula celula;
@@ -126,24 +157,38 @@ class _Quadrado extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = CoresLivros.of(context);
     if (celula.nivel < 0) return const AspectRatio(aspectRatio: 1);
+    final escolha = _Escolha.of(context);
+    final marcado = escolha?.selecionado == celula.dia;
     final dica = celula.nivel == 0
         ? 'sem leitura'
         : [
             if (celula.paginas > 0) '${celula.paginas.round()} páginas',
             if (celula.segundos case final s?) '${(s / 60).round()} min',
           ].join(' · ');
-    return Tooltip(
-      message: '${_dataCurta(celula.dia)}: ${dica.isEmpty ? 'lido' : dica}',
-      child: AspectRatio(
-        aspectRatio: 1,
-        child: Container(
-          decoration: BoxDecoration(
-            color: _tom(c, celula.nivel),
-            borderRadius: BorderRadius.circular(redondo),
-            border: celula.semMedida ? Border.all(color: c.b(400)) : null,
-          ),
+    final quadrado = AspectRatio(
+      aspectRatio: 1,
+      child: Container(
+        decoration: BoxDecoration(
+          color: _tom(c, celula.nivel),
+          borderRadius: BorderRadius.circular(redondo),
+          border: marcado
+              ? Border.all(color: c.s(900), width: 1.5)
+              : celula.semMedida
+              ? Border.all(color: c.b(400))
+              : null,
         ),
       ),
+    );
+    final onDia = escolha?.onDia;
+    return Tooltip(
+      message: '${_dataCurta(celula.dia)}: ${dica.isEmpty ? 'lido' : dica}',
+      child: onDia == null
+          ? quadrado
+          : Semantics(
+              button: true,
+              selected: marcado,
+              child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => onDia(celula.dia), child: quadrado),
+            ),
     );
   }
 }

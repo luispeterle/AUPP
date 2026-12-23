@@ -416,6 +416,16 @@ def crosspoint_checks():
             lines.append(f"MUDOU   {name}: faltam {', '.join(missing)}" if missing else f"OK      {name}")
         except Exception as error:
             lines.append(f"FALHOU  {name}: {type(error).__name__}")
+    # The day card's measured sessions: JSON Lines, one session per line.
+    name = "crosspoint-sync: stats/sessions/export"
+    try:
+        request = urllib.request.Request(f"{base}/api/v1/stats/sessions/export?tz=180", headers=headers)
+        with urllib.request.urlopen(request, timeout=30) as response:
+            first = next((line for line in response.read().decode().splitlines() if line.strip()), None)
+        missing = [] if first is None else [k for k in ("doc", "start", "secs", "tz") if k not in json.loads(first)]
+        lines.append(f"MUDOU   {name}: faltam {', '.join(missing)}" if missing else f"OK      {name}")
+    except Exception as error:
+        lines.append(f"FALHOU  {name}: {type(error).__name__}")
     return lines
 
 

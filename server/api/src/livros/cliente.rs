@@ -177,6 +177,23 @@ impl Livros {
         Ok(v)
     }
 
+    /// O texto de [caminho] (o export das sessões, em linhas JSON), da memória se pedido há menos de 60 s.
+    pub async fn pegar_texto(&self, usuario_aupp: &str, caminho: &str, tempo: Duration) -> Result<String, Falha> {
+        let conta = self.conta(usuario_aupp).ok_or(Falha::SemConta)?;
+        let chave = (usuario_aupp.to_string(), format!("texto:{caminho}"));
+        if let Some((quando, Value::String(t))) = self.cache.lock().get(&chave)
+            && quando.elapsed() < VALIDADE
+        {
+            return Ok(t.clone());
+        }
+        let (_, bytes) = self.cliente.bytes(&conta, caminho, tempo).await.map_err(|_| Falha::ForaDoAr)?;
+        let texto = String::from_utf8_lossy(&bytes).into_owned();
+        let mut cache = self.cache.lock();
+        cache.retain(|_, (quando, _)| quando.elapsed() < VALIDADE);
+        cache.insert(chave, (Instant::now(), Value::String(texto.clone())));
+        Ok(texto)
+    }
+
     /// [caminho] da conta de [usuario_aupp], sem passar pela memória.
     pub async fn pegar_agora(&self, usuario_aupp: &str, caminho: &str, tempo: Duration) -> Result<Value, Falha> {
         let conta = self.conta(usuario_aupp).ok_or(Falha::SemConta)?;
@@ -270,6 +287,20 @@ mod testes {
         };
         let cliente = Cliente::com_base(&format!("http://127.0.0.1:{parado}/sync"));
         assert!(matches!(cliente.pegar(&ana(), "progress", Duration::from_secs(2)).await, Err(Falha::ForaDoAr)));
+    }
+
+    #[tokio::test]
+    async fn texto_vem_cru_e_fica_na_memoria() {
+        let (base, chamadas) = crosspoint_falso().await;
+        let livros = Livros::com(Cliente::com_base(&base), |u| (u == "ana").then(ana));
+        for _ in 0..2 {
+            let t = livros.pegar_texto("ana", "stats/sessions/export?tz=180", Duration::from_secs(2)).await.unwrap();
+            assert_eq!(t, r#"{"caminho":"stats/sessions/export"}"#);
+        }
+        assert_eq!(chamadas.load(Ordering::SeqCst), 1);
+        // O mesmo caminho como JSON não reaproveita o texto, nem o contrário.
+        livros.pegar("ana", "stats/sessions/export?tz=180", Duration::from_secs(2)).await.unwrap();
+        assert_eq!(chamadas.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]

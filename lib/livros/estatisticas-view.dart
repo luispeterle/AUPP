@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'calendario-leitura.dart';
 import 'compartilhar-livros.dart';
-import 'edicoes-livros.dart';
 import 'graficos-livros.dart';
 import 'livro-page.dart';
 import 'livros-api.dart';
@@ -11,9 +10,19 @@ import 'livros-tema.dart';
 
 /// The panel's Stats (`Stats.jsx`): "Visão geral" and "Linha do tempo".
 class EstatisticasView extends StatefulWidget {
-  const EstatisticasView({super.key, this.carregar, this.carregarLinha, this.carregarCompartilhar, this.edicoes = const EdicoesLivros()});
+  const EstatisticasView({
+    super.key,
+    this.carregar,
+    this.carregarDia,
+    this.carregarLinha,
+    this.carregarCompartilhar,
+    this.edicoes = const EdicoesLivros(),
+  });
 
   final Future<Estatisticas> Function(String escala, int voltar)? carregar;
+
+  /// The summary of a day ("AAAA-MM-DD"), today when null.
+  final Future<DiaDeLeitura> Function(String? dia)? carregarDia;
   final Future<LinhaDoTempo> Function(int pagina)? carregarLinha;
   final Future<CardCompartilhar> Function(String periodo, int voltar)? carregarCompartilhar;
   final EdicoesLivros edicoes;
@@ -56,6 +65,7 @@ class _EstatisticasViewState extends State<EstatisticasView> {
       children: [
         _VisaoGeral(
           carregar: widget.carregar ?? (e, v) => LivrosApi.estatisticas(escala: e, voltar: v),
+          carregarDia: widget.carregarDia ?? LivrosApi.dia,
           cabecalho: cabecalho,
           padding: padding,
           edicoes: widget.edicoes,
@@ -91,11 +101,14 @@ class _Aba extends StatelessWidget {
   }
 }
 
-/// Overview. A new calendar scale or period asks again, but the page stays
-/// in place with the old numbers until the new ones arrive.
+/// Overview: the day on top, then the general summary, the calendar (a tap
+/// there shows that day on top) and the rest. A new calendar scale, period or
+/// day asks again, but the page stays in place with the old numbers until the
+/// new ones arrive.
 class _VisaoGeral extends StatefulWidget {
-  const _VisaoGeral({required this.carregar, required this.cabecalho, required this.padding, required this.edicoes});
+  const _VisaoGeral({required this.carregar, required this.carregarDia, required this.cabecalho, required this.padding, required this.edicoes});
   final Future<Estatisticas> Function(String escala, int voltar) carregar;
+  final Future<DiaDeLeitura> Function(String? dia) carregarDia;
   final List<Widget> cabecalho;
   final EdgeInsets padding;
   final EdicoesLivros edicoes;
@@ -105,15 +118,28 @@ class _VisaoGeral extends StatefulWidget {
 }
 
 class _VisaoGeralState extends State<_VisaoGeral> {
+  final _rolagem = ScrollController();
   Estatisticas? _e;
   bool _buscando = true;
   String _escala = 'ano';
   int _voltar = 0;
+  DiaDeLeitura? _dia;
+  bool _buscandoDia = true;
+
+  /// The day asked for; null is today.
+  String? _diaPedido;
 
   @override
   void initState() {
     super.initState();
     _buscar();
+    _buscarDia();
+  }
+
+  @override
+  void dispose() {
+    _rolagem.dispose();
+    super.dispose();
   }
 
   Future<void> _buscar() async {
@@ -134,12 +160,31 @@ class _VisaoGeralState extends State<_VisaoGeral> {
     });
   }
 
-  Future<void> _meta(Meta? atual) async {
-    final ano = atual?.ano ?? DateTime.now().year;
-    final r = await pedirMeta(context, ano, atual?.alvo);
-    if (r == null || !mounted) return;
-    await aplicarEdicao(context, widget.edicoes.meta(ano, r.alvo), recarregar: _buscar);
+  Future<void> _buscarDia() async {
+    final pedido = _diaPedido;
+    setState(() => _buscandoDia = true);
+    DiaDeLeitura? novo;
+    try {
+      novo = await widget.carregarDia(pedido);
+    } catch (_) {
+      novo = null;
+    }
+    if (!mounted || pedido != _diaPedido) return;
+    setState(() {
+      _buscandoDia = false;
+      if (novo != null && novo.situacao == Situacao.ok) _dia = novo;
+    });
   }
+
+  void _irPara(String? dia, {bool subir = false}) {
+    _diaPedido = dia;
+    _buscarDia();
+    if (subir && _rolagem.hasClients) {
+      _rolagem.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+    }
+  }
+
+  Future<void> _atualizar() => Future.wait([_buscar(), _buscarDia()]);
 
   @override
   Widget build(BuildContext context) {
@@ -151,7 +196,7 @@ class _VisaoGeralState extends State<_VisaoGeral> {
     if (e == null || e.situacao != Situacao.ok) {
       return ListView(
         padding: widget.padding,
-        children: [...widget.cabecalho, SemDados(situacao: e?.situacao ?? Situacao.foraDoAr, onTentar: _buscar)],
+        children: [...widget.cabecalho, SemDados(situacao: e?.situacao ?? Situacao.foraDoAr, onTentar: _atualizar)],
       );
     }
     final largo = MediaQuery.sizeOf(context).width >= 768;
@@ -162,27 +207,48 @@ class _VisaoGeralState extends State<_VisaoGeral> {
           )
         : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: filhos);
     return RefreshIndicator(
-      onRefresh: _buscar,
+      onRefresh: _atualizar,
       color: c.b(500),
       child: ListView(
+        controller: _rolagem,
         padding: widget.padding,
         children: [
           ...widget.cabecalho,
-          if (e.meta case final m?)
-            _Meta(m, onTap: () => _meta(m))
-          else
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                style: TextButton.styleFrom(foregroundColor: c.b(600)),
-                onPressed: () => _meta(null),
-                icon: const Icon(Icons.flag_outlined, size: 18),
-                label: Text('Definir meta de ${DateTime.now().year}'),
+          if (_dia case final d?)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: AnimatedOpacity(
+                opacity: _buscandoDia ? 0.5 : 1,
+                duration: const Duration(milliseconds: 150),
+                child: CartaoDia(d, onIr: _irPara),
               ),
             ),
-          const TituloSecao('Páginas e livros'),
-          if (e.paginasELivros.isNotEmpty) Blocos(e.paginasELivros, colunas: largo ? 3 : 2),
-          if (e.paginasPorSemana.isNotEmpty) PaginasPorSemana(e.paginasPorSemana),
+          if (e.resumo.isNotEmpty) ...[
+            const TituloSecao('Resumo geral'),
+            const SizedBox(height: 2),
+            Text('Totais desde o começo, salvo onde diz o período', style: estiloPequeno(context)),
+            const SizedBox(height: 12),
+            Blocos(e.resumo, colunas: largo ? 5 : 2),
+          ],
+          AnimatedOpacity(
+            opacity: _buscando ? 0.5 : 1,
+            duration: const Duration(milliseconds: 150),
+            child: CalendarioLeitura(
+              calendario: e.calendario,
+              selecionado: _dia?.dia,
+              onDia: (dia) => _irPara(dia, subir: true),
+              onEscala: (escala) {
+                if (escala == _escala) return;
+                _escala = escala;
+                _voltar = 0;
+                _buscar();
+              },
+              onVoltar: (v) {
+                _voltar = v.clamp(0, 100);
+                _buscar();
+              },
+            ),
+          ),
           if (e.terminados.isNotEmpty) Terminados(e.terminados),
           if (e.humores.isNotEmpty || e.generos.isNotEmpty) ...[
             const TituloSecao('O que você lê', topo: 40),
@@ -214,27 +280,6 @@ class _VisaoGeralState extends State<_VisaoGeral> {
                 ),
             ]),
           ],
-          if (e.tempo case final t?) ...[
-            const TituloSecao('Tempo de leitura', topo: 40),
-            Blocos(t, colunas: largo ? 4 : 2),
-          ],
-          AnimatedOpacity(
-            opacity: _buscando ? 0.5 : 1,
-            duration: const Duration(milliseconds: 150),
-            child: CalendarioLeitura(
-              calendario: e.calendario,
-              onEscala: (escala) {
-                if (escala == _escala) return;
-                _escala = escala;
-                _voltar = 0;
-                _buscar();
-              },
-              onVoltar: (v) {
-                _voltar = v.clamp(0, 100);
-                _buscar();
-              },
-            ),
-          ),
           if (e.horaDoDia != null || e.diaDaSemana != null)
             doisLados([
               if (e.horaDoDia case final h?) Barras(titulo: 'Hora do dia', barras: h),
@@ -250,33 +295,114 @@ class _VisaoGeralState extends State<_VisaoGeral> {
   }
 }
 
-/// `ReadingGoalCard`.
-class _Meta extends StatelessWidget {
-  const _Meta(this.meta, {required this.onTap});
-  final Meta meta;
-  final VoidCallback onTap;
+/// The day's summary: ◀ ▶ walk a day, "Hoje" comes back; each book opens.
+class CartaoDia extends StatelessWidget {
+  const CartaoDia(this.dia, {super.key, required this.onIr});
+  final DiaDeLeitura dia;
+
+  /// Go to a day ("AAAA-MM-DD"); null is today.
+  final void Function(String? dia) onIr;
 
   @override
   Widget build(BuildContext context) {
     final c = CoresLivros.of(context);
+    final d = dia;
+    Widget numero(String valor, String rotulo) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(valor, style: estiloTitulo(context, 26, forte: true)),
+        Text(rotulo, style: estiloPequeno(context)),
+      ],
+    );
     return Cartao(
-      onTap: onTap,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Sobrancelha('Meta de ${meta.ano}'),
-          const SizedBox(height: 4),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
             children: [
-              Expanded(child: Text('${meta.feitos} de ${meta.alvo} livros', style: estiloTitulo(context, 20, forte: true))),
-              Text(pct(meta.alvo == 0 ? 0 : meta.feitos / meta.alvo), style: estiloMono(context, 12, cor: c.b(600))),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(d.rotulo, style: estiloTitulo(context, 20, forte: true)),
+                    if (d.rotulo != d.data) Text(d.data, style: estiloPequeno(context)),
+                  ],
+                ),
+              ),
+              if (!d.hoje)
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: c.b(600)),
+                  onPressed: () => onIr(null),
+                  child: const Text('Hoje'),
+                ),
+              IconButton(
+                tooltip: 'Dia anterior',
+                onPressed: d.anterior == null ? null : () => onIr(d.anterior),
+                icon: Icon(Icons.chevron_left, color: c.s(600)),
+              ),
+              IconButton(
+                tooltip: 'Dia seguinte',
+                onPressed: d.seguinte == null ? null : () => onIr(d.seguinte),
+                icon: Icon(Icons.chevron_right, color: c.s(600)),
+              ),
             ],
           ),
-          const SizedBox(height: 10),
-          BarraProgresso(valor: meta.alvo == 0 ? 0 : (meta.feitos / meta.alvo).clamp(0, 1), altura: 8),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 32,
+            runSpacing: 8,
+            children: [
+              if (d.tempo case final t?) numero(t, 'tempo lido'),
+              numero('${d.paginas}', d.paginas == 1 ? 'página' : 'páginas'),
+            ],
+          ),
+          if (d.livros.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text('Nenhuma leitura neste dia', style: estiloPequeno(context, tamanho: 14)),
+            )
+          else ...[
+            const SizedBox(height: 8),
+            for (final l in d.livros) _LivroDoDia(l),
+          ],
         ],
+      ),
+    );
+  }
+}
+
+class _LivroDoDia extends StatelessWidget {
+  const _LivroDoDia(this.livro);
+  final LivroDoDia livro;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = CoresLivros.of(context);
+    final l = livro;
+    final detalhe = [if (l.paginas > 0) '${l.paginas} ${l.paginas == 1 ? 'página' : 'páginas'}', ?l.trecho].join(' · ');
+    return InkWell(
+      onTap: () => abrirLivro(context, l.doc),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: c.s(100)))),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Capa(livro: LivroResumo(doc: l.doc, titulo: l.titulo), largura: 40),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l.titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: estiloPequeno(context, tamanho: 14, peso: FontWeight.w600, cor: c.s(900))),
+                  if (detalhe.isNotEmpty) ...[const SizedBox(height: 2), Text(detalhe, style: estiloPequeno(context))],
+                  if (l.sessoes.isNotEmpty) ...[const SizedBox(height: 4), Text(l.sessoes.join('  ·  '), style: estiloMono(context, 11))],
+                ],
+              ),
+            ),
+            if (l.tempo case final t?) ...[const SizedBox(width: 12), Text(t, style: estiloMono(context, 12, cor: c.b(600)))],
+          ],
+        ),
       ),
     );
   }

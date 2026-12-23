@@ -37,6 +37,8 @@ pub struct Livro {
     pub user_rating: Option<f64>,
     pub device: Option<String>,
     pub device_id: Option<String>,
+    /// Os outros hashes do mesmo livro (cópias juntadas).
+    pub aliases: Vec<String>,
 }
 
 impl Livro {
@@ -134,6 +136,61 @@ impl Resumo {
     pub fn tem_tempo(&self) -> bool {
         (!self.devices.is_empty() || self.daily.iter().any(|d| d.seconds > 0.0)) && self.seconds >= 60.0
     }
+}
+
+/// Os dias de um livro em `stats/activity/books`, com os segundos somados dos aparelhos.
+#[derive(Deserialize, Default, Clone, Debug)]
+#[serde(default)]
+pub struct DiaSegundos {
+    pub day: String,
+    pub seconds: f64,
+}
+
+#[derive(Deserialize, Default, Clone, Debug)]
+#[serde(default)]
+pub struct LivroDias {
+    pub document: String,
+    pub days: Vec<DiaSegundos>,
+}
+
+/// `stats/activity/books`.
+#[derive(Deserialize, Default, Clone, Debug)]
+#[serde(default)]
+pub struct PorLivro {
+    pub books: Vec<LivroDias>,
+}
+
+/// Uma sessão medida por um aparelho (o X3), de `stats/sessions/export`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sessao {
+    pub doc: String,
+    /// Unix, UTC.
+    pub inicio: i64,
+    pub segundos: f64,
+    /// Minutos a somar ao UTC para chegar à hora local de quando foi lida.
+    pub tz: i64,
+}
+
+impl Sessao {
+    /// A hora local em que começou, como o aparelho a viu.
+    pub fn inicio_local(&self) -> Option<chrono::NaiveDateTime> {
+        DateTime::from_timestamp(self.inicio + self.tz * 60, 0).map(|t| t.naive_utc())
+    }
+}
+
+/// As sessões medidas do export (`{"doc","start","secs","tz",...}` por linha). As linhas com `tz` 1 são totais
+/// de um dia (Kindle, outros contadores) postos ao meio-dia: não são sessões e ficam fora.
+pub fn sessoes_do_export(texto: &str) -> Vec<Sessao> {
+    texto
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter_map(|v| {
+            let tz = v["tz"].as_i64()?;
+            let segundos = v["secs"].as_f64()?;
+            let (doc, inicio) = (v["doc"].as_str()?, v["start"].as_i64()?);
+            (tz != 1 && segundos > 0.0).then(|| Sessao { doc: doc.to_string(), inicio, segundos, tz })
+        })
+        .collect()
 }
 
 /// Uma meta de `account/reading-goals`.
@@ -410,6 +467,31 @@ mod testes {
             v[b >> 3] |= 1 << (b & 7);
         }
         base64::engine::general_purpose::STANDARD.encode(v)
+    }
+
+    #[test]
+    fn export_traz_so_as_sessoes_medidas() {
+        let texto = concat!(
+            r#"{"doc":"a","start":1797969852,"secs":4271,"tz":-180,"from":0,"to":0,"title":"A"}"#,
+            "\n",
+            r#"{"doc":"a","start":1797940740,"secs":750,"tz":1,"from":700,"to":1040,"title":"A"}"#,
+            "\n",
+            "linha quebrada\n",
+            r#"{"doc":"b","start":1797976884,"secs":95,"tz":-180}"#,
+            "\n",
+        );
+        let s = sessoes_do_export(texto);
+        assert_eq!(s.len(), 2, "o total diário (tz 1) e a linha quebrada ficam fora");
+        assert_eq!(
+            s[0],
+            Sessao {
+                doc: "a".into(),
+                inicio: 1797969852,
+                segundos: 4271.0,
+                tz: -180
+            }
+        );
+        assert_eq!(s[0].inicio_local().unwrap().format("%Y-%m-%d %H:%M").to_string(), "2026-12-22 17:04");
     }
 
     #[test]

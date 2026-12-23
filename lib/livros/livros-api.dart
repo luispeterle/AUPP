@@ -270,13 +270,6 @@ class Calendario {
   );
 }
 
-class Semana {
-  const Semana(this.inicio, this.paginas, this.rotulo);
-  final String inicio;
-  final int paginas;
-  final String rotulo;
-}
-
 class Barra {
   const Barra(this.rotulo, this.segundos, this.texto);
   final String rotulo;
@@ -291,26 +284,14 @@ class Terminado {
   final String data;
 }
 
-class Meta {
-  const Meta(this.ano, this.alvo, this.feitos);
-  final int ano;
-  final int alvo;
-  final int feitos;
-  static Meta? talvez(Object? j) =>
-      j is _J ? Meta(_int(j['ano']), _int(j['alvo']), _int(j['feitos'])) : null;
-}
-
 class Estatisticas {
   const Estatisticas({
     required this.situacao,
-    this.meta,
-    this.paginasELivros = const [],
-    this.paginasPorSemana = const [],
+    this.resumo = const [],
     this.terminados = const [],
     this.humores = const [],
     this.ritmo,
     this.generos = const [],
-    this.tempo,
     required this.calendario,
     this.horaDoDia,
     this.diaDaSemana,
@@ -318,17 +299,16 @@ class Estatisticas {
   });
 
   final Situacao situacao;
-  final Meta? meta;
-  final List<Bloco> paginasELivros;
-  final List<Semana> paginasPorSemana;
+
+  /// The general summary: totals since the start, each tile naming its period when it is another.
+  final List<Bloco> resumo;
   final List<Terminado> terminados;
   final List<Etiqueta> humores;
   final Etiqueta? ritmo;
   final List<Etiqueta> generos;
+  final Calendario calendario;
 
   /// Null without reading time measured by a reader.
-  final List<Bloco>? tempo;
-  final Calendario calendario;
   final List<Barra>? horaDoDia;
   final List<Barra>? diaDaSemana;
   final List<String> aparelhos;
@@ -339,18 +319,91 @@ class Estatisticas {
 
   factory Estatisticas.fromJson(_J j) => Estatisticas(
     situacao: situacaoDe(j),
-    meta: Meta.talvez(j['meta']),
-    paginasELivros: _lista(j['paginas_e_livros'], Bloco.fromJson),
-    paginasPorSemana: _lista(j['paginas_por_semana'], (s) => Semana(_str(s['inicio']), _int(s['paginas']), _str(s['rotulo']))),
+    resumo: _lista(j['resumo'], Bloco.fromJson),
     terminados: _lista(j['terminados'], (t) => Terminado(_str(t['doc']), _str(t['titulo']), _str(t['data']))),
     humores: _lista(j['humores'], Etiqueta.fromJson),
     ritmo: j['ritmo'] is _J ? Etiqueta.fromJson(j['ritmo'] as _J) : null,
     generos: _lista(j['generos'], Etiqueta.fromJson),
-    tempo: j['tempo'] is List ? _lista(j['tempo'], Bloco.fromJson) : null,
     calendario: Calendario.fromJson(j['calendario'] as _J? ?? const {}),
     horaDoDia: _barras(j['hora_do_dia']),
     diaDaSemana: _barras(j['dia_da_semana']),
     aparelhos: [for (final a in (j['aparelhos'] as List? ?? const [])) a as String],
+  );
+}
+
+/// A book read on a day: its time, pages, stretch and the sessions a reader measured.
+class LivroDoDia {
+  const LivroDoDia({required this.doc, required this.titulo, this.tempo, this.paginas = 0, this.trecho, this.sessoes = const []});
+  final String doc;
+  final String titulo;
+
+  /// Null without reading time measured by a reader.
+  final String? tempo;
+  final int paginas;
+
+  /// "7% a 11%", or null when the book did not move.
+  final String? trecho;
+
+  /// "17:04 · 1 h 11 min".
+  final List<String> sessoes;
+
+  factory LivroDoDia.fromJson(_J j) => LivroDoDia(
+    doc: _str(j['doc']),
+    titulo: _str(j['titulo']),
+    tempo: j['tempo'] as String?,
+    paginas: _int(j['paginas']),
+    trecho: j['trecho'] as String?,
+    sessoes: [for (final s in (j['sessoes'] as List? ?? const [])) s as String],
+  );
+}
+
+/// One day's summary, the card at the top of Stats (`livros.dia`).
+class DiaDeLeitura {
+  const DiaDeLeitura({
+    required this.situacao,
+    this.dia = '',
+    this.rotulo = '',
+    this.data = '',
+    this.hoje = false,
+    this.anterior,
+    this.seguinte,
+    this.tempo,
+    this.paginas = 0,
+    this.livros = const [],
+  });
+
+  final Situacao situacao;
+
+  /// "2026-12-22".
+  final String dia;
+
+  /// "Hoje", "Ontem" or "seg, 21 dez".
+  final String rotulo;
+
+  /// "ter, 22 dez".
+  final String data;
+  final bool hoje;
+
+  /// The day before and after, null where there is nowhere to go.
+  final String? anterior;
+  final String? seguinte;
+
+  /// Null without reading time measured by a reader.
+  final String? tempo;
+  final int paginas;
+  final List<LivroDoDia> livros;
+
+  factory DiaDeLeitura.fromJson(_J j) => DiaDeLeitura(
+    situacao: situacaoDe(j),
+    dia: _str(j['dia']),
+    rotulo: _str(j['rotulo']),
+    data: _str(j['data']),
+    hoje: j['hoje'] == true,
+    anterior: j['anterior'] as String?,
+    seguinte: j['seguinte'] as String?,
+    tempo: j['tempo'] as String?,
+    paginas: _int(j['paginas']),
+    livros: _lista(j['livros'], LivroDoDia.fromJson),
   );
 }
 
@@ -547,9 +600,6 @@ class EdicoesLivros {
   /// [doc] becomes part of [em]: its progress, clippings and stats move there.
   Future<bool> juntar(String doc, String em) => LivrosApi.editar('livros.juntar', {'doc': doc, 'em': em});
 
-  /// No [alvo] removes the year's goal.
-  Future<bool> meta(int ano, int? alvo) => LivrosApi.editar('livros.meta', {'ano': ano, 'alvo': alvo});
-
   Future<bool> apagarGrifo(String doc, String id) => LivrosApi.editar('livros.apagar_grifo', {'doc': doc, 'id': id});
 
   Future<bool> notaGrifo(String doc, String id, String? nota) =>
@@ -586,6 +636,10 @@ class LivrosApi {
 
   static Future<Estatisticas> estatisticas({String escala = 'ano', int voltar = 0}) async =>
       Estatisticas.fromJson(await _call('livros.estatisticas', {'escala': escala, 'voltar': voltar}));
+
+  /// The summary of [dia] ("AAAA-MM-DD"), today when null.
+  static Future<DiaDeLeitura> dia([String? dia]) async =>
+      DiaDeLeitura.fromJson(await _call('livros.dia', {'dia': ?dia}));
 
   static Future<LinhaDoTempo> linhaDoTempo({int pagina = 0}) async =>
       LinhaDoTempo.fromJson(await _call('livros.linha_do_tempo', {'pagina': pagina}));

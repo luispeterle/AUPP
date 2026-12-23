@@ -190,9 +190,31 @@ async fn tela(estado: &Estado, usuario: &str, m: &str, a: &Value) -> Result<Resu
                 Some(_) => return Err(Erro::Argumento("escala".into())),
             };
             let voltar = a["voltar"].as_i64().unwrap_or(0).clamp(0, 100);
-            let metas = format!("account/reading-goals?tz={TZ}");
-            let r = tokio::try_join!(base(l, usuario), async { Ok(talvez(l, usuario, &metas).await) });
-            r.map(|((p, s, at), metas)| telas::estatisticas(&p, &s, &at, &metas, escala, voltar, hoje))
+            base(l, usuario).await.map(|(p, s, at)| telas::estatisticas(&p, &s, &at, escala, voltar, hoje))
+        }
+        "livros.dia" => {
+            let d = match a["dia"].as_str() {
+                None => hoje,
+                Some(s) => contas::dia(s)
+                    .filter(|d| *d <= hoje && *d >= hoje - chrono::Duration::days(3650))
+                    .ok_or_else(|| Erro::Argumento("dia".into()))?,
+            };
+            // As sessões medidas (X3) são só um extra: sem elas, o dia sai sem os horários.
+            let export = format!("stats/sessions/export?tz={TZ}");
+            let r = tokio::try_join!(base(l, usuario), async { Ok(l.pegar_texto(usuario, &export, TEMPO_TELA).await.unwrap_or_default()) });
+            match r {
+                Err(f) => Err(f),
+                Ok(((p, s, at), export)) => {
+                    let sessoes = contas::sessoes_do_export(&export);
+                    let docs = telas::docs_do_dia(&p, &at, &sessoes, d);
+                    let por_livro = if docs.is_empty() {
+                        Value::Null
+                    } else {
+                        talvez(l, usuario, &format!("stats/activity/books?documents={}&tz={TZ}", docs.join(","))).await
+                    };
+                    Ok(telas::resumo_do_dia(&p, &s, &at, &por_livro, &sessoes, d, hoje))
+                }
+            }
         }
         "livros.compartilhar" => {
             let periodo = match a["periodo"].as_str() {
