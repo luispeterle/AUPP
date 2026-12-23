@@ -159,10 +159,15 @@ class ListaCompras {
     required this.abertos,
     this.dona,
     this.travada = false,
+    this.grupo = 0,
   });
 
   final String id;
   final String nome;
+
+  /// The Mercado (0), mine (1), everyone's (2), someone else's (3): a tab
+  /// moves only among its own group.
+  final int grupo;
 
   /// Items not bought yet.
   final int abertos;
@@ -181,6 +186,7 @@ class ListaCompras {
         ? null
         : Pessoa.fromJson(j['dona'] as Map<String, dynamic>),
     travada: j['travada'] as bool? ?? false,
+    grupo: j['grupo'] as int? ?? 0,
   );
 }
 
@@ -411,6 +417,10 @@ class FamiliaApi {
   /// A null [valor] takes it away.
   static Future<void> editarCompra(String id, String nome, double? valor) =>
       _call('compras.editar', {'id': id, 'nome': nome, 'valor': valor});
+
+  /// These lists in this order (mine or everyone's).
+  static Future<void> ordenarListas(List<String> ids) =>
+      _call('compras.ordenar_listas', {'ids': ids});
 
   /// The list's items in this order.
   static Future<void> ordenarCompras(

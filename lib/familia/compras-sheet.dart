@@ -72,7 +72,8 @@ class _AdicionarState extends State<_Adicionar> {
 }
 
 /// The lists in a bottom sheet: a tab per list (the Mercado first, "Nova
-/// lista" last; holding a tab renames or deletes it), add on top (name and an
+/// lista" last; holding a tab and dragging moves it among its group, holding
+/// and letting go renames or deletes it), add on top (name and an
 /// optional value), the items in their order, the bought ones struck through
 /// in place; holding an item and dragging moves it, holding and letting go
 /// edits, moves to another list or deletes it. The total of the values sits
@@ -174,6 +175,43 @@ class _ListaState extends State<_Lista> {
     if (de == null || de >= itens.length) return;
     // The list counts the gap below the item as its own place too.
     if (onde == de || onde == de + 1) _segurar(itens[de]);
+  }
+
+  /// Where the held tab started: letting go there edits it.
+  int? _abaSegurada;
+
+  void _soltouAba(int onde) {
+    final de = _abaSegurada;
+    _abaSegurada = null;
+    final listas = _compras?.listas ?? const <ListaCompras>[];
+    if (de == null || de >= listas.length) return;
+    if (onde == de || onde == de + 1) _editarLista(listas[de]);
+  }
+
+  /// Only among its own group: dropped elsewhere, it goes back.
+  Future<void> _reordenarAbas(int de, int para) async {
+    final c = _compras;
+    if (c == null) return;
+    final listas = [...c.listas];
+    final aba = listas.removeAt(de);
+    listas.insert(para, aba);
+    final grupos = [for (final l in listas) l.grupo];
+    for (var i = 1; i < grupos.length; i++) {
+      if (grupos[i] < grupos[i - 1]) return;
+    }
+    setState(
+      () => _compras = Compras(
+        itens: c.itens,
+        listas: listas,
+        total: c.total,
+        eu: c.eu,
+      ),
+    );
+    final ids = [
+      for (final l in listas)
+        if (l.grupo == aba.grupo) l.id,
+    ];
+    await _mudar(() => FamiliaApi.ordenarListas(ids));
   }
 
   Future<void> _reordenar(int de, int para) async {
@@ -376,34 +414,43 @@ class _ListaState extends State<_Lista> {
     final listas = _compras?.listas ?? const <ListaCompras>[];
     return SizedBox(
       height: 48,
-      child: ListView(
+      child: ReorderableListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        children: [
-          for (final l in listas)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: GestureDetector(
-                onLongPress: () => _editarLista(l),
-                child: ChoiceChip(
-                  avatar: l.dona == null
-                      ? null
-                      : AvatarPessoa(pessoa: l.dona!, tamanho: 20),
-                  label: Text(
-                    l.abertos == 0 ? l.nome : '${l.nome} · ${l.abertos}',
-                  ),
-                  selected: l.id == _lista,
-                  showCheckmark: false,
-                  onSelected: (_) => _abrir(l.id),
-                ),
-              ),
+        buildDefaultDragHandles: false,
+        itemCount: listas.length,
+        onReorderStart: (i) => _abaSegurada = i,
+        onReorderEnd: _soltouAba,
+        onReorderItem: _reordenarAbas,
+        footer: ActionChip(
+          avatar: const Icon(Icons.add, size: 18),
+          label: const Text('Nova lista'),
+          onPressed: _novaLista,
+        ),
+        itemBuilder: (context, n) {
+          final l = listas[n];
+          final aba = Padding(
+            key: ValueKey(l.id),
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              avatar: l.dona == null
+                  ? null
+                  : AvatarPessoa(pessoa: l.dona!, tamanho: 20),
+              label: Text(l.abertos == 0 ? l.nome : '${l.nome} · ${l.abertos}'),
+              selected: l.id == _lista,
+              showCheckmark: false,
+              onSelected: (_) => _abrir(l.id),
             ),
-          ActionChip(
-            avatar: const Icon(Icons.add, size: 18),
-            label: const Text('Nova lista'),
-            onPressed: _novaLista,
-          ),
-        ],
+          );
+          // Someone else's tab is only opened.
+          return l.travada
+              ? aba
+              : ReorderableDelayedDragStartListener(
+                  key: ValueKey(l.id),
+                  index: n,
+                  child: aba,
+                );
+        },
       ),
     );
   }

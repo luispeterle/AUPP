@@ -75,15 +75,26 @@ fn nome_limpo(nome: &str) -> Result<&str, Erro> {
     if nome.is_empty() { Err(Erro::Argumento("nome".into())) } else { Ok(nome) }
 }
 
-/// As listas para as abas, com quantos itens não comprados cada uma tem; a de uma pessoa só, com o perfil dela
-/// (`dona`) e `travada` para os outros.
+/// Onde a lista fica nas abas de quem pede: o Mercado, as dele, as de todos, as dos outros.
+fn grupo(ctx: &Contexto, l: &Lista) -> u8 {
+    match l.dona.as_deref() {
+        _ if l.id == MERCADO => 0,
+        Some(d) if d == ctx.usuario => 1,
+        None => 2,
+        Some(_) => 3,
+    }
+}
+
+/// As listas para as abas, por [grupo] e, dentro dele, na ordem guardada; com quantos itens não comprados cada uma
+/// tem; a de uma pessoa só, com o perfil dela (`dona`) e `travada` para os outros.
 pub fn listas_json(con: &Connection, ctx: &Contexto, perfis: &Perfis) -> Result<Value, Erro> {
     let itens: Vec<Item> = ler(con, CHAVE)?;
-    Ok(listas(con)?
-        .into_iter()
+    let mut v = listas(con)?;
+    v.sort_by_key(|l| grupo(ctx, l));
+    Ok(v.into_iter()
         .map(|l| {
             let abertos = itens.iter().filter(|i| !i.comprado && i.de(&l.id)).count();
-            let mut v = json!({"id": l.id, "nome": l.nome, "abertos": abertos});
+            let mut v = json!({"id": l.id, "nome": l.nome, "abertos": abertos, "grupo": grupo(ctx, &l)});
             if let Some(dona) = &l.dona {
                 v["dona"] = perfil::pessoa_json(perfis, ctx, dona);
                 v["travada"] = json!(*dona != ctx.usuario);
@@ -134,6 +145,27 @@ pub fn renomear_lista(con: &Connection, ctx: &Contexto, id: &str, nome: &str, so
     }
     l.nome = nome.to_string();
     gravar(con, LISTAS, &v)
+}
+
+/// Põe as listas de [ids] nessa ordem, nos lugares delas. O Mercado e as dos outros não saem do lugar.
+pub fn ordenar_listas(con: &Connection, ctx: &Contexto, ids: &[String]) -> Result<(), Erro> {
+    let mut v = listas(con)?;
+    if v.iter().any(|l| ids.contains(&l.id) && matches!(grupo(ctx, l), 0 | 3)) {
+        return Err(Erro::Negado);
+    }
+    reordenar(&mut v, |l| ids.contains(&l.id), |l| &l.id, ids);
+    gravar(con, LISTAS, &v)
+}
+
+/// Põe os de [v] que [entra] aceita na ordem de [ids], nos lugares deles; os que não vieram em [ids] ficam depois, na
+/// ordem em que estavam.
+fn reordenar<T: Clone>(v: &mut [T], entra: impl Fn(&T) -> bool, id: impl for<'a> Fn(&'a T) -> &'a str, ids: &[String]) {
+    let lugares: Vec<usize> = (0..v.len()).filter(|&i| entra(&v[i])).collect();
+    let mut escolhidos: Vec<T> = lugares.iter().map(|&i| v[i].clone()).collect();
+    escolhidos.sort_by_key(|x| ids.iter().position(|i| i == id(x)).unwrap_or(usize::MAX));
+    for (lugar, x) in lugares.into_iter().zip(escolhidos) {
+        v[lugar] = x;
+    }
 }
 
 /// Apaga a lista e os itens dela. O Mercado fica.
@@ -252,13 +284,7 @@ pub fn mover(con: &Connection, id: &str, lista: &str) -> Result<(), Erro> {
 pub fn ordenar(con: &Connection, lista: &str, ids: &[String]) -> Result<(), Erro> {
     existe(con, lista)?;
     let mut itens: Vec<Item> = ler(con, CHAVE)?;
-    let lugares: Vec<usize> = (0..itens.len()).filter(|&i| itens[i].de(lista)).collect();
-    let mut da_lista: Vec<Item> = lugares.iter().map(|&i| itens[i].clone()).collect();
-    let posicao = |id: &str| ids.iter().position(|x| x == id).unwrap_or(usize::MAX);
-    da_lista.sort_by_key(|i| posicao(&i.id));
-    for (lugar, item) in lugares.into_iter().zip(da_lista) {
-        itens[lugar] = item;
-    }
+    reordenar(&mut itens, |i| i.de(lista), |i| &i.id, ids);
     gravar(con, CHAVE, &itens)
 }
 
@@ -274,6 +300,7 @@ pub fn chamar(con: &Connection, ctx: &Contexto, m: &str, a: &Value) -> Result<(V
     let id = || texto("id");
     let lista = || a["lista"].as_str().unwrap_or(MERCADO).to_string();
     let valor = || a["valor"].as_f64();
+    let ids = || -> Vec<String> { a["ids"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect() };
     match m {
         "compras.listar" => {
             let perfis = perfil::perfis(con)?;
@@ -285,10 +312,8 @@ pub fn chamar(con: &Connection, ctx: &Contexto, m: &str, a: &Value) -> Result<(V
         "compras.adicionar" => Ok((json!({"id": adicionar(con, ctx, &texto("nome"), valor(), &lista())?}), true)),
         "compras.marcar" => marcar(con, &id(), a["comprado"].as_bool().unwrap_or(true)).map(|_| (Value::Null, true)),
         "compras.editar" => editar(con, &id(), &texto("nome"), a.get("valor").map(Value::as_f64)).map(|_| (Value::Null, true)),
-        "compras.ordenar" => {
-            let ids: Vec<String> = a["ids"].as_array().into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect();
-            ordenar(con, &lista(), &ids).map(|_| (Value::Null, true))
-        }
+        "compras.ordenar" => ordenar(con, &lista(), &ids()).map(|_| (Value::Null, true)),
+        "compras.ordenar_listas" => ordenar_listas(con, ctx, &ids()).map(|_| (Value::Null, true)),
         "compras.apagar" => apagar(con, &id()).map(|_| (Value::Null, true)),
         "compras.mover" => mover(con, &id(), &lista()).map(|_| (Value::Null, true)),
         "compras.limpar" => limpar(con, &lista()).map(|_| (Value::Null, true)),
@@ -463,7 +488,7 @@ mod testes {
         // O Início é só o Mercado.
         assert_eq!(do_inicio(&con, 5).unwrap().0.len(), 2);
         let l = listas_json(&con, &ctx("ana"), &Perfis::new()).unwrap();
-        assert_eq!(l, json!([{"id": MERCADO, "nome": "Mercado", "abertos": 2}, {"id": farmacia, "nome": "Farmácia", "abertos": 2}]));
+        assert_eq!(l, json!([{"id": MERCADO, "nome": "Mercado", "abertos": 2, "grupo": 0}, {"id": farmacia, "nome": "Farmácia", "abertos": 2, "grupo": 2}]));
     }
 
     #[test]
@@ -505,10 +530,31 @@ mod testes {
         adicionar(&con, &ctx("ana"), "Pão", None, MERCADO).unwrap();
         assert_eq!(apagar_lista(&con, MERCADO).unwrap_err().codigo(), "negado");
         apagar_lista(&con, &a).unwrap();
-        assert_eq!(listas_json(&con, &ctx("ana"), &Perfis::new()).unwrap(), json!([{"id": MERCADO, "nome": "Feira", "abertos": 1}]));
+        assert_eq!(listas_json(&con, &ctx("ana"), &Perfis::new()).unwrap(), json!([{"id": MERCADO, "nome": "Feira", "abertos": 1, "grupo": 0}]));
         assert_eq!(adicionar(&con, &ctx("ana"), "Livro", None, &a).unwrap_err().codigo(), "nao_existe");
         let todos: Vec<Item> = ler(&con, CHAVE).unwrap();
         assert_eq!(todos.len(), 1);
+    }
+
+    #[test]
+    fn abas_minhas_de_todos_e_dos_outros_cada_uma_na_sua_ordem() {
+        let con = banco();
+        let casa = nova_lista(&con, &ctx("ana"), "Casa", false).unwrap();
+        let bia = nova_lista(&con, &ctx("bia"), "Bia", true).unwrap();
+        let ana = nova_lista(&con, &ctx("ana"), "Ana", true).unwrap();
+        let carro = nova_lista(&con, &ctx("ana"), "Carro", true).unwrap();
+        let abas = |quem: &str| -> Vec<String> {
+            let v = listas_json(&con, &ctx(quem), &Perfis::new()).unwrap();
+            v.as_array().unwrap().iter().map(|l| l["nome"].as_str().unwrap().to_string()).collect()
+        };
+        assert_eq!(abas("ana"), ["Mercado", "Ana", "Carro", "Casa", "Bia"]);
+        assert_eq!(abas("bia"), ["Mercado", "Bia", "Casa", "Ana", "Carro"]);
+        ordenar_listas(&con, &ctx("ana"), &[carro.clone(), ana.clone()]).unwrap();
+        assert_eq!(abas("ana"), ["Mercado", "Carro", "Ana", "Casa", "Bia"]);
+        assert_eq!(abas("bia"), ["Mercado", "Bia", "Casa", "Carro", "Ana"]);
+        // O Mercado e as dos outros não se mexem.
+        assert_eq!(ordenar_listas(&con, &ctx("ana"), &[bia]).unwrap_err().codigo(), "negado");
+        assert_eq!(ordenar_listas(&con, &ctx("ana"), &[casa, MERCADO.into()]).unwrap_err().codigo(), "negado");
     }
 
     #[test]
