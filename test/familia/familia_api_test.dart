@@ -95,4 +95,32 @@ void main() {
       'Pagar a escola',
     );
   });
+
+  test(
+    'o calendário vê os próximos dias da série sem mudar o aberto',
+    () async {
+      final id = await FamiliaApi.salvarLembrete(
+        Lembrete(
+          id: '',
+          titulo: 'Condomínio',
+          dia: DateTime(2031, 1, 10),
+          repetir: 'mensal',
+          compartilhado: false,
+        ),
+      );
+      final o = await FamiliaApi.ocorrenciasDeLembrete(
+        DateTime(2031, 1, 1),
+        DateTime(2031, 3, 31),
+      );
+      final condominio = o.where((l) => l.id == id).toList();
+      expect(condominio.map((l) => l.diaMostrado), [
+        DateTime(2031, 1, 10),
+        DateTime(2031, 2, 10),
+        DateTime(2031, 3, 10),
+      ]);
+      expect(condominio.map((l) => l.aberto), [true, false, false]);
+      expect(condominio.every((l) => l.dia == DateTime(2031, 1, 10)), isTrue);
+      await FamiliaApi.apagarLembrete(id);
+    },
+  );
 }

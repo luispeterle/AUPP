@@ -37,7 +37,7 @@ String _so(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
 /// Whether [s] is the same thing as [estimativa]: the same brand, or one
 /// name inside the other.
-bool _mesma(ActiveSubscription s, Record estimativa) {
+bool mesmaCobranca(ActiveSubscription s, Record estimativa) {
   final marca = MerchantBrands.ofText(s.name)?.id;
   if (marca != null && marca == MerchantBrands.of(estimativa)?.id) return true;
   final a = _so(s.name);
@@ -54,6 +54,7 @@ List<ActiveSubscription> assinaturasNaJanela(
 ) => [
   for (final s in subs)
     if (s.nextCharge(hoje) case final dia?
-        when naJanela(dia, hoje) && !estimativas.any((e) => _mesma(s, e)))
+        when naJanela(dia, hoje) &&
+            !estimativas.any((e) => mesmaCobranca(s, e)))
       s,
 ];

@@ -42,29 +42,40 @@ void main() {
 
   bool ve(String texto) => find.text(texto).evaluate().isNotEmpty;
 
-  testWidgets('tocar marca feito e Desfazer traz de volta', (t) async {
-    final hoje = DateTime.now();
-    await t.runAsync(
-      () => FamiliaApi.salvarLembrete(
-        Lembrete(
-          id: '',
-          titulo: 'Pagar a escola',
-          dia: DateTime(hoje.year, hoje.month, hoje.day),
-          repetir: 'nunca',
-          compartilhado: false,
+  testWidgets(
+    'tocar abre o lembrete; o check marca feito e Desfazer traz de volta',
+    (t) async {
+      final hoje = DateTime.now();
+      await t.runAsync(
+        () => FamiliaApi.salvarLembrete(
+          Lembrete(
+            id: '',
+            titulo: 'Pagar a escola',
+            dia: DateTime(hoje.year, hoje.month, hoje.day),
+            repetir: 'nunca',
+            compartilhado: false,
+          ),
         ),
-      ),
-    );
-    await t.pumpWidget(const MaterialApp(home: Scaffold(body: _Inicio())));
-    await esperar(t, () => ve('Pagar a escola'));
-    expect(find.text('hoje'), findsOneWidget);
+      );
+      await t.pumpWidget(const MaterialApp(home: Scaffold(body: _Inicio())));
+      await esperar(t, () => ve('Pagar a escola'));
+      expect(find.text('hoje'), findsOneWidget);
 
-    await t.tap(find.text('Pagar a escola'));
-    await esperar(t, () => !ve('Pagar a escola'));
-    await t.pump(const Duration(milliseconds: 500)); // the bar comes up
-    await t.tap(find.text('Desfazer'));
-    await esperar(t, () => ve('Pagar a escola'));
-  });
+      // Tapping the row only opens it: nothing is done by accident.
+      await t.tap(find.text('Pagar a escola'));
+      await t.pumpAndSettle();
+      expect(find.text('Apagar'), findsOneWidget);
+      await t.tap(find.text('Cancelar'));
+      await t.pumpAndSettle();
+      expect(ve('Pagar a escola'), isTrue);
+
+      await t.tap(find.byTooltip('Feito'));
+      await esperar(t, () => !ve('Pagar a escola'));
+      await t.pump(const Duration(milliseconds: 500)); // the bar comes up
+      await t.tap(find.text('Desfazer'));
+      await esperar(t, () => ve('Pagar a escola'));
+    },
+  );
 
   Future<void> abrirDialogo(WidgetTester t, List<Pessoa> outros) async {
     await t.pumpWidget(

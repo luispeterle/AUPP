@@ -19,7 +19,46 @@ String quando(Lembrete l) => switch (l.dias) {
   _ => DateFormat('dd/MM/yyyy').format(l.dia),
 };
 
-/// A reminder's row: tap marks it done (with "Desfazer"), long press edits.
+/// Marks [l] done, with "Desfazer" at the bottom; [onChanged] after each
+/// change.
+Future<void> marcarFeito(
+  BuildContext context,
+  Lembrete l,
+  VoidCallback onChanged,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final Lembrete antes;
+  try {
+    antes = await FamiliaApi.lembreteFeito(l.id);
+  } catch (_) {
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Sem conexão com o servidor')),
+    );
+    return;
+  }
+  onChanged();
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text('Feito: ${l.titulo}'),
+      action: SnackBarAction(
+        label: 'Desfazer',
+        onPressed: () async {
+          try {
+            await FamiliaApi.salvarLembrete(antes);
+            onChanged();
+          } catch (_) {
+            messenger.showSnackBar(
+              const SnackBar(content: Text('Sem conexão com o servidor')),
+            );
+          }
+        },
+      ),
+    ),
+  );
+}
+
+/// A reminder's row: tap opens it (edit, delete); the check on the right
+/// marks it done, on its open day only.
 class LembreteLinha extends StatelessWidget {
   const LembreteLinha({
     super.key,
@@ -31,38 +70,6 @@ class LembreteLinha extends StatelessWidget {
   final Lembrete lembrete;
   final List<Pessoa> outros;
   final VoidCallback onChanged;
-
-  Future<void> _feito(BuildContext context) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final Lembrete antes;
-    try {
-      antes = await FamiliaApi.lembreteFeito(lembrete.id);
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Sem conexão com o servidor')),
-      );
-      return;
-    }
-    onChanged();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text('Feito: ${lembrete.titulo}'),
-        action: SnackBarAction(
-          label: 'Desfazer',
-          onPressed: () async {
-            try {
-              await FamiliaApi.salvarLembrete(antes);
-              onChanged();
-            } catch (_) {
-              messenger.showSnackBar(
-                const SnackBar(content: Text('Sem conexão com o servidor')),
-              );
-            }
-          },
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -83,8 +90,14 @@ class LembreteLinha extends StatelessWidget {
             ? TextStyle(color: Theme.of(context).colorScheme.error)
             : null,
       ),
-      onTap: () => _feito(context),
-      onLongPress: () async {
+      trailing: l.aberto
+          ? IconButton(
+              tooltip: 'Feito',
+              icon: const Icon(Icons.check_circle_outline),
+              onPressed: () => marcarFeito(context, l, onChanged),
+            )
+          : null,
+      onTap: () async {
         if (await salvarComDialogo(context, atual: l, outros: outros)) {
           onChanged();
         }

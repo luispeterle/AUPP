@@ -88,6 +88,7 @@ class Lembrete {
     this.dias,
     this.dono,
     this.inicio,
+    this.ocorrencia,
   });
 
   /// Empty for a new one.
@@ -106,6 +107,15 @@ class Lembrete {
   final String? dono;
   final DateTime? inicio;
 
+  /// The day shown, from [FamiliaApi.ocorrenciasDeLembrete]: [dia] or a
+  /// later day of the series ([dias] counts to it).
+  final DateTime? ocorrencia;
+
+  /// Only the open day is marked done; a later one of the series is not.
+  bool get aberto => ocorrencia == null || ocorrencia == dia;
+
+  DateTime get diaMostrado => ocorrencia ?? dia;
+
   factory Lembrete.fromJson(Map<String, dynamic> j) => Lembrete(
     id: j['id'] as String,
     titulo: j['titulo'] as String,
@@ -117,6 +127,9 @@ class Lembrete {
     dias: (j['dias'] as num?)?.toInt(),
     dono: j['dono'] as String?,
     inicio: j['inicio'] == null ? null : _date(j['inicio'] as String),
+    ocorrencia: j['ocorrencia'] == null
+        ? null
+        : _date(j['ocorrencia'] as String),
   );
 
   Map<String, Object?> toJson() => {
@@ -485,6 +498,21 @@ class FamiliaApi {
             }))['dias']
             as List)
       _date(d as String),
+  ];
+
+  /// Each reminder on each of its days from [de] to [ate], the series'
+  /// later days too (the calendar).
+  static Future<List<Lembrete>> ocorrenciasDeLembrete(
+    DateTime de,
+    DateTime ate,
+  ) async => [
+    for (final l
+        in (await _call('lembretes.ocorrencias', {
+              'de': _text(de),
+              'ate': _text(ate),
+            }))['lembretes']
+            as List)
+      Lembrete.fromJson(l as Map<String, dynamic>),
   ];
 
   static Future<void> definirHumor(int carinha, String? nota) =>

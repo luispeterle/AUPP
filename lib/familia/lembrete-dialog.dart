@@ -10,34 +10,72 @@ const repeticoes = {
   'anual': 'Todo ano',
 };
 
+/// What the dialog's "Apagar" answers.
+const _apagar = #apagar;
+
+Future<Object?> _abrir(
+  BuildContext context,
+  Lembrete? atual,
+  List<Pessoa> outros,
+  DateTime? dia,
+) => showDialog<Object>(
+  context: context,
+  builder: (context) => _Editar(atual: atual, outros: outros, dia: dia),
+);
+
 /// A new reminder or [atual] changed, to save; `null` when cancelled. The
 /// switch to share shows only with someone to share with ([outros]) and on
-/// one's own reminders.
+/// one's own reminders. A new one starts on [dia] (else today).
 Future<Lembrete?> editarLembrete(
   BuildContext context, {
   Lembrete? atual,
   List<Pessoa> outros = const [],
-}) => showDialog<Lembrete>(
-  context: context,
-  builder: (context) => _Editar(atual: atual, outros: outros),
-);
+  DateTime? dia,
+}) async {
+  final r = await _abrir(context, atual, outros, dia);
+  return r is Lembrete ? r : null;
+}
 
-/// [editarLembrete] and then saves it; true when saved.
+/// [editarLembrete] and then saves it, or deletes [atual] ("Apagar", with
+/// "Desfazer"); true when it changed.
 Future<bool> salvarComDialogo(
   BuildContext context, {
   Lembrete? atual,
   List<Pessoa> outros = const [],
+  DateTime? dia,
 }) async {
-  final l = await editarLembrete(context, atual: atual, outros: outros);
-  if (l == null || !context.mounted) return false;
-  return mudarNoServidor(context, () => FamiliaApi.salvarLembrete(l));
+  final r = await _abrir(context, atual, outros, dia);
+  if (!context.mounted) return false;
+  if (r is Lembrete) {
+    return mudarNoServidor(context, () => FamiliaApi.salvarLembrete(r));
+  }
+  if (r != _apagar || atual == null) return false;
+  final messenger = ScaffoldMessenger.of(context);
+  final apagou = await mudarNoServidor(
+    context,
+    () => FamiliaApi.apagarLembrete(atual.id),
+  );
+  if (apagou) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Apagado: ${atual.titulo}'),
+        action: SnackBarAction(
+          label: 'Desfazer',
+          // Saved again with its id, owner and series (the server's undo).
+          onPressed: () => FamiliaApi.salvarLembrete(atual).ignore(),
+        ),
+      ),
+    );
+  }
+  return apagou;
 }
 
 class _Editar extends StatefulWidget {
-  const _Editar({this.atual, required this.outros});
+  const _Editar({this.atual, required this.outros, this.dia});
 
   final Lembrete? atual;
   final List<Pessoa> outros;
+  final DateTime? dia;
 
   @override
   State<_Editar> createState() => _EditarState();
@@ -45,7 +83,7 @@ class _Editar extends StatefulWidget {
 
 class _EditarState extends State<_Editar> {
   late final _titulo = TextEditingController(text: widget.atual?.titulo);
-  late DateTime _dia = widget.atual?.dia ?? _hoje();
+  late DateTime _dia = widget.atual?.dia ?? widget.dia ?? _hoje();
   late String _repetir = widget.atual?.repetir ?? 'nunca';
   late bool _compartilhado = widget.atual?.compartilhado ?? false;
 
@@ -71,6 +109,8 @@ class _EditarState extends State<_Editar> {
         dia: _dia,
         repetir: _repetir,
         compartilhado: _compartilhado,
+        // The same day keeps the series where it started.
+        inicio: _dia == widget.atual?.dia ? widget.atual?.inicio : null,
       ),
     );
   }
@@ -125,6 +165,14 @@ class _EditarState extends State<_Editar> {
         ],
       ),
       actions: [
+        if (widget.atual != null && meu)
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, _apagar),
+            child: const Text('Apagar'),
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Cancelar'),

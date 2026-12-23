@@ -87,13 +87,32 @@ pub fn proximos(todos: &[Lembrete], ctx: &Contexto) -> Vec<Value> {
         .collect()
 }
 
-/// Os dias com lembrete visível entre [de] e [ate], sem repetir (o widget do calendário).
+/// Cada lembrete visível em cada dia dele entre [de] e [ate]: o dia em aberto e, com repetição, os seguintes
+/// da série. Por dia e título; cada um com o seu dia em `ocorrencia` (e os `dias` até ele), e o `dia` em aberto
+/// de sempre, para editar a série e marcar feito só nele.
+pub fn ocorrencias(todos: &[Lembrete], ctx: &Contexto, de: NaiveDate, ate: NaiveDate) -> Vec<Value> {
+    let mut v: Vec<(NaiveDate, Value)> = Vec::new();
+    for l in ordenados(todos, ctx) {
+        let (Some(inicio), Some(aberto)) = (data(&l.inicio), data(&l.dia)) else { continue };
+        let mut dia = Some(aberto);
+        while let Some(d) = dia.filter(|d| *d <= ate) {
+            if d >= de {
+                let mut j = como_json(l, ctx);
+                j["ocorrencia"] = json!(texto(d));
+                j["dias"] = json!((d - ctx.hoje).num_days());
+                v.push((d, j));
+            }
+            dia = proxima(inicio, d, &l.repetir);
+        }
+    }
+    v.sort_by(|(a, x), (b, y)| (a, x["titulo"].as_str()).cmp(&(b, y["titulo"].as_str())));
+    v.into_iter().map(|(_, j)| j).collect()
+}
+
+/// Os dias com lembrete visível entre [de] e [ate], sem repetir (o widget do calendário), os da série também.
 pub fn dias(todos: &[Lembrete], ctx: &Contexto, de: NaiveDate, ate: NaiveDate) -> Vec<String> {
-    let mut v: Vec<String> = ordenados(todos, ctx)
-        .into_iter()
-        .filter(|l| data(&l.dia).is_some_and(|d| d >= de && d <= ate))
-        .map(|l| l.dia.clone())
-        .collect();
+    let mut v: Vec<String> =
+        ocorrencias(todos, ctx, de, ate).into_iter().filter_map(|j| j["ocorrencia"].as_str().map(str::to_string)).collect();
     v.dedup();
     v
 }
@@ -198,11 +217,18 @@ pub fn chamar(con: &Connection, ctx: &Contexto, m: &str, a: &Value) -> Result<(V
         "lembretes.salvar" => Ok((json!({"id": salvar(con, ctx, a)?}), true)),
         "lembretes.feito" => Ok((json!({"antes": feito(con, ctx, id)?}), true)),
         "lembretes.apagar" => apagar(con, ctx, id).map(|_| (Value::Null, true)),
-        "lembretes.dias" => {
+        "lembretes.dias" | "lembretes.ocorrencias" => {
             let (de, ate) = (a["de"].as_str().and_then(data), a["ate"].as_str().and_then(data));
             let (Some(de), Some(ate)) = (de, ate) else { return Err(Erro::Argumento("de e ate".into())) };
             let todos: Vec<Lembrete> = ler(con, CHAVE)?;
-            Ok((json!({"dias": dias(&todos, ctx, de, ate)}), false))
+            Ok((
+                if m == "lembretes.dias" {
+                    json!({"dias": dias(&todos, ctx, de, ate)})
+                } else {
+                    json!({"lembretes": ocorrencias(&todos, ctx, de, ate)})
+                },
+                false,
+            ))
         }
         _ => Err(Erro::NaoExiste(m.to_string())),
     }
@@ -312,6 +338,31 @@ mod testes {
         let con = banco();
         let a = json!({"titulo": " ", "dia": "2027-03-11", "repetir": "nunca", "compartilhado": false});
         assert_eq!(salvar(&con, &ctx("ana"), &a).unwrap_err().to_string(), "titulo");
+    }
+
+    #[test]
+    fn ocorrencias_seguem_a_serie_sem_mudar_o_dia_em_aberto() {
+        let con = banco();
+        novo(&con, "ana", "Aluguel", "2027-03-05", "mensal", false);
+        novo(&con, "ana", "Dentista", "2027-04-20", "nunca", false);
+        novo(&con, "ana", "Fora", "2027-07-01", "nunca", false);
+        let todos: Vec<Lembrete> = ler(&con, CHAVE).unwrap();
+        let o = ocorrencias(&todos, &ctx("ana"), d("2027-03-01"), d("2027-05-31"));
+        let vistos: Vec<(&str, &str, &str)> = o
+            .iter()
+            .map(|j| (j["titulo"].as_str().unwrap(), j["ocorrencia"].as_str().unwrap(), j["dia"].as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            vistos,
+            [
+                ("Aluguel", "2027-03-05", "2027-03-05"),
+                ("Aluguel", "2027-04-05", "2027-03-05"),
+                ("Dentista", "2027-04-20", "2027-04-20"),
+                ("Aluguel", "2027-05-05", "2027-03-05"),
+            ]
+        );
+        assert_eq!(o[1]["dias"], 26);
+        assert_eq!(dias(&todos, &ctx("ana"), d("2027-04-01"), d("2027-04-30")), ["2027-04-05", "2027-04-20"]);
     }
 
     #[test]

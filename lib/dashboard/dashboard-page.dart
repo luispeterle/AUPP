@@ -48,6 +48,8 @@ import 'package:aupp/familia/humor-card.dart';
 import 'package:aupp/livros/livros-card.dart';
 import 'package:aupp/livros/livros-page.dart';
 import 'package:aupp/familia/lembretes-page.dart';
+import 'package:aupp/familia/lembrete-dialog.dart';
+import 'package:aupp/dashboard/calendario-page.dart';
 
 import 'dashboard-data.dart';
 import 'due-bills.dart';
@@ -114,8 +116,9 @@ class DashboardPageState extends State<DashboardPage> {
   /// the company's taxes among them; not the ones already a boleto above.
   List<Record> _estimativas = [];
 
-  /// Of those (and the stored ones of today), what is due today or overdue
-  /// up to [_billsDays] days and not marked "Já paguei": the red alert.
+  /// Of those (and the stored ones of today), what is due tomorrow, today or
+  /// overdue up to [_billsDays] days and not marked "Já paguei": the alert
+  /// at the top, with the card bills, estimates and reminders that soon.
   List<Record> _dueNow = [];
 
   /// "Próximas faturas" only shows what is due this soon.
@@ -304,7 +307,7 @@ class DashboardPageState extends State<DashboardPage> {
         .toList();
     final dueNow = bills.where((r) {
       final days = _daysUntil(r.dateTime);
-      return !r.markedPaid && days <= 0 && days >= -_billsDays;
+      return !r.markedPaid && days <= 1 && days >= -_billsDays;
     }).toList();
 
     final estimativas = estimativasNaJanela(
@@ -654,7 +657,12 @@ class DashboardPageState extends State<DashboardPage> {
   }
 
   /// A block of the Início; without [title], only the card.
-  Widget _section(String? title, Widget child, {Widget? action}) {
+  Widget _section(
+    String? title,
+    Widget child, {
+    Widget? action,
+    Widget? leading,
+  }) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Column(
@@ -663,6 +671,7 @@ class DashboardPageState extends State<DashboardPage> {
           if (title != null) ...[
             Row(
               children: [
+                ?leading,
                 Expanded(
                   child: Text(
                     title,
@@ -733,6 +742,21 @@ class DashboardPageState extends State<DashboardPage> {
                 ),
               )
             : Column(children: [for (final (_, row) in rows) row]),
+      ),
+      leading: IconButton(
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+        tooltip: 'Calendário',
+        icon: const Icon(Icons.calendar_month_outlined, size: 20),
+        onPressed: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => CalendarioPage(outros: outros)),
+          );
+          _loadFamilia();
+          _loadLocal();
+        },
       ),
       action: Row(
         mainAxisSize: MainAxisSize.min,
@@ -885,16 +909,101 @@ class DashboardPageState extends State<DashboardPage> {
     );
   }
 
+  /// Everything with a date that is due tomorrow, today or overdue: the
+  /// boletos and Pix, the card bills, the estimates and the reminders.
   Widget _buildDueNow() {
-    if (_dueNow.isEmpty) return const SizedBox.shrink();
+    final outros = _familia?.outros ?? const <Pessoa>[];
+    bool logo(DateTime d) => _daysUntil(d) <= 1;
+    final linhas = <AlertaLinha>[
+      for (final r in _dueNow) _alertaPagamento(r),
+      for (final b
+          in _data?.upcomingBills(person: PersonView.current) ??
+              const <UpcomingBill>[])
+        if (logo(b.dueDate))
+          AlertaLinha(
+            dia: b.dueDate,
+            icone: Icons.credit_card,
+            titulo: DinzoAccount.displayName(b.cardTitle),
+            tipo: b.isEstimate ? 'Fatura estimada' : 'Fatura',
+            valor: b.amount,
+          ),
+      for (final r in _estimativas)
+        if (logo(r.dateTime))
+          AlertaLinha(
+            dia: r.dateTime,
+            icone: Icons.event_note_outlined,
+            titulo: r.title == null || r.title!.trim().isEmpty
+                ? r.category?.name ?? 'Estimativa'
+                : r.title!,
+            tipo: 'Estimativa',
+            valor: -(r.value ?? 0),
+            onTap: () => _openOccurrence(r),
+          ),
+      for (final l in _familia?.lembretes ?? const <Lembrete>[])
+        if ((l.dias ?? 99) <= 1)
+          AlertaLinha(
+            dia: l.dia,
+            icone: Icons.notifications_outlined,
+            titulo: l.titulo,
+            tipo: 'Lembrete',
+            onTap: () async {
+              if (await salvarComDialogo(context, atual: l, outros: outros)) {
+                _loadFamilia();
+              }
+            },
+            acoes: [
+              IconButton(
+                tooltip: 'Feito',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.check_circle_outline),
+                onPressed: () => marcarFeito(context, l, _loadFamilia),
+              ),
+            ],
+          ),
+    ]..sort((a, b) => a.dia.compareTo(b.dia));
+    if (linhas.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      child: DueTodayAlert(
-        due: _dueNow,
-        onPay: (r) => PaymentLauncher.open(context, r.paymentCode!),
-        onMarkPaid: (r) => _markPaid(r, true),
-        onOpen: _openOccurrence,
-      ),
+      child: DueTodayAlert(linhas: linhas),
+    );
+  }
+
+  /// A boleto or Pix: copy its code, or "Já paguei".
+  AlertaLinha _alertaPagamento(Record r) {
+    final code = r.paymentCode;
+    final kind = code != null
+        ? Record.paymentCodeKind(code)
+        : Record.billingKindOf(r.tags) ?? 'Conta';
+    return AlertaLinha(
+      dia: r.dateTime,
+      icone: KnownTag.of(kind)?.icon ?? Icons.qr_code_2,
+      titulo: r.title == null || r.title!.trim().isEmpty
+          ? r.category?.name ?? 'Conta'
+          : r.title!,
+      tipo: code == null ? '$kind sem código' : kind,
+      valor: r.value ?? 0,
+      onTap: () => _openOccurrence(r),
+      acoes: [
+        if (code != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                backgroundColor: const Color(0xFFF9A825),
+                foregroundColor: Colors.black87,
+              ),
+              onPressed: () => PaymentLauncher.open(context, code),
+              child: const Text('Copiar'),
+            ),
+          ),
+        TextButton.icon(
+          style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+          onPressed: () => _markPaid(r, true),
+          icon: const Icon(Icons.check, size: 18),
+          label: const Text('Já paguei'),
+        ),
+      ],
     );
   }
 
