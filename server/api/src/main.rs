@@ -7,6 +7,15 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
+    // `aupp-api --hash-senha < senha`: o `auth` de um usuário de `usuarios.json` (Argon2id), sem abrir nada.
+    if std::env::args().any(|a| a == "--hash-senha") {
+        let mut senha = String::new();
+        std::io::stdin().read_line(&mut senha)?;
+        let senha = senha.trim_end_matches(['\n', '\r']);
+        anyhow::ensure!(senha.chars().count() >= 12, "Senha curta demais (mínimo 12)");
+        println!("{}", aupp_api::acesso::hash_da_senha(senha));
+        return Ok(());
+    }
     let config = config::Config::do_ambiente();
     // `aupp-api --bandeja`: só o ícone, à parte do servidor do serviço aupp-api; não abre os bancos.
     if std::env::args().any(|a| a == "--bandeja") {

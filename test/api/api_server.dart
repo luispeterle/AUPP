@@ -6,7 +6,6 @@ import 'dart:io';
 
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/api/login-crypto.dart';
-import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -99,12 +98,10 @@ Future<void> createAppDatabase(String path) async {
 
 final _hashes = <String, String>{};
 
-/// What `usuarios.json` keeps for [user] with [password] (the PBKDF2 is
-/// slow: once per pair).
-String authHash(String user, String password) => _hashes.putIfAbsent(
-  '$user\n$password',
-  () => sha256.convert(utf8.encode(LoginKeys.auth(user, password))).toString(),
-);
+/// What `usuarios.json` keeps for [user] with [password] (the Argon2id
+/// costs: once per pair).
+String authHash(String user, String password) =>
+    _hashes.putIfAbsent('$user\n$password', () => LoginKeys.servidor(password));
 
 /// Starts the server with a copy of each `space → database file`, the user
 /// `teste` with [password] and [otherUsers] (each with the password `abc`

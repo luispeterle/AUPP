@@ -1,11 +1,11 @@
-// Makes a user for logging in, as `usuarios.json` (the home server's and the
-// Worker's) expects it: the SHA-256 of what the password derives (never the
-// password) and the spaces it may open.
+// Makes a user for logging in: prints the two entries, one for the AUPP
+// API's `usuarios.json` (the Argon2id hash of the password, LoginKeys.servidor)
+// and one for the Worker's `USERS` (the SHA-256 of what the app derives,
+// LoginKeys.auth), never the password, with the spaces it may open.
 //
 //   dart run tool/web_user.dart <user> <space>... < password
 //
-// The password comes on standard input, never on the command line. Prints
-// the user's JSON entry.
+// The password comes on standard input, never on the command line.
 import 'dart:convert';
 import 'dart:io';
 
@@ -25,12 +25,21 @@ void main(List<String> args) {
     stderr.writeln('Senha curta demais (mínimo 12)');
     exit(65);
   }
-  final auth = LoginKeys.auth(user, password);
+  final scopes = args.skip(1).toList();
+  stdout.writeln('usuarios.json (AUPP API):');
+  stdout.writeln(
+    jsonEncode({
+      user: {'auth': LoginKeys.servidor(password), 'scopes': scopes},
+    }),
+  );
+  stdout.writeln('USERS (Worker):');
   stdout.writeln(
     jsonEncode({
       user: {
-        'auth': sha256.convert(utf8.encode(auth)).toString(),
-        'scopes': args.skip(1).toList(),
+        'auth': sha256
+            .convert(utf8.encode(LoginKeys.auth(user, password)))
+            .toString(),
+        'scopes': scopes,
       },
     }),
   );

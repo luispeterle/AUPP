@@ -10,7 +10,7 @@ O banco do AUPP mora num servidor em Rust (`server/api`, binário `aupp-api`) ne
 | Dados (`AUPP_DADOS`) | `~/.local/share/aupp-api/` |
 | Um banco por espaço | `~/.local/share/aupp-api/bancos/<espaço>.db` |
 | Sessões | `~/.local/share/aupp-api/servidor.db` |
-| Usuários | `~/.local/share/aupp-api/usuarios.json` (o mesmo formato de `private/web_users.json`) |
+| Usuários | `~/.local/share/aupp-api/usuarios.json`: `{usuário: {auth, scopes, nome}}`, com o `auth` em Argon2id (PHC, 64 MiB, 3 passadas, 4 faixas, sal próprio). O `USERS` do Worker (`private/web_users.json`) guarda outro `auth`: o SHA-256 do que o app deriva (`LoginKeys.auth`). `dart run tool/web_user.dart <usuário> <espaço>... < senha` imprime os dois; `aupp-api --hash-senha < senha`, só o do servidor |
 | Serviços do systemd | `aupp-api` (porta 7450, só em 127.0.0.1), `aupp-api-tunel` e `aupp-api-bandeja` (o ícone do AUPP na bandeja, `aupp-api --bandeja`, com a sessão gráfica: pasta dos bancos, reiniciar e parar o servidor) |
 | Certificado e credenciais do túnel | `~/.config/aupp/segredos/cloudflared/` (`cert.pem`, `aupp-api.json`) |
 | Endereço público | `API_HOST` em `private/sync.env` |
@@ -25,7 +25,7 @@ Compila, instala o binário e reinicia o serviço. Não mexe nos bancos.
 
 ## Primeira vez
 
-1. Os usuários: `cp private/web_users.json ~/.local/share/aupp-api/usuarios.json`.
+1. Os usuários em `~/.local/share/aupp-api/usuarios.json` (`tool/web_user.dart`, acima).
 2. Os bancos em `~/.local/share/aupp-api/bancos/<espaço>.db` (de um backup, abaixo).
 3. Os segredos em `~/.config/aupp/segredos`: `dinzo.txt`, `brapi.txt`, `sec.txt`, `worker.txt`, `r2.txt`, `chaves/<espaço>.txt` e, para Livros, `crosspoint/<usuário>.txt`.
 4. O túnel, uma vez:

@@ -25,27 +25,46 @@ fn mesmo_texto(a: &str, b: &str) -> bool {
     x.len() == y.len() && x.iter().zip(y).fold(0u8, |acc, (p, q)| acc | (p ^ q)) == 0
 }
 
-/// Voltas do PBKDF2 do login (`LoginKeys.iterations` em `login-crypto.dart`).
-const VOLTAS: u32 = 600_000;
+/// O custo do hash guardado em `usuarios.json`: Argon2id com 64 MiB, 3 passadas e 4 faixas (RFC 9106, a segunda
+/// recomendação). `LoginKeys.servidor` (`login-crypto.dart`) faz o mesmo.
+const MEMORIA_KIB: u32 = 64 * 1024;
+const PASSADAS: u32 = 3;
+const FAIXAS: u32 = 4;
 
-/// O que `LoginKeys.derive` do app manda como `auth`: PBKDF2-SHA256 da senha com o sal do usuário, e dela um HMAC
-/// com o rótulo `auth`, em base64url.
-pub fn auth_da_senha(usuario: &str, senha: &str) -> String {
-    use hmac::{KeyInit, Mac};
-    let mut mestra = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<Sha256>(senha.as_bytes(), format!("aupp-login:{usuario}").as_bytes(), VOLTAS, &mut mestra);
-    let mut mac = <hmac::Hmac<Sha256> as KeyInit>::new_from_slice(&mestra).expect("chave de 32 bytes");
-    mac.update(b"auth");
-    base64::engine::general_purpose::URL_SAFE.encode(mac.finalize().into_bytes())
+fn argon2id() -> argon2::Argon2<'static> {
+    let params = argon2::Params::new(MEMORIA_KIB, PASSADAS, FAIXAS, Some(32)).expect("parâmetros do Argon2");
+    argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
+}
+
+/// O hash da senha para `usuarios.json`: Argon2id em PHC (`$argon2id$v=19$m=65536,t=3,p=4$<sal>$<hash>`), sal
+/// aleatório de 16 bytes. `aupp-api --hash-senha` imprime um, com a senha da entrada padrão.
+pub fn hash_da_senha(senha: &str) -> String {
+    use argon2::PasswordHasher;
+    argon2id().hash_password(senha.as_bytes()).expect("Argon2id").to_string()
+}
+
+/// Se [senha] é a do [guardado] (PHC); os parâmetros vêm do próprio hash.
+fn confere(guardado: &str, senha: &str) -> bool {
+    use argon2::PasswordVerifier;
+    argon2id().verify_password(senha.as_bytes(), guardado).is_ok()
+}
+
+/// Um hash qualquer, para o usuário que não existe custar o mesmo que a senha errada.
+fn hash_de_ninguem() -> &'static str {
+    static H: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    H.get_or_init(|| hash_da_senha("ninguém tem esta senha"))
 }
 
 fn agora_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as i64
 }
 
-/// Os 16 primeiros caracteres do hash da senha: trocar a senha derruba as sessões.
+/// O começo do SHA-256 do hash da senha (o PHC começa igual para todos): trocar a senha derruba as sessões.
 fn marca(entrada: &Value) -> String {
-    entrada["auth"].as_str().unwrap_or("").chars().take(16).collect()
+    match entrada["auth"].as_str().unwrap_or("") {
+        "" => String::new(),
+        auth => sha256_hex(auth)[..16].to_string(),
+    }
 }
 
 fn escopos_de(entrada: &Value) -> Vec<String> {
@@ -59,7 +78,7 @@ fn escopos_de(entrada: &Value) -> Vec<String> {
 pub struct PedidoLogin {
     pub user: Option<String>,
     pub device: Option<String>,
-    /// A senha: o servidor deriva dela o que confere ([auth_da_senha]).
+    /// A senha, conferida com o hash de `usuarios.json` ([confere]).
     pub password: Option<String>,
 }
 
@@ -134,12 +153,13 @@ impl Acesso {
             return Err(FalhaLogin::Devagar);
         }
         let usuario = pedido.user.as_deref().unwrap_or("").trim().to_lowercase();
-        let auth = pedido.password.as_deref().filter(|s| !s.is_empty()).map(|s| auth_da_senha(&usuario, s)).unwrap_or_default();
+        let senha = pedido.password.as_deref().unwrap_or("");
         let usuarios = self.usuarios();
         let entrada = usuarios.get(&usuario);
-        let guardado = entrada.and_then(|e| e["auth"].as_str()).unwrap_or("0000000000000000000000000000000000000000000000000000000000000000");
-        let confere = mesmo_texto(guardado, &sha256_hex(&auth));
-        let (Some(entrada), true, false) = (entrada, confere, auth.is_empty()) else {
+        let guardado = entrada.and_then(|e| e["auth"].as_str()).filter(|a| a.starts_with("$argon2id$"));
+        // O Argon2id roda sempre, também sem usuário ou sem senha: a mesma demora para todos os erros.
+        let certo = confere(guardado.unwrap_or(hash_de_ninguem()), senha) && guardado.is_some();
+        let (Some(entrada), true, false) = (entrada, certo, senha.is_empty()) else {
             lista.push(Instant::now());
             return Err(if lista.len() >= FALHAS_MAX { FalhaLogin::Devagar } else { FalhaLogin::Negado });
         };
@@ -190,11 +210,11 @@ pub mod teste {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock};
 
-    /// O `auth` de `usuarios.json` para [usuario] com [senha], feito uma vez por par (o PBKDF2 é lento).
+    /// O `auth` de `usuarios.json` para [usuario] com [senha], feito uma vez por par (o Argon2id custa).
     pub fn hash(usuario: &str, senha: &str) -> String {
         static FEITOS: OnceLock<Mutex<HashMap<(String, String), String>>> = OnceLock::new();
         let mut feitos = FEITOS.get_or_init(Default::default).lock().unwrap();
-        feitos.entry((usuario.into(), senha.into())).or_insert_with(|| sha256_hex(&auth_da_senha(usuario, senha))).clone()
+        feitos.entry((usuario.into(), senha.into())).or_insert_with(|| hash_da_senha(senha)).clone()
     }
 
     pub fn pedido(usuario: &str, senha: &str) -> PedidoLogin {
@@ -290,12 +310,36 @@ mod testes {
     }
 
     #[test]
-    fn login_com_a_senha_faz_no_servidor_a_conta_do_app() {
-        // O auth de teste/abc calculado por fora (Node), como o login-crypto.dart faz.
+    fn o_hash_guardado_e_argon2id_com_sal_proprio() {
+        let (a, b) = (hash_da_senha("abc"), hash_da_senha("abc"));
+        assert!(a.starts_with("$argon2id$v=19$m=65536,t=3,p=4$"), "{a}");
+        assert_ne!(a, b, "cada hash com o seu sal");
+        assert!(confere(&a, "abc") && confere(&b, "abc"));
+        assert!(!confere(&a, "abd") && !confere(&a, ""));
+    }
+
+    #[test]
+    fn o_hash_antigo_nao_entra_mais() {
+        // O SHA-256 do PBKDF2 de teste/abc, como era até 23/12/2026.
         let dir = pasta_com(serde_json::json!({"teste": {"auth": "e4376f5f2e76ca68b161ba1b23e1021ebe5c131f806aa2c20bdfb7921bd503b3", "scopes": ["eu"]}}));
         let a = Acesso::abrir(dir.path()).unwrap();
-        let r = login(&a, "Teste", "abc").unwrap();
-        assert!(a.sessao(&r.token).is_some());
-        assert!(matches!(login(&a, "Teste", "abd"), Err(FalhaLogin::Negado)));
+        assert!(matches!(login(&a, "teste", "abc"), Err(FalhaLogin::Negado)));
+    }
+
+    /// `LoginKeys.servidor('abc')`, gerado uma vez no Dart.
+    const HASH_DO_DART: &str = "$argon2id$v=19$m=65536,t=3,p=4$99t6BGCiA5/Qum4hrwuPHA$4fai5m7hlPmnGOfkSqnBsWx/b7Nj4LJvSgInd+E9BHg";
+
+    #[test]
+    fn o_argon2id_do_app_e_o_mesmo() {
+        // `LoginKeys.servidor('abc')` feito no Dart (pointycastle): o Rust confere.
+        assert!(confere(HASH_DO_DART, "abc"));
+        assert!(!confere(HASH_DO_DART, "abd"));
+        // E o `LoginKeys.auth` do Worker (19 MiB, 2 passadas, sal do usuário), byte a byte.
+        let params = argon2::Params::new(19456, 2, 1, Some(32)).unwrap();
+        let mut saida = [0u8; 32];
+        argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
+            .hash_password_into(b"senha boa de teste", b"aupp-login:ana", &mut saida)
+            .unwrap();
+        assert_eq!(base64::engine::general_purpose::URL_SAFE.encode(saida), "KGntS-It5rztex7r6VD-T2hj8eDW3WnZIiGLT4dpmfI=");
     }
 }
