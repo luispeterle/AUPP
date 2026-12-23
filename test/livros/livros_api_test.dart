@@ -37,15 +37,18 @@ void main() {
   test('card do Início', () {
     final c = CardLivros.fromJson({
       'livro': livro(),
-      'linha': '🔥 6 dias · 35 min hoje · 4 em 2026',
+      'faltam': 'faltam 240 páginas · ~7 dias',
+      'linha': '🔥 6 dias · 22 páginas hoje · 4 em 2026',
     });
     expect(c.livro!.doc, 'a');
-    expect(c.linha, '🔥 6 dias · 35 min hoje · 4 em 2026');
+    expect(c.faltam, 'faltam 240 páginas · ~7 dias');
+    expect(c.linha, '🔥 6 dias · 22 páginas hoje · 4 em 2026');
     final vazio = CardLivros.fromJson({
       'livro': null,
       'linha': '🔥 1 dia',
     });
     expect(vazio.livro, isNull);
+    expect(vazio.faltam, isNull);
     expect(vazio.linha, '🔥 1 dia');
     expect(CardLivros.talvez(null), isNull);
   });
@@ -152,7 +155,7 @@ void main() {
     expect(e.generos.single.total, 2);
   });
 
-  test('o dia com livros, sessões e sem tempo medido', () {
+  test('o dia com livros, em páginas', () {
     final d = DiaDeLeitura.fromJson({
       'situacao': 'ok',
       'dia': '2026-12-22',
@@ -161,14 +164,12 @@ void main() {
       'hoje': true,
       'anterior': '2026-12-21',
       'seguinte': null,
-      'tempo': '1 h 13 min',
       'paginas': 11,
       'livros': [
         {
           'doc': 'a',
           'titulo': 'Livro A',
           'tem_capa': true,
-          'tempo': '1 h 13 min',
           'paginas': 11,
           'trecho': '7% a 11%',
         },
@@ -181,11 +182,10 @@ void main() {
     final sem = DiaDeLeitura.fromJson({
       'situacao': 'ok',
       'dia': '2026-12-03',
-      'tempo': null,
       'paginas': 0,
       'livros': [],
     });
-    expect(sem.tempo, isNull);
+    expect(sem.paginas, 0);
     expect(sem.livros, isEmpty);
     expect(DiaDeLeitura.fromJson({'situacao': 'sem_conta'}).situacao, Situacao.semConta);
   });

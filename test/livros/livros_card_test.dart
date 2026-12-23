@@ -20,7 +20,8 @@ void main() {
         percentual: 0.54,
         status: 'lendo',
       ),
-      linha: '🔥 6 dias · 35 min hoje · 4 em 2026',
+      faltam: 'faltam 240 páginas · ~7 dias',
+      linha: '🔥 6 dias · 22 páginas hoje · 4 em 2026',
     );
     await tester.pumpWidget(_app(const LivrosCard(dados: dados)));
     expect(
@@ -35,7 +36,8 @@ void main() {
     );
     expect(find.text('Autora Um'), findsNWidgets(2));
     expect(find.text('54%'), findsOneWidget);
-    expect(find.text('🔥 6 dias · 35 min hoje · 4 em 2026'), findsOneWidget);
+    expect(find.text('faltam 240 páginas · ~7 dias'), findsOneWidget);
+    expect(find.text('🔥 6 dias · 22 páginas hoje · 4 em 2026'), findsOneWidget);
   });
 
   testWidgets('sem livro em leitura mostra só a linha', (tester) async {

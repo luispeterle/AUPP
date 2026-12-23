@@ -63,6 +63,10 @@ class LivrosCard extends StatelessWidget {
                                 ],
                               ),
                             ],
+                            if (dados.faltam case final f?) ...[
+                              const SizedBox(height: 4),
+                              Text(f, style: theme.textTheme.bodySmall),
+                            ],
                             const SizedBox(height: 8),
                             linha,
                           ],

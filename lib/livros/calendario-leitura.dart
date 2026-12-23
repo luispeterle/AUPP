@@ -161,10 +161,9 @@ class _Quadrado extends StatelessWidget {
     final marcado = escolha?.selecionado == celula.dia;
     final dica = celula.nivel == 0
         ? 'sem leitura'
-        : [
-            if (celula.paginas > 0) '${celula.paginas.round()} páginas',
-            if (celula.segundos case final s?) '${(s / 60).round()} min',
-          ].join(' · ');
+        : celula.paginas > 0
+        ? '${celula.paginas.round()} páginas'
+        : 'dia lido';
     final quadrado = AspectRatio(
       aspectRatio: 1,
       child: Container(

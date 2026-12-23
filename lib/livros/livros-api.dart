@@ -72,15 +72,19 @@ class LivroResumo {
 
 /// The Livros card on the Início (`livros` of `familia.inicio`).
 class CardLivros {
-  const CardLivros({this.livro, required this.linha});
+  const CardLivros({this.livro, this.faltam, required this.linha});
 
   final LivroResumo? livro;
 
-  /// "🔥 6 dias · 35 min hoje · 4 em 2026", ready from the API (the same as the widget's).
+  /// "faltam 240 páginas · ~7 dias", or null without the book's page count.
+  final String? faltam;
+
+  /// "🔥 6 dias · 22 páginas hoje · 4 em 2026", ready from the API (the same as the widget's).
   final String linha;
 
   factory CardLivros.fromJson(_J j) => CardLivros(
     livro: j['livro'] == null ? null : LivroResumo.fromJson(j['livro'] as _J),
+    faltam: j['faltam'] as String?,
     linha: _str(j['linha']),
   );
 
@@ -311,15 +315,12 @@ class Estatisticas {
   );
 }
 
-/// A book read on a day: its time, pages, stretch and the sessions a reader measured.
+/// A book read on a day: its pages and stretch.
 class LivroDoDia {
-  const LivroDoDia({required this.doc, required this.titulo, this.temCapa = false, this.tempo, this.paginas = 0, this.trecho});
+  const LivroDoDia({required this.doc, required this.titulo, this.temCapa = false, this.paginas = 0, this.trecho});
   final String doc;
   final String titulo;
   final bool temCapa;
-
-  /// Null without reading time measured by a reader.
-  final String? tempo;
   final int paginas;
 
   /// "7% a 11%", or null when the book did not move.
@@ -329,7 +330,6 @@ class LivroDoDia {
     doc: _str(j['doc']),
     titulo: _str(j['titulo']),
     temCapa: j['tem_capa'] == true,
-    tempo: j['tempo'] as String?,
     paginas: _int(j['paginas']),
     trecho: j['trecho'] as String?,
   );
@@ -345,7 +345,6 @@ class DiaDeLeitura {
     this.hoje = false,
     this.anterior,
     this.seguinte,
-    this.tempo,
     this.paginas = 0,
     this.livros = const [],
   });
@@ -365,9 +364,6 @@ class DiaDeLeitura {
   /// The day before and after, null where there is nowhere to go.
   final String? anterior;
   final String? seguinte;
-
-  /// Null without reading time measured by a reader.
-  final String? tempo;
   final int paginas;
   final List<LivroDoDia> livros;
 
@@ -379,7 +375,6 @@ class DiaDeLeitura {
     hoje: j['hoje'] == true,
     anterior: j['anterior'] as String?,
     seguinte: j['seguinte'] as String?,
-    tempo: j['tempo'] as String?,
     paginas: _int(j['paginas']),
     livros: _lista(j['livros'], LivroDoDia.fromJson),
   );

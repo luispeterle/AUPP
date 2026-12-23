@@ -96,17 +96,44 @@ fn paginas_lidas(atividade: &[&AtividadeLivro]) -> i64 {
     atividade.iter().map(|b| b.pages_read.unwrap_or(0.0)).sum::<f64>().round() as i64
 }
 
-fn segundos_hoje(resumo: &Resumo, hoje: NaiveDate) -> f64 {
-    let chave = hoje.format("%Y-%m-%d").to_string();
-    resumo.daily.iter().filter(|d| d.date == chave).map(|d| d.seconds).sum()
+/// As páginas lidas em [dia_], de todos os livros.
+fn paginas_do_dia(atividade: &Atividade, dia_: NaiveDate) -> f64 {
+    let chave_ = chave(dia_);
+    atividade.days.iter().filter(|d| d.day == chave_).map(|d| d.pages).sum()
 }
 
-/// "🔥 6 dias · 35 min hoje · 4 em 2026", a linha do card do Início; as partes zeradas saem.
-fn linha_do_inicio(sequencia: i64, segundos_hoje: f64, terminados: i64, ano: i32) -> String {
-    let minutos = (segundos_hoje / 60.0).round() as i64;
+/// As páginas que faltam de um livro e, no ritmo dele, quantos dias: as páginas lidas nele nos últimos 14 dias (ou
+/// desde o primeiro dia lido, se foi depois) divididas pelos dias corridos, os sem leitura também. O tempo não
+/// entra: livro aberto parado não é leitura. Sem total de páginas, ou terminado, nada.
+fn faltam(total: Option<i64>, pct: Option<f64>, dias: &[(NaiveDate, f64)], hoje: NaiveDate) -> Option<(i64, Option<i64>)> {
+    let total = total.filter(|t| *t > 0)? as f64;
+    let resta = (total * (1.0 - pct?.clamp(0.0, 1.0))).round() as i64;
+    if resta <= 0 {
+        return None;
+    }
+    let lidos: Vec<&(NaiveDate, f64)> = dias.iter().filter(|(d, p)| *p > 0.0 && *d <= hoje).collect();
+    let Some(primeiro) = lidos.iter().map(|(d, _)| *d).min() else { return Some((resta, None)) };
+    let inicio = primeiro.max(hoje - Duration::days(13));
+    let paginas: f64 = lidos.iter().filter(|(d, _)| *d >= inicio).map(|(_, p)| p).sum();
+    let ritmo = paginas / ((hoje - inicio).num_days() + 1) as f64;
+    let dias = (ritmo > 0.0).then(|| (resta as f64 / ritmo).ceil() as i64).filter(|d| *d <= 365);
+    Some((resta, dias))
+}
+
+/// "240 páginas · ~7 dias".
+fn faltam_texto((resta, dias): (i64, Option<i64>)) -> String {
+    match dias {
+        Some(d) => format!("{} · ~{}", paginas_texto(resta), dias_texto(d)),
+        None => paginas_texto(resta),
+    }
+}
+
+/// "🔥 6 dias · 22 páginas hoje · 4 em 2026", a linha do card do Início; as partes zeradas saem.
+fn linha_do_inicio(sequencia: i64, paginas_hoje: f64, terminados: i64, ano: i32) -> String {
+    let paginas = paginas_hoje.round() as i64;
     let mut partes = vec![format!("🔥 {}", dias_texto(sequencia))];
-    if minutos > 0 {
-        partes.push(format!("{minutos} min hoje"));
+    if paginas > 0 {
+        partes.push(format!("{} hoje", paginas_texto(paginas)));
     }
     if terminados > 0 {
         partes.push(format!("{terminados} em {ano}"));
@@ -114,16 +141,32 @@ fn linha_do_inicio(sequencia: i64, segundos_hoje: f64, terminados: i64, ano: i32
     partes.join(" · ")
 }
 
-/// O card do Início.
+/// O que falta de [l], com as páginas de cada dia dele na [atividade] de todos os livros.
+fn faltam_do_livro(l: &Livro, atividade: &Atividade, hoje: NaiveDate) -> Option<(i64, Option<i64>)> {
+    let ativ = atividade.books.iter().find(|b| b.document == l.document);
+    if ativ.is_some_and(|a| a.completed || a.finished_at.is_some()) {
+        return None;
+    }
+    let dias: Vec<(NaiveDate, f64)> = atividade
+        .days
+        .iter()
+        .filter_map(|d| Some((dia(&d.day)?, d.books.iter().filter(|b| b.document == l.document).map(|b| b.pages).sum())))
+        .collect();
+    faltam(ativ.and_then(|a| a.page_count).or(l.page_count), l.percentage, &dias, hoje)
+}
+
+/// O card do Início: o livro lendo, com quantas páginas e dias faltam (`faltam`), e a linha de números.
 pub fn inicio(progress: &Value, resumo: &Value, atividade: &Value, hoje: NaiveDate) -> Value {
     let (livros, resumo, atividade) = (livros(progress), de::<Resumo>(resumo), de::<Atividade>(atividade));
     let (atual, _) = sequencias(&dias_lidos(&resumo, &atividade, hoje), hoje);
     let terminados = terminados_no_ano(&da_biblioteca(&atividade, &livros), hoje.year());
+    let livro = lendo(&livros).first().copied();
     json!({
-        "livro": lendo(&livros).first().map(|l| resumo_livro(l, agora_unix(hoje))),
-        "linha": linha_do_inicio(atual as i64, segundos_hoje(&resumo, hoje), terminados, hoje.year()),
+        "livro": livro.map(|l| resumo_livro(l, agora_unix(hoje))),
+        "faltam": livro.and_then(|l| faltam_do_livro(l, &atividade, hoje)).map(|f| format!("faltam {}", faltam_texto(f))),
+        "linha": linha_do_inicio(atual as i64, paginas_do_dia(&atividade, hoje), terminados, hoje.year()),
         "sequencia": atual,
-        "hoje_segundos": segundos_hoje(&resumo, hoje).round() as i64,
+        "hoje_paginas": paginas_do_dia(&atividade, hoje).round() as i64,
         "terminados_ano": terminados,
         "ano": hoje.year(),
     })
@@ -150,22 +193,12 @@ pub fn biblioteca(progress: &Value, resumo: &Value, atividade: &Value, agora: Da
         .collect();
     let total = |id: &str| livros.iter().filter(|l| l.status.as_deref() == Some(id)).count();
     let numero = |valor: String, rotulo: &str| json!({"valor": valor, "rotulo": rotulo});
-    let resumo_topo = if resumo.tem_tempo() {
-        let (atual, _) = sequencias(&dias_lidos(&resumo, &atividade, hoje), hoje);
-        // Horas arredondadas, como no compartilhar ("6 h 47 min" é "7 h", não "6 h").
-        let tempo = if resumo.seconds >= 3600.0 { format!("{} h", (resumo.seconds / 3600.0).round() as i64) } else { duracao(resumo.seconds) };
-        vec![
-            numero(atual.to_string(), "dias seguidos"),
-            numero(tempo, "lidas"),
-            numero(total("finished").to_string(), "terminados"),
-        ]
-    } else {
-        vec![
-            numero(total("reading").to_string(), "lendo"),
-            numero(milhar(paginas_lidas(&da_biblioteca(&atividade, &livros))), "páginas lidas"),
-            numero(total("finished").to_string(), "terminados"),
-        ]
-    };
+    let (atual, _) = sequencias(&dias_lidos(&resumo, &atividade, hoje), hoje);
+    let resumo_topo = vec![
+        numero(atual.to_string(), "dias seguidos"),
+        numero(milhar(paginas_lidas(&da_biblioteca(&atividade, &livros))), "páginas lidas"),
+        numero(total("finished").to_string(), "terminados"),
+    ];
     json!({"saudacao": saudacao(hora_sp(agora)), "resumo": resumo_topo, "abas": abas, "vazia": livros.is_empty()})
 }
 
@@ -213,21 +246,21 @@ pub fn grifos(progress: &Value, clippings: &Value, hoje: NaiveDate) -> Value {
     })
 }
 
-/// O que aconteceu com um livro num dia, em palavras (`dayEvent`), com o tempo que o Kindle e o X3 mediram
-/// ([segundos], de `stats/activity/books`): um dia com tempo e sem a porcentagem andar é leitura, não "abriu".
+/// O que aconteceu com um livro num dia, em palavras (`dayEvent`), em páginas; o tempo que o Kindle e o X3
+/// mediram ([segundos], de `stats/activity/books`) só diz que um dia sem a porcentagem andar foi leitura, não "abriu".
 fn evento(entrada: &DiaLivro, ativ: Option<&AtividadeLivro>, dia_: NaiveDate, segundos: f64) -> (String, Option<String>, bool) {
     let em = |t: Option<i64>| t.is_some_and(|t| dia_de(t) == dia_);
     let terminou = em(ativ.and_then(|a| a.finished_at));
     let comecou = entrada.started || (em(ativ.and_then(|a| a.started_at)) && entrada.from <= 0.02);
     let andou = pct(entrada.from) != pct(entrada.to);
     let trecho = if andou { format!("{} a {}", pct(entrada.from), pct(entrada.to)) } else { format!("em {}", pct(entrada.to)) };
-    let tempo = (segundos >= 30.0).then(|| duracao(segundos));
-    let leu = match (entrada.pages > 0.0, &tempo) {
-        (true, Some(t)) => format!("Leu {} em {t} · {trecho}", paginas_texto(entrada.pages.round() as i64)),
-        (true, None) => format!("Leu {} · {trecho}", paginas_texto(entrada.pages.round() as i64)),
-        (false, Some(t)) => format!("Leu {t} · {trecho}"),
-        (false, None) if andou => format!("Leu {trecho}"),
-        (false, None) => format!("Abriu {trecho}"),
+    let leu_tempo = segundos >= 30.0;
+    let leu = if entrada.pages > 0.0 {
+        format!("Leu {} · {trecho}", paginas_texto(entrada.pages.round() as i64))
+    } else if andou || leu_tempo {
+        format!("Leu {trecho}")
+    } else {
+        format!("Abriu {trecho}")
     };
     if comecou || terminou {
         let texto = [comecou.then_some("Começou a ler"), terminou.then_some("Terminou")]
@@ -235,7 +268,7 @@ fn evento(entrada: &DiaLivro, ativ: Option<&AtividadeLivro>, dia_: NaiveDate, se
             .flatten()
             .collect::<Vec<_>>()
             .join(" · ");
-        let detalhe = (entrada.pages > 0.0 || andou || tempo.is_some()).then_some(leu);
+        let detalhe = (entrada.pages > 0.0 || andou || leu_tempo).then_some(leu);
         return (texto, detalhe, terminou);
     }
     (leu, None, false)
@@ -401,7 +434,7 @@ fn calendario(livros: &[Livro], resumo: &Resumo, atividade: &Atividade, escala: 
                 .collect()
         })
         .collect();
-    let (mut conta, mut total_pag, mut total_seg, mut maior, mut corrida) = (0, 0.0, 0.0, 0, 0);
+    let (mut conta, mut total_pag, mut maior, mut corrida) = (0, 0.0, 0, 0);
     let mut d = primeiro;
     let mut docs: Vec<&str> = Vec::new();
     while d <= ultimo && d <= hoje {
@@ -413,7 +446,6 @@ fn calendario(livros: &[Livro], resumo: &Resumo, atividade: &Atividade, escala: 
         }
         maior = maior.max(corrida);
         total_pag += pag(&d);
-        total_seg += seg(&d).unwrap_or(0.0);
         d += Duration::days(1);
     }
     for dia_ in &atividade.days {
@@ -424,9 +456,6 @@ fn calendario(livros: &[Livro], resumo: &Resumo, atividade: &Atividade, escala: 
     let mut resumo_ = vec![bloco("dias de leitura", conta)];
     if tem_paginas {
         resumo_.push(bloco("páginas lidas", milhar(total_pag.round() as i64)));
-    }
-    if tem_diario {
-        resumo_.push(bloco("tempo lido", duracao(total_seg)));
     }
     resumo_.push(bloco("dias seguidos", maior));
     json!({
@@ -469,14 +498,22 @@ pub fn estatisticas(progress: &Value, resumo: &Value, atividade: &Value, escala:
     let media_dias =
         if duracoes.is_empty() { "-".to_string() } else { dias_texto((duracoes.iter().sum::<i64>() as f64 / duracoes.len() as f64).round() as i64) };
     let tem_tempo = resumo.tem_tempo();
-    let mut geral = vec![bloco("Páginas lidas", milhar(paginas_lidas(&mostrados)))];
+    let (atual, maior) = sequencias(&dias_lidos(&resumo, &atividade, hoje), hoje);
+    let semana: f64 = (0..7).map(|i| paginas_do_dia(&atividade, hoje - Duration::days(i))).sum();
+    // Em páginas; o tempo, inflado por livro aberto parado, só no fim.
+    let mut geral = vec![
+        bloco("Páginas lidas", milhar(paginas_lidas(&mostrados))),
+        bloco("Páginas por dia (7 dias)", milhar((semana / 7.0).round() as i64)),
+        bloco("Livros terminados", terminados.len()),
+        bloco(&format!("Terminados em {}", hoje.year()), terminados_no_ano(&mostrados, hoje.year())),
+        bloco("Lendo agora", lendo(&livros).len()),
+        bloco("Média para terminar", media_dias),
+        bloco("Sequência atual", dias_texto(atual as i64)),
+        bloco("Maior sequência", dias_texto(maior.max(resumo.streak.max(0) as u32) as i64)),
+    ];
     if tem_tempo {
         geral.push(bloco("Tempo lido", duracao(resumo.seconds)));
     }
-    geral.push(bloco("Livros terminados", terminados.len()));
-    geral.push(bloco(&format!("Terminados em {}", hoje.year()), terminados_no_ano(&mostrados, hoje.year())));
-    geral.push(bloco("Lendo agora", lendo(&livros).len()));
-    geral.push(bloco("Média para terminar", media_dias));
     // O que você leu (`WhatYouRead`): sem os abandonados.
     let lidos: Vec<&Livro> = livros.iter().filter(|l| l.status.as_deref() != Some("dnf")).collect();
     let todos_humores = contar(lidos.iter().map(|l| &l.moods));
@@ -488,16 +525,8 @@ pub fn estatisticas(progress: &Value, resumo: &Value, atividade: &Value, escala:
         .collect();
     let ritmo = todos_humores.iter().find(|(h, _)| e_ritmo(h)).map(|(h, _)| json!({"nome": h, "emoji": emoji_humor(h)}));
     let generos: Vec<Value> = contar(lidos.iter().map(|l| &l.genres)).into_iter().take(5).map(|(g, n)| json!({"nome": g, "total": n})).collect();
-    // O tempo, só com tempo medido (`hasReadingTime`).
+    // Quando lê, só com tempo medido (`hasReadingTime`): o sync não tem páginas por hora.
     let (hora, semana, aparelhos) = if tem_tempo {
-        let (atual, maior) = sequencias(&dias_lidos(&resumo, &atividade, hoje), hoje);
-        geral.push(bloco("Sequência atual", dias_texto(atual as i64)));
-        geral.push(bloco("Maior sequência", dias_texto(maior.max(resumo.streak as u32) as i64)));
-        if !resumo.daily.is_empty() {
-            let semana: f64 = (0..7).map(|i| segundos_hoje(&resumo, hoje - Duration::days(i))).sum();
-            geral.push(bloco("Média diária (7 dias)", duracao(semana / 7.0)));
-        }
-        geral.push(bloco("Sessões", milhar(resumo.sessions.round() as i64)));
         let barras = |rotulos: &[&str], valores: &[f64]| -> Value {
             rotulos
                 .iter()
@@ -559,9 +588,9 @@ pub fn docs_do_dia(progress: &Value, atividade: &Value, sessoes: &[Sessao], dia_
     docs.into_iter().collect()
 }
 
-/// O resumo de um dia, o cartão do topo das Estatísticas: o tempo (o do resumo, igual ao calendário), as páginas
-/// e cada livro com o tempo dele, as páginas e o trecho (quando a porcentagem mudou). As sessões medidas (X3) só
-/// trazem para a lista o livro lido sem sync no dia; os horários delas não aparecem.
+/// O resumo de um dia, o cartão do topo das Estatísticas: as páginas e cada livro com as dele e o trecho (quando a
+/// porcentagem mudou). O tempo não aparece: só traz para a lista o livro lido sem página contada, como as sessões
+/// medidas (X3) sem sync no dia.
 pub fn resumo_do_dia(progress: &Value, resumo: &Value, atividade: &Value, por_livro: &Value, sessoes: &[Sessao], dia_: NaiveDate, hoje: NaiveDate) -> Value {
     let (livros, resumo, atividade, por_livro) = (livros(progress), de::<Resumo>(resumo), de::<Atividade>(atividade), de::<PorLivro>(por_livro));
     let titulos: HashMap<&str, String> = livros.iter().map(|l| (l.document.as_str(), l.nome())).collect();
@@ -603,24 +632,13 @@ pub fn resumo_do_dia(progress: &Value, resumo: &Value, atividade: &Value, por_li
                 "doc": doc,
                 "titulo": titulo,
                 "tem_capa": capas.get(doc).copied().unwrap_or(false),
-                "tempo": tem_tempo.then(|| duracao(segundos)),
                 "paginas": paginas.round() as i64,
                 "trecho": entrada.filter(|e| pct(e.from) != pct(e.to)).map(|e| format!("{} a {}", pct(e.from), pct(e.to))),
             });
             Some((segundos, paginas, v))
         })
         .collect();
-    lista.sort_by(|a, b| b.0.total_cmp(&a.0).then(b.1.total_cmp(&a.1)));
-    // O que o dia tem a mais que os livros listados (livro fora da biblioteca, tempo sem livro), para fechar a soma.
-    let total = segundos_hoje(&resumo, dia_);
-    let resto = total - lista.iter().map(|(s, _, _)| s).sum::<f64>();
-    if tem_tempo && resto >= 60.0 {
-        lista.push((
-            resto,
-            0.0,
-            json!({"doc": Value::Null, "titulo": "Outras leituras", "tem_capa": false, "tempo": duracao(resto), "paginas": 0, "trecho": Value::Null}),
-        ));
-    }
+    lista.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.0.total_cmp(&a.0)));
     // Para trás, até o primeiro dia com qualquer leitura.
     let primeiro = dias_lidos(&resumo, &atividade, hoje)
         .into_iter()
@@ -636,7 +654,6 @@ pub fn resumo_do_dia(progress: &Value, resumo: &Value, atividade: &Value, por_li
         "hoje": dia_ == hoje,
         "anterior": primeiro.filter(|p| ontem >= *p).map(|_| chave(ontem)),
         "seguinte": (dia_ < hoje).then(|| chave(dia_ + Duration::days(1))),
-        "tempo": tem_tempo.then(|| duracao(total)),
         "paginas": paginas.round() as i64,
         "livros": lista.into_iter().map(|(_, _, v)| v).collect::<Vec<_>>(),
     })
@@ -732,25 +749,20 @@ pub fn compartilhar(progress: &Value, resumo: &Value, atividade: &Value, periodo
         _ => format!("terminados em {nome}"),
     };
     let mut numeros = vec![bloco(&rotulo_terminados, terminados.len()), bloco("páginas lidas", milhar(paginas))];
-    if resumo.daily.is_empty() {
-        numeros.push(bloco("dias lidos", com_paginas.len()));
-    } else {
-        let segundos: f64 = resumo.daily.iter().filter(|d| no_periodo(&d.date)).map(|d| d.seconds).sum();
-        numeros.push(bloco("horas lidas", milhar((segundos / 3600.0).round() as i64)));
-        if voltar > 0 {
-            let datas: BTreeSet<NaiveDate> = com_paginas.iter().filter_map(|d| dia(d)).collect();
-            let mut maior = 0;
-            let mut seguidos = 0;
-            let mut antes: Option<NaiveDate> = None;
-            for d in &datas {
-                seguidos = if antes.is_some_and(|a| *d - a == Duration::days(1)) { seguidos + 1 } else { 1 };
-                maior = maior.max(seguidos);
-                antes = Some(*d);
-            }
-            numeros.push(bloco("maior sequência", maior));
-        } else {
-            numeros.push(bloco("dias seguidos", sequencias(&dias_lidos(&resumo, &atividade, hoje), hoje).0));
+    numeros.push(bloco("dias lidos", com_paginas.len()));
+    if voltar > 0 {
+        let datas: BTreeSet<NaiveDate> = com_paginas.iter().filter_map(|d| dia(d)).collect();
+        let mut maior = 0;
+        let mut seguidos = 0;
+        let mut antes: Option<NaiveDate> = None;
+        for d in &datas {
+            seguidos = if antes.is_some_and(|a| *d - a == Duration::days(1)) { seguidos + 1 } else { 1 };
+            maior = maior.max(seguidos);
+            antes = Some(*d);
         }
+        numeros.push(bloco("maior sequência", maior));
+    } else {
+        numeros.push(bloco("dias seguidos", sequencias(&dias_lidos(&resumo, &atividade, hoje), hoje).0));
     }
     let mut capas: Vec<&str> = terminados.iter().map(|b| b.document.as_str()).collect();
     for d in &lidos {
@@ -809,17 +821,25 @@ pub fn livro(doc: &str, progress: &Value, stats: &Value, atividade: &Value, clip
         (Some(t), Some(p)) if t > 0 => Some(format!("{} de {t}", p.round() as i64)),
         _ => None,
     };
+    // As páginas e o que falta primeiro; o tempo, inflado por livro aberto parado, por último.
+    let dias_do_livro: Vec<(NaiveDate, f64)> = atividade["days"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|d| Some((dia(d["day"].as_str()?)?, d["pages"].as_f64().unwrap_or(0.0))))
+        .collect();
+    let terminado = a.completed || a.finished_at.is_some();
+    let falta = (!terminado).then(|| faltam(a.page_count.or(l.page_count), l.percentage, &dias_do_livro, hoje)).flatten().map(faltam_texto);
     let mut cel: Vec<(String, Option<String>)> = if n_sessoes > 0.0 {
         let segundos: f64 = atividade["days"].as_array().into_iter().flatten().filter_map(|d| d["seconds"].as_f64()).sum();
         vec![
-            ("Tempo lido".into(), Some(duracao(segundos))),
-            ("Sessões".into(), Some(n_sessoes.round().to_string())),
             ("Páginas impressas".into(), paginas),
+            ("Faltam".into(), falta),
             ("Começou".into(), if a.start_manual { data(a.started_at) } else { data_utc(c["start_date"].as_i64()) }),
             ("Terminou".into(), if a.finish_manual { data(a.finished_at) } else { data_utc(c["finished_date"].as_i64()) }),
+            ("Tempo lido".into(), Some(duracao(segundos))),
         ]
     } else if !atividade.is_null() && atividade.get("document").is_some() {
-        let terminado = a.completed || a.finished_at.is_some();
         let dias = a.days_to_finish.or_else(|| {
             let inicio = a.started_at?;
             if a.completed && a.finished_at.is_none() {
@@ -830,6 +850,7 @@ pub fn livro(doc: &str, progress: &Value, stats: &Value, atividade: &Value, clip
         });
         vec![
             ("Páginas impressas".into(), Some(paginas.unwrap_or_else(|| "Desconhecido".into()))),
+            ("Faltam".into(), falta),
             (if terminado { "Levou" } else { "Lendo há" }.into(), dias.map(dias_texto)),
             (if a.start_manual { "Começou" } else { "Primeiro sync" }.into(), data(a.started_at)),
             ("Terminou".into(), data(a.finished_at)),
@@ -902,7 +923,7 @@ pub fn widget(progress: &Value, resumo: &Value, atividade: &Value, metas: &Value
     let paginas = paginas_lidas(&mostrados);
     let dias = dias_lidos(&resumo, &atividade, hoje);
     let (atual, maior) = sequencias(&dias, hoje);
-    let estatistica = linha_do_inicio(atual as i64, segundos_hoje(&resumo, hoje), terminados, hoje.year());
+    let estatistica = linha_do_inicio(atual as i64, paginas_do_dia(&atividade, hoje), terminados, hoje.year());
     let atual_livro = lendo(&livros).first().copied();
     let (rotulo, titulo, autor, percentual) = match atual_livro {
         Some(l) => ("CONTINUAR LENDO", l.nome(), l.author.clone().unwrap_or_default(), (l.percentage.unwrap_or(0.0) * 100.0).round() as i64),
@@ -994,27 +1015,35 @@ mod testes {
         assert_eq!(abas[0]["nome"], "Lendo");
         assert_eq!(abas[0]["livros"][0]["titulo"], "livro-b.epub");
         assert_eq!(abas[0]["livros"][0]["status"], "lendo");
-        // Sem tempo medido: lendo, páginas lidas, terminados.
-        assert_eq!(
-            v["resumo"],
-            json!([{"valor": "2", "rotulo": "lendo"}, {"valor": "290", "rotulo": "páginas lidas"}, {"valor": "2", "rotulo": "terminados"}])
-        );
+        // Em páginas, com ou sem tempo medido.
+        let topo = json!([{"valor": "1", "rotulo": "dias seguidos"}, {"valor": "290", "rotulo": "páginas lidas"}, {"valor": "2", "rotulo": "terminados"}]);
+        assert_eq!(v["resumo"], topo);
+        let com_tempo = json!({"sessions": 3, "seconds": 24000, "devices": [{"device": "CrossPoint"}], "daily": []});
+        assert_eq!(biblioteca(&progress(), &com_tempo, &atividade(), agora())["resumo"], topo);
     }
 
     #[test]
-    fn biblioteca_com_tempo_arredonda_as_horas() {
-        let tempo = |segundos: i64| {
-            let r = json!({"sessions": 3, "seconds": segundos, "devices": [{"device": "CrossPoint"}], "daily": []});
-            biblioteca(&progress(), &r, &atividade(), agora())["resumo"][1].clone()
-        };
-        assert_eq!(tempo(6 * 3600 + 47 * 60), json!({"valor": "7 h", "rotulo": "lidas"}), "6 h 47 min não é 6 h");
-        assert_eq!(tempo(47 * 60), json!({"valor": "47 min", "rotulo": "lidas"}));
+    fn faltam_paginas_e_dias_no_ritmo_do_livro() {
+        let hoje = d("2026-12-21");
+        let dias = [(d("2026-12-01"), 50.0), (d("2026-12-15"), 30.0), (d("2026-12-20"), 12.0)];
+        // 300 páginas a 60%: faltam 120; nos últimos 14 dias, 42 páginas: 3 por dia, 40 dias.
+        assert_eq!(faltam(Some(300), Some(0.6), &dias, hoje), Some((120, Some(40))));
+        // Começou dentro dos 14 dias: conta desde o primeiro dia lido (12 páginas em 2 dias).
+        assert_eq!(faltam(Some(300), Some(0.6), &dias[2..], hoje), Some((120, Some(20))));
+        assert_eq!(faltam(Some(300), Some(0.6), &[], hoje), Some((120, None)), "sem leitura, só as páginas");
+        assert_eq!(faltam(Some(300), Some(0.6), &[(d("2026-01-01"), 1.0)], hoje), Some((120, None)), "mais de um ano: sem dias");
+        assert_eq!(faltam(None, Some(0.6), &dias, hoje), None);
+        assert_eq!(faltam(Some(300), Some(1.0), &dias, hoje), None);
+        assert_eq!(faltam_texto((120, Some(40))), "120 páginas · ~40 dias");
+        assert_eq!(faltam_texto((1, None)), "1 página");
     }
 
     #[test]
     fn inicio_pega_o_lido_por_ultimo_e_nada_quando_vazio() {
         let v = inicio(&progress(), &sem_tempo(), &atividade(), d("2026-12-21"));
         assert_eq!(v["linha"], "🔥 1 dia · 2 em 2026", "a mesma linha do widget, pronta");
+        assert_eq!(v["faltam"], Value::Null, "o livro b não tem total de páginas");
+        assert_eq!(inicio(&progress(), &sem_tempo(), &atividade(), d("2026-12-20"))["linha"], "🔥 1 dia · 8 páginas hoje · 2 em 2026");
         assert_eq!(v["livro"]["doc"], "b");
         assert_eq!(v["sequencia"], 1);
         assert_eq!(v["ano"], 2026);
@@ -1022,7 +1051,10 @@ mod testes {
         let vazio = inicio(&json!({"items": []}), &sem_tempo(), &json!({}), d("2026-12-21"));
         assert_eq!(vazio["livro"], Value::Null);
         assert_eq!(vazio["sequencia"], 0);
-        assert_eq!(vazio["hoje_segundos"], json!(0), "inteiro, sem -0.0");
+        assert_eq!(vazio["hoje_paginas"], json!(0), "inteiro, sem -0.0");
+        // O livro a (300 páginas, 42%): 20 páginas de 10 a 21/12, 12 dias.
+        let so_a = json!({"items": [progress()["items"][0].clone()]});
+        assert_eq!(inicio(&so_a, &sem_tempo(), &atividade(), d("2026-12-21"))["faltam"], "faltam 174 páginas · ~105 dias");
     }
 
     #[test]
@@ -1079,8 +1111,8 @@ mod testes {
     fn linha_do_tempo_mostra_o_tempo_medido_e_nao_repete_a_porcentagem() {
         let v = linha_do_tempo(&progress(), &atividade(), &por_livro(), 0, d("2026-12-21"));
         let ev = |i: usize| v["dias"][0]["eventos"][i]["texto"].clone();
-        assert_eq!(ev(0), "Leu 8 páginas em 50 min · 38% a 42%");
-        assert_eq!(ev(1), "Leu 10 min · em 10%", "leu 10 min no Kindle ou no X3 sem a porcentagem andar: não é só abriu");
+        assert_eq!(ev(0), "Leu 8 páginas · 38% a 42%", "o tempo não aparece");
+        assert_eq!(ev(1), "Leu em 10%", "leu 10 min no Kindle ou no X3 sem a porcentagem andar: não é só abriu");
 
         let dia = |pages: f64| json!({"books": [], "days": [{"day": "2026-12-20", "pages": pages, "syncs": 1,
             "books": [{"document": "a", "pages": pages, "syncs": 1, "from": 0.131, "to": 0.134}]}]});
@@ -1120,10 +1152,23 @@ mod testes {
     fn estatisticas_resumo_geral_e_gostos() {
         let v = estatisticas(&progress(), &sem_tempo(), &atividade(), "ano", 0, d("2026-12-21"));
         let rotulos: Vec<&str> = v["resumo"].as_array().unwrap().iter().map(|t| t["rotulo"].as_str().unwrap()).collect();
-        // Sem tempo medido: só os números de páginas e livros, cada um dizendo o período quando não é desde sempre.
-        assert_eq!(rotulos, ["Páginas lidas", "Livros terminados", "Terminados em 2026", "Lendo agora", "Média para terminar"]);
+        // Em páginas e livros, cada um dizendo o período quando não é desde sempre; sem tempo medido, sem o tempo.
+        assert_eq!(
+            rotulos,
+            [
+                "Páginas lidas",
+                "Páginas por dia (7 dias)",
+                "Livros terminados",
+                "Terminados em 2026",
+                "Lendo agora",
+                "Média para terminar",
+                "Sequência atual",
+                "Maior sequência"
+            ]
+        );
         let bloco = |r: &str| v["resumo"].as_array().unwrap().iter().find(|t| t["rotulo"] == r).unwrap()["valor"].clone();
         assert_eq!(bloco("Páginas lidas"), "290");
+        assert_eq!(bloco("Páginas por dia (7 dias)"), "1", "8 páginas em 7 dias");
         assert_eq!(bloco("Livros terminados"), "2");
         assert_eq!(bloco("Lendo agora"), "2");
         assert_eq!(bloco("Média para terminar"), "10 dias");
@@ -1146,25 +1191,10 @@ mod testes {
         let v = estatisticas(&progress(), &com, &atividade(), "ano", 0, d("2026-12-21"));
         let resumo = v["resumo"].as_array().unwrap();
         let rotulos: Vec<&str> = resumo.iter().map(|t| t["rotulo"].as_str().unwrap()).collect();
-        assert_eq!(
-            rotulos,
-            [
-                "Páginas lidas",
-                "Tempo lido",
-                "Livros terminados",
-                "Terminados em 2026",
-                "Lendo agora",
-                "Média para terminar",
-                "Sequência atual",
-                "Maior sequência",
-                "Média diária (7 dias)",
-                "Sessões"
-            ],
-            "sem Hoje (vai no cartão do dia), Páginas viradas, Páginas por livro nem terminados repetido"
-        );
+        assert_eq!(rotulos.last(), Some(&"Tempo lido"), "o tempo por último, sem sessões nem média em minutos");
+        assert_eq!(rotulos.len(), 9);
         assert!(resumo.iter().any(|t| t == &json!({"rotulo": "Tempo lido", "valor": "2 h"})));
         assert!(resumo.iter().any(|t| t == &json!({"rotulo": "Sequência atual", "valor": "2 dias"})));
-        assert!(resumo.iter().any(|t| t == &json!({"rotulo": "Média diária (7 dias)", "valor": "4 min"})));
         assert_eq!(v["hora_do_dia"][0], json!({"rotulo": "Manhã", "segundos": 3600.0, "texto": "1 h"}));
         assert_eq!(v["dia_da_semana"].as_array().unwrap().len(), 7);
         assert_eq!(v["aparelhos"], json!(["Kindle"]));
@@ -1215,29 +1245,19 @@ mod testes {
         assert_eq!(v["hoje"], false);
         assert_eq!(v["anterior"], "2026-12-19");
         assert_eq!(v["seguinte"], "2026-12-21");
-        assert_eq!(v["tempo"], "1 h", "o tempo do dia é o do resumo, o mesmo do calendário");
+        assert_eq!(v.get("tempo"), None, "o dia é em páginas");
         assert_eq!(v["paginas"], 8);
         assert_eq!(
             v["livros"][0],
-            json!({"doc": "a", "titulo": "Livro A", "tem_capa": true, "tempo": "50 min", "paginas": 8, "trecho": "38% a 42%"}),
+            json!({"doc": "a", "titulo": "Livro A", "tem_capa": true, "paginas": 8, "trecho": "38% a 42%"}),
             "só o total do livro, sem a lista de sessões"
         );
         assert_eq!(
             v["livros"][1],
-            json!({"doc": "b", "titulo": "livro-b.epub", "tem_capa": false, "tempo": "10 min", "paginas": 0, "trecho": null}),
+            json!({"doc": "b", "titulo": "livro-b.epub", "tem_capa": false, "paginas": 0, "trecho": null}),
             "abriu sem andar, mas tem tempo: entra"
         );
         assert_eq!(v["livros"].as_array().unwrap().len(), 2);
-
-        // O dia tem 15 min a mais que os livros da biblioteca (um livro fora dela, ou tempo sem livro).
-        let mais = json!({"sessions": 3, "seconds": 9900, "devices": [{"device": "CrossPoint"}], "daily": [{"date": "2026-12-20", "seconds": 4500}]});
-        let v = resumo_do_dia(&progress(), &mais, &atividade(), &por_livro(), &s, d("2026-12-20"), d("2026-12-21"));
-        assert_eq!(v["tempo"], "1 h 15 min");
-        assert_eq!(
-            v["livros"][2],
-            json!({"doc": null, "titulo": "Outras leituras", "tem_capa": false, "tempo": "15 min", "paginas": 0, "trecho": null}),
-            "a soma dos livros fecha com o tempo do dia"
-        );
     }
 
     #[test]
@@ -1249,12 +1269,10 @@ mod testes {
         assert_eq!(hoje["hoje"], true);
         assert_eq!(hoje["seguinte"], Value::Null);
         assert_eq!(hoje["livros"][0]["doc"], "a", "livro só com sessão, sem sync no dia, entra");
-        assert_eq!(hoje["livros"][0]["tempo"], "10 min");
         assert_eq!(hoje["livros"][0]["trecho"], Value::Null);
 
         let vazio = resumo_do_dia(&progress(), &com_tempo(), &atividade(), &json!({}), &s, d("2026-12-03"), d("2026-12-21"));
         assert_eq!(vazio["rotulo"], "qui, 3 dez");
-        assert_eq!(vazio["tempo"], "0 min");
         assert_eq!(vazio["paginas"], 0);
         assert_eq!(vazio["livros"], json!([]));
 
@@ -1262,8 +1280,6 @@ mod testes {
         assert_eq!(primeiro["anterior"], Value::Null, "antes do primeiro dia lido não há para onde voltar");
 
         let sem = resumo_do_dia(&progress(), &sem_tempo(), &atividade(), &json!({}), &[], d("2026-12-20"), d("2026-12-21"));
-        assert_eq!(sem["tempo"], Value::Null, "sem aparelho que mede tempo, o dia não mostra tempo");
-        assert_eq!(sem["livros"][0]["tempo"], Value::Null);
         assert_eq!(sem["livros"].as_array().unwrap().len(), 1, "o livro que só abriu, sem tempo, fica fora");
     }
 
@@ -1291,7 +1307,8 @@ mod testes {
         assert_eq!(v["livro"]["serie_texto"], "Série A, livro 1");
         assert_eq!(v["livro"]["humores"], json!([{"nome": "reflective", "emoji": "🪞"}]));
         assert_eq!(v["estatisticas"][0], json!({"rotulo": "Páginas impressas", "valor": "40 de 300"}));
-        assert_eq!(v["estatisticas"][1], json!({"rotulo": "Lendo há", "valor": "11 dias"}));
+        assert_eq!(v["estatisticas"][1], json!({"rotulo": "Faltam", "valor": "174 páginas · ~174 dias"}), "12 páginas em 12 dias");
+        assert_eq!(v["estatisticas"][2], json!({"rotulo": "Lendo há", "valor": "11 dias"}));
         assert_eq!(v["grifos"][0]["texto"], "Trecho");
         assert_eq!(v["sobre"], "Sobre o livro");
         assert_eq!(v["proximo"], json!({"serie": "Série A", "titulo": "Livro A2", "posicao": "2", "ano": 2027}));
@@ -1309,10 +1326,10 @@ mod testes {
         let s = [sessao("a", "2026-12-20", "17:04", 2400.0), sessao("a0", "2026-12-21", "08:00", 2900.0), sessao("b", "2026-12-21", "09:00", 60.0)];
         let v = livro("a", &progress(), &stats, &ativ, &json!({}), &json!({}), &json!({}), &s, d("2026-12-21"));
         let rotulos: Vec<&str> = v["estatisticas"].as_array().unwrap().iter().map(|b| b["rotulo"].as_str().unwrap()).collect();
-        assert_eq!(rotulos, ["Tempo lido", "Sessões", "Páginas impressas", "Começou"], "sem Páginas viradas, que são só as telas do Kindle");
-        assert_eq!(v["estatisticas"][0]["valor"], "1 h 45 min", "3300 + 3000 s da atividade, não os 770 s do Kindle");
-        assert_eq!(v["estatisticas"][1]["valor"], "8", "6 do Kindle e 2 do X3, inclusive a da cópia juntada (a0)");
-        assert_eq!(v["estatisticas"][2]["valor"], "32 de 304");
+        assert_eq!(rotulos, ["Páginas impressas", "Faltam", "Começou", "Tempo lido"], "as páginas primeiro, o tempo por último, sem sessões");
+        assert_eq!(v["estatisticas"][0]["valor"], "32 de 304");
+        assert_eq!(v["estatisticas"][1]["valor"], "176 páginas · ~22 dias", "8 páginas por dia");
+        assert_eq!(v["estatisticas"][3]["valor"], "1 h 45 min", "3300 + 3000 s da atividade, não os 770 s do Kindle");
     }
 
     #[test]
@@ -1355,23 +1372,23 @@ mod testes {
     }
 
     #[test]
-    fn compartilhar_com_tempo_mostra_horas_e_sequencia() {
+    fn compartilhar_com_tempo_mostra_dias_e_sequencia() {
         let com = json!({"seconds": 9000, "anchor_day": 0, "history_b64": "", "devices": [],
             "daily": [{"date": "2026-12-20", "seconds": 3600}, {"date": "2026-12-21", "seconds": 2922}, {"date": "2025-12-01", "seconds": 999}]});
         let ano = compartilhar(&progress(), &com, &atividade(), "ano", 0, d("2026-12-21"));
-        assert_eq!(ano["numeros"][2], json!({"rotulo": "horas lidas", "valor": "2"}), "6522 s no ano");
+        assert_eq!(ano["numeros"][2], json!({"rotulo": "dias lidos", "valor": "4"}), "os dias com páginas, não as horas");
         assert_eq!(ano["numeros"][3]["rotulo"], "dias seguidos");
         let antes = compartilhar(&progress(), &com, &atividade(), "semana", 1, d("2026-12-21"));
         assert_eq!(antes["numeros"][3], json!({"rotulo": "maior sequência", "valor": "1"}));
     }
 
     #[test]
-    fn widget_tem_a_linha_do_inicio_com_o_tempo_de_hoje() {
+    fn widget_tem_a_linha_do_inicio_com_as_paginas_de_hoje() {
         let com = json!({"sessions": 4, "seconds": 7200, "tod": [0, 0, 0, 0], "dow": [0, 0, 0, 0, 0, 0, 0],
             "anchor_day": 9851, "history_b64": "AQ==", "daily": [{"date": "2026-12-21", "seconds": 2922}], "devices": []});
-        let v = widget(&progress(), &com, &atividade(), &json!({}), d("2026-12-21"));
+        let v = widget(&progress(), &com, &atividade(), &json!({}), d("2026-12-20"));
         let n = v["sequencia_atual"].as_i64().unwrap();
-        assert_eq!(v["estatistica"], format!("🔥 {n} {} · 49 min hoje · 2 em 2026", if n == 1 { "dia" } else { "dias" }));
+        assert_eq!(v["estatistica"], format!("🔥 {n} {} · 8 páginas hoje · 2 em 2026", if n == 1 { "dia" } else { "dias" }));
     }
 
     #[test]

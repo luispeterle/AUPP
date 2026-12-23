@@ -75,18 +75,15 @@ DiaDeLeitura _dia(String? dia) {
     'hoje': hoje,
     'anterior': '2026-12-21',
     'seguinte': hoje ? null : '2026-12-22',
-    'tempo': '1 h 13 min',
     'paginas': 11,
     'livros': [
       if (hoje)
         {
           'doc': 'a',
           'titulo': 'Livro A',
-          'tempo': '1 h 13 min',
           'paginas': 11,
           'trecho': '7% a 11%',
         },
-      if (hoje) {'doc': null, 'titulo': 'Outras leituras', 'tempo': '15 min', 'paginas': 0},
     ],
   });
 }
@@ -188,19 +185,15 @@ void main() {
     expect(find.text('2 dias'), findsOneWidget);
   });
 
-  testWidgets('o dia vem no topo com os livros e o tempo de cada um', (tester) async {
+  testWidgets('o dia vem no topo com os livros e as páginas de cada um', (tester) async {
     await tester.pumpWidget(_app(_view()));
     await tester.pumpAndSettle();
     expect(find.text('Hoje'), findsOneWidget);
-    expect(find.text('1 h 13 min'), findsNWidgets(2));
+    expect(find.textContaining(' min'), findsNothing, reason: 'o dia é em páginas, sem tempo');
     expect(find.text('11'), findsOneWidget);
     expect(find.text('Livro A'), findsWidgets);
     expect(find.text('11 páginas · 7% a 11%'), findsOneWidget);
     expect(find.textContaining('17:04'), findsNothing, reason: 'só o total do livro, sem a lista de sessões');
-    // O tempo de livros fora da biblioteca fecha a soma do dia, sem página para abrir.
-    final outras = tester.widget<InkWell>(find.ancestor(of: find.text('Outras leituras'), matching: find.byType(InkWell)).first);
-    expect(outras.onTap, isNull);
-    expect(find.text('15 min'), findsOneWidget);
     // Hoje já é o dia: sem o botão de voltar para hoje e sem dia seguinte.
     expect(find.widgetWithText(TextButton, 'Hoje'), findsNothing);
     final seguinte = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.chevron_right).first);

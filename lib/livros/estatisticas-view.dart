@@ -352,7 +352,6 @@ class CartaoDia extends StatelessWidget {
             spacing: 32,
             runSpacing: 8,
             children: [
-              if (d.tempo case final t?) numero(t, 'tempo lido'),
               numero('${d.paginas}', d.paginas == 1 ? 'página' : 'páginas'),
             ],
           ),
@@ -404,7 +403,6 @@ class _LivroDoDia extends StatelessWidget {
                 ],
               ),
             ),
-            if (l.tempo case final t?) ...[const SizedBox(width: 12), Text(t, style: estiloMono(context, 12, cor: c.b(600)))],
           ],
         ),
       ),
