@@ -167,19 +167,23 @@ async fn tela(estado: &Estado, usuario: &str, m: &str, a: &Value) -> Result<Resu
                 Ok(p) => {
                     let caminhos = [
                         format!("stats/books/{doc}"),
+                        format!("stats/sessions/export?tz={TZ}"),
                         format!("stats/books/{doc}/activity?tz={TZ}"),
                         format!("clippings/{doc}"),
                         format!("documents/{doc}/about"),
                         format!("documents/{doc}/next"),
                     ];
-                    let (s, at, g, sobre, prox) = tokio::join!(
+                    // As sessões do X3 só estão no export; sem ele, o livro sai só com as do Kindle.
+                    let (s, export, at, g, sobre, prox) = tokio::join!(
                         talvez(l, usuario, &caminhos[0]),
-                        talvez(l, usuario, &caminhos[1]),
+                        async { l.pegar_texto(usuario, &caminhos[1], TEMPO_TELA).await.unwrap_or_default() },
                         talvez(l, usuario, &caminhos[2]),
                         talvez(l, usuario, &caminhos[3]),
                         talvez(l, usuario, &caminhos[4]),
+                        talvez(l, usuario, &caminhos[5]),
                     );
-                    Ok(telas::livro(&doc, &p, &s, &at, &g, &sobre, &prox, hoje))
+                    let sessoes = contas::sessoes_do_export(&export);
+                    Ok(telas::livro(&doc, &p, &s, &at, &g, &sobre, &prox, &sessoes, hoje))
                 }
             }
         }
@@ -227,8 +231,19 @@ async fn tela(estado: &Estado, usuario: &str, m: &str, a: &Value) -> Result<Resu
         }
         "livros.linha_do_tempo" => {
             let pagina = a["pagina"].as_u64().unwrap_or(0).min(10_000) as usize;
-            tokio::try_join!(l.pegar(usuario, "progress", TEMPO_TELA), l.pegar(usuario, &atividade, TEMPO_TELA))
-                .map(|(p, at)| telas::linha_do_tempo(&p, &at, pagina, hoje))
+            match tokio::try_join!(l.pegar(usuario, "progress", TEMPO_TELA), l.pegar(usuario, &atividade, TEMPO_TELA)) {
+                Err(f) => Err(f),
+                Ok((p, at)) => {
+                    // O tempo de cada livro em cada dia (Kindle e X3) é um extra: sem ele, os eventos saem sem tempo.
+                    let docs = telas::docs_da_atividade(&p, &at);
+                    let por_livro = if docs.is_empty() {
+                        Value::Null
+                    } else {
+                        talvez(l, usuario, &format!("stats/activity/books?documents={}&tz={TZ}", docs.join(","))).await
+                    };
+                    Ok(telas::linha_do_tempo(&p, &at, &por_livro, pagina, hoje))
+                }
+            }
         }
         "livros.grifos" => {
             tokio::try_join!(l.pegar(usuario, "progress", TEMPO_TELA), l.pegar(usuario, "clippings", TEMPO_TELA)).map(|(p, c)| telas::grifos(&p, &c, hoje))

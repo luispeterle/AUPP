@@ -20,10 +20,7 @@ void main() {
         percentual: 0.54,
         status: 'lendo',
       ),
-      sequencia: 6,
-      hojeSegundos: 2100,
-      terminadosAno: 4,
-      ano: 2026,
+      linha: '🔥 6 dias · 35 min hoje · 4 em 2026',
     );
     await tester.pumpWidget(_app(const LivrosCard(dados: dados)));
     expect(
@@ -42,12 +39,7 @@ void main() {
   });
 
   testWidgets('sem livro em leitura mostra só a linha', (tester) async {
-    const dados = CardLivros(
-      sequencia: 2,
-      hojeSegundos: 0,
-      terminadosAno: 0,
-      ano: 2026,
-    );
+    const dados = CardLivros(linha: '🔥 2 dias');
     await tester.pumpWidget(_app(const LivrosCard(dados: dados)));
     expect(find.text('🔥 2 dias'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);

@@ -72,40 +72,20 @@ class LivroResumo {
 
 /// The Livros card on the Início (`livros` of `familia.inicio`).
 class CardLivros {
-  const CardLivros({
-    this.livro,
-    required this.sequencia,
-    required this.hojeSegundos,
-    required this.terminadosAno,
-    required this.ano,
-  });
+  const CardLivros({this.livro, required this.linha});
 
   final LivroResumo? livro;
-  final int sequencia;
-  final int hojeSegundos;
-  final int terminadosAno;
-  final int ano;
+
+  /// "🔥 6 dias · 35 min hoje · 4 em 2026", ready from the API (the same as the widget's).
+  final String linha;
 
   factory CardLivros.fromJson(_J j) => CardLivros(
     livro: j['livro'] == null ? null : LivroResumo.fromJson(j['livro'] as _J),
-    sequencia: _int(j['sequencia']),
-    hojeSegundos: _int(j['hoje_segundos']),
-    terminadosAno: _int(j['terminados_ano']),
-    ano: _int(j['ano']),
+    linha: _str(j['linha']),
   );
 
   /// None when the API sent none (no sync account, or the crosspoint is off).
   static CardLivros? talvez(Object? j) => j is _J ? CardLivros.fromJson(j) : null;
-
-  /// "🔥 6 dias · 35 min hoje · 4 em 2026": the parts at zero drop out.
-  String get linha {
-    final minutos = (hojeSegundos / 60).round();
-    return [
-      '🔥 $sequencia ${sequencia == 1 ? 'dia' : 'dias'}',
-      if (minutos > 0) '$minutos min hoje',
-      if (terminadosAno > 0) '$terminadosAno em $ano',
-    ].join(' · ');
-  }
 }
 
 class Aba {
@@ -333,9 +313,10 @@ class Estatisticas {
 
 /// A book read on a day: its time, pages, stretch and the sessions a reader measured.
 class LivroDoDia {
-  const LivroDoDia({required this.doc, required this.titulo, this.tempo, this.paginas = 0, this.trecho, this.sessoes = const []});
+  const LivroDoDia({required this.doc, required this.titulo, this.temCapa = false, this.tempo, this.paginas = 0, this.trecho});
   final String doc;
   final String titulo;
+  final bool temCapa;
 
   /// Null without reading time measured by a reader.
   final String? tempo;
@@ -344,16 +325,13 @@ class LivroDoDia {
   /// "7% a 11%", or null when the book did not move.
   final String? trecho;
 
-  /// "17:04 · 1 h 11 min".
-  final List<String> sessoes;
-
   factory LivroDoDia.fromJson(_J j) => LivroDoDia(
     doc: _str(j['doc']),
     titulo: _str(j['titulo']),
+    temCapa: j['tem_capa'] == true,
     tempo: j['tempo'] as String?,
     paginas: _int(j['paginas']),
     trecho: j['trecho'] as String?,
-    sessoes: [for (final s in (j['sessoes'] as List? ?? const [])) s as String],
   );
 }
 
@@ -408,9 +386,10 @@ class DiaDeLeitura {
 }
 
 class Evento {
-  const Evento(this.doc, this.titulo, this.texto, this.detalhe, this.terminado);
+  const Evento(this.doc, this.titulo, this.texto, this.detalhe, this.terminado, {this.temCapa = false});
   final String doc;
   final String titulo;
+  final bool temCapa;
   final String texto;
   final String? detalhe;
   final bool terminado;
@@ -438,7 +417,7 @@ class LinhaDoTempo {
       (d) => DiaDaLinha(
         _str(d['dia']),
         _str(d['rotulo']),
-        _lista(d['eventos'], (e) => Evento(_str(e['doc']), _str(e['titulo']), _str(e['texto']), e['detalhe'] as String?, e['terminado'] == true)),
+        _lista(d['eventos'], (e) => Evento(_str(e['doc']), _str(e['titulo']), _str(e['texto']), e['detalhe'] as String?, e['terminado'] == true, temCapa: e['tem_capa'] == true)),
       ),
     ),
     mais: j['mais'] == true,
@@ -662,10 +641,11 @@ class LivrosApi {
 
   static final Map<String, Future<Uint8List?>> _capas = {};
 
-  /// The cover of [doc] (null without one), asked once per run.
+  /// The cover of [doc] (null without one), asked once per run; a failure is asked again next time.
   static Future<Uint8List?> capa(String doc) => _capas.putIfAbsent(doc, () async {
     try {
       final r = await _call('livros.capa', {'doc': doc});
+      if (situacaoDe(r) != Situacao.ok) _capas.remove(doc);
       final b = r['base64'] as String?;
       return b == null ? null : base64Decode(b);
     } catch (_) {

@@ -380,15 +380,20 @@ class _LivroDoDia extends StatelessWidget {
     final c = CoresLivros.of(context);
     final l = livro;
     final detalhe = [if (l.paginas > 0) '${l.paginas} ${l.paginas == 1 ? 'página' : 'páginas'}', ?l.trecho].join(' · ');
+    // "Outras leituras" (no doc): time of books outside the library, without a page to open.
+    final temLivro = l.doc.isNotEmpty;
     return InkWell(
-      onTap: () => abrirLivro(context, l.doc),
+      onTap: temLivro ? () => abrirLivro(context, l.doc) : null,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(border: Border(top: BorderSide(color: c.s(100)))),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Capa(livro: LivroResumo(doc: l.doc, titulo: l.titulo), largura: 40),
+            if (temLivro)
+              Capa(livro: LivroResumo(doc: l.doc, titulo: l.titulo, temCapa: l.temCapa), largura: 40)
+            else
+              const SizedBox(width: 40),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -396,7 +401,6 @@ class _LivroDoDia extends StatelessWidget {
                 children: [
                   Text(l.titulo, maxLines: 1, overflow: TextOverflow.ellipsis, style: estiloPequeno(context, tamanho: 14, peso: FontWeight.w600, cor: c.s(900))),
                   if (detalhe.isNotEmpty) ...[const SizedBox(height: 2), Text(detalhe, style: estiloPequeno(context))],
-                  if (l.sessoes.isNotEmpty) ...[const SizedBox(height: 4), Text(l.sessoes.join('  ·  '), style: estiloMono(context, 11))],
                 ],
               ),
             ),
@@ -619,7 +623,7 @@ class _EventoLinha extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            Capa(livro: LivroResumo(doc: ev.doc, titulo: ev.titulo), largura: 44),
+            Capa(livro: LivroResumo(doc: ev.doc, titulo: ev.titulo, temCapa: ev.temCapa), largura: 44),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

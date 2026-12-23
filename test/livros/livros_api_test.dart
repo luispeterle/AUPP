@@ -37,19 +37,13 @@ void main() {
   test('card do Início', () {
     final c = CardLivros.fromJson({
       'livro': livro(),
-      'sequencia': 6,
-      'hoje_segundos': 2100,
-      'terminados_ano': 4,
-      'ano': 2026,
+      'linha': '🔥 6 dias · 35 min hoje · 4 em 2026',
     });
     expect(c.livro!.doc, 'a');
     expect(c.linha, '🔥 6 dias · 35 min hoje · 4 em 2026');
     final vazio = CardLivros.fromJson({
       'livro': null,
-      'sequencia': 1,
-      'hoje_segundos': 0,
-      'terminados_ano': 0,
-      'ano': 2026,
+      'linha': '🔥 1 dia',
     });
     expect(vazio.livro, isNull);
     expect(vazio.linha, '🔥 1 dia');
@@ -173,17 +167,17 @@ void main() {
         {
           'doc': 'a',
           'titulo': 'Livro A',
+          'tem_capa': true,
           'tempo': '1 h 13 min',
           'paginas': 11,
           'trecho': '7% a 11%',
-          'sessoes': ['17:04 · 1 h 11 min', '19:01 · 2 min'],
         },
       ],
     });
     expect(d.hoje, isTrue);
     expect(d.seguinte, isNull);
-    expect(d.livros.single.sessoes, hasLength(2));
     expect(d.livros.single.trecho, '7% a 11%');
+    expect(d.livros.single.temCapa, isTrue, reason: 'a capa do livro aparece no cartão do dia');
     final sem = DiaDeLeitura.fromJson({
       'situacao': 'ok',
       'dia': '2026-12-03',
@@ -194,5 +188,22 @@ void main() {
     expect(sem.tempo, isNull);
     expect(sem.livros, isEmpty);
     expect(DiaDeLeitura.fromJson({'situacao': 'sem_conta'}).situacao, Situacao.semConta);
+  });
+
+  test('os eventos da linha do tempo dizem se o livro tem capa', () {
+    final l = LinhaDoTempo.fromJson({
+      'situacao': 'ok',
+      'dias': [
+        {
+          'dia': '2026-12-22',
+          'rotulo': 'Hoje',
+          'eventos': [
+            {'doc': 'a', 'titulo': 'Livro A', 'tem_capa': true, 'texto': 'Leu 8 páginas', 'terminado': false},
+            {'doc': 'b', 'titulo': 'Livro B', 'texto': 'Abriu em 10%', 'terminado': false},
+          ],
+        },
+      ],
+    });
+    expect(l.dias.single.eventos.map((e) => e.temCapa), [true, false]);
   });
 }
