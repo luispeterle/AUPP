@@ -135,16 +135,19 @@ class ItemCompra {
     required this.id,
     required this.nome,
     required this.comprado,
+    this.valor,
   });
 
   final String id;
   final String nome;
   final bool comprado;
+  final double? valor;
 
   factory ItemCompra.fromJson(Map<String, dynamic> j) => ItemCompra(
     id: j['id'] as String,
     nome: j['nome'] as String,
     comprado: j['comprado'] as bool,
+    valor: (j['valor'] as num?)?.toDouble(),
   );
 }
 
@@ -392,14 +395,28 @@ class FamiliaApi {
     String? nome,
   }) => _call('familia.perfil', {'emoji': emoji, 'cor': cor, 'nome': nome});
 
-  static Future<void> adicionarCompra(String nome, {String lista = mercado}) =>
-      _call('compras.adicionar', {'nome': nome, 'lista': lista});
+  static Future<void> adicionarCompra(
+    String nome, {
+    double? valor,
+    String lista = mercado,
+  }) => _call('compras.adicionar', {
+    'nome': nome,
+    'lista': lista,
+    if (valor != null) 'valor': valor,
+  });
 
   static Future<void> marcarCompra(String id, bool comprado) =>
       _call('compras.marcar', {'id': id, 'comprado': comprado});
 
-  static Future<void> editarCompra(String id, String nome) =>
-      _call('compras.editar', {'id': id, 'nome': nome});
+  /// A null [valor] takes it away.
+  static Future<void> editarCompra(String id, String nome, double? valor) =>
+      _call('compras.editar', {'id': id, 'nome': nome, 'valor': valor});
+
+  /// The list's items in this order.
+  static Future<void> ordenarCompras(
+    List<String> ids, {
+    String lista = mercado,
+  }) => _call('compras.ordenar', {'lista': lista, 'ids': ids});
 
   static Future<void> apagarCompra(String id) =>
       _call('compras.apagar', {'id': id});

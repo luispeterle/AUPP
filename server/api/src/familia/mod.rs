@@ -308,7 +308,7 @@ mod testes {
         lembretes::salvar(&con, &c, &json!({"titulo": "Pagar a escola", "dia": "2027-03-12", "repetir": "nunca"})).unwrap();
         humor::definir(&con, &teste::ctx("bia"), 5, Some("feliz")).unwrap();
         for n in ["a", "b", "c", "d", "e", "f", "g", "h"] {
-            compras::adicionar(&con, &c, n, compras::MERCADO).unwrap();
+            compras::adicionar(&con, &c, n, None, compras::MERCADO).unwrap();
         }
         let id = compras::listar(&con, compras::MERCADO).unwrap().last().unwrap().id.clone();
         compras::marcar(&con, &id, true).unwrap();

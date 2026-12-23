@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:aupp/helpers/amount-input-utils.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -71,10 +72,11 @@ class _AdicionarState extends State<_Adicionar> {
 }
 
 /// The lists in a bottom sheet: a tab per list (the Mercado first, "Nova
-/// lista" last; holding a tab renames or deletes it), add on top, the open
-/// items, then the bought ones struck through; holding an item edits, moves
-/// or deletes it. The total of the values written in the names ("R\$ 50")
-/// sits on the title row. A list that is one person's only carries
+/// lista" last; holding a tab renames or deletes it), add on top (name and an
+/// optional value), the items in their order, the bought ones struck through
+/// in place; holding an item and dragging moves it, holding and letting go
+/// edits, moves to another list or deletes it. The total of the values sits
+/// on the title row. A list that is one person's only carries
 /// her mark on the tab; the others see it and change nothing. The own mark
 /// on the title row edits the profile.
 Future<void> abrirCompras(BuildContext context) => showModalBottomSheet<void>(
@@ -93,6 +95,8 @@ class _Lista extends StatefulWidget {
 
 class _ListaState extends State<_Lista> {
   final _campo = TextEditingController();
+  final _valor = TextEditingController();
+  final _foco = FocusNode();
   String _lista = FamiliaApi.mercado;
   Compras? _compras;
   StreamSubscription<void>? _mudou;
@@ -108,6 +112,8 @@ class _ListaState extends State<_Lista> {
   void dispose() {
     _mudou?.cancel();
     _campo.dispose();
+    _valor.dispose();
+    _foco.dispose();
     super.dispose();
   }
 
@@ -148,9 +154,44 @@ class _ListaState extends State<_Lista> {
   Future<void> _adicionar() async {
     final nome = _campo.text.trim();
     if (nome.isEmpty) return;
+    final valor = lerValor(_valor.text);
     _campo.clear();
+    _valor.clear();
+    _foco.requestFocus();
     final lista = _lista;
-    await _mudar(() => FamiliaApi.adicionarCompra(nome, lista: lista));
+    await _mudar(
+      () => FamiliaApi.adicionarCompra(nome, valor: valor, lista: lista),
+    );
+  }
+
+  /// Where the held item started: letting go there opens its menu.
+  int? _segurado;
+
+  void _soltou(int onde) {
+    final de = _segurado;
+    _segurado = null;
+    final itens = _compras?.itens ?? const <ItemCompra>[];
+    if (de == null || de >= itens.length) return;
+    // The list counts the gap below the item as its own place too.
+    if (onde == de || onde == de + 1) _segurar(itens[de]);
+  }
+
+  Future<void> _reordenar(int de, int para) async {
+    final c = _compras;
+    if (c == null) return;
+    final itens = [...c.itens];
+    itens.insert(para, itens.removeAt(de));
+    setState(
+      () => _compras = Compras(
+        itens: itens,
+        listas: c.listas,
+        total: c.total,
+        eu: c.eu,
+      ),
+    );
+    final lista = _lista;
+    final ids = [for (final i in itens) i.id];
+    await _mudar(() => FamiliaApi.ordenarCompras(ids, lista: lista));
   }
 
   Future<bool> _confirmar(String titulo, String texto, String acao) async =>
@@ -239,7 +280,7 @@ class _ListaState extends State<_Lista> {
     await _mudar(() => FamiliaApi.renomearLista(l.id, novo, soMinha: soMinha));
   }
 
-  /// Holding an item: edit, move or delete it.
+  /// Holding an item and letting go: edit, move or delete it.
   Future<void> _segurar(ItemCompra item) async {
     final outras = [
       for (final l in _compras?.listas ?? const <ListaCompras>[])
@@ -283,12 +324,14 @@ class _ListaState extends State<_Lista> {
     if (!mounted) return;
     switch (acao) {
       case 'editar':
-        final nome = (await showDialog<String>(
+        final r = await showDialog<(String, double?)>(
           context: context,
-          builder: (_) => _NomeDoItem(atual: item.nome),
-        ))?.trim();
-        if (nome == null || nome.isEmpty || nome == item.nome) return;
-        await _mudar(() => FamiliaApi.editarCompra(item.id, nome));
+          builder: (_) => _EditarItem(item: item),
+        );
+        if (r == null) return;
+        final nome = r.$1.trim();
+        if (nome.isEmpty || (nome == item.nome && r.$2 == item.valor)) return;
+        await _mudar(() => FamiliaApi.editarCompra(item.id, nome, r.$2));
       case 'mover':
         await _mover(item, outras);
       case 'apagar':
@@ -415,38 +458,69 @@ class _ListaState extends State<_Lista> {
             _abas(),
             if (!travada)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: TextField(
-                  controller: _campo,
-                  textCapitalization: TextCapitalization.sentences,
-                  textInputAction: TextInputAction.done,
-                  decoration: InputDecoration(
-                    hintText: 'Adicionar item',
-                    suffixIcon: IconButton(
+                padding: const EdgeInsets.fromLTRB(16, 0, 4, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('item novo'),
+                        controller: _campo,
+                        focusNode: _foco,
+                        textCapitalization: TextCapitalization.sentences,
+                        textInputAction: TextInputAction.done,
+                        decoration: const InputDecoration(
+                          hintText: 'Adicionar item',
+                        ),
+                        onSubmitted: (_) => _adicionar(),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 96,
+                      child: TextField(
+                        key: const ValueKey('valor novo'),
+                        controller: _valor,
+                        keyboardType: getAmountInputKeyboardType(),
+                        textInputAction: TextInputAction.done,
+                        textAlign: TextAlign.end,
+                        decoration: const InputDecoration(hintText: 'R\$'),
+                        onSubmitted: (_) => _adicionar(),
+                      ),
+                    ),
+                    IconButton(
                       tooltip: 'Adicionar',
                       icon: const Icon(Icons.add),
                       onPressed: _adicionar,
                     ),
-                  ),
-                  onSubmitted: (_) => _adicionar(),
+                  ],
                 ),
               ),
             Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final i in itens)
-                    if (travada)
-                      CompraLinha(item: i)
-                    else
-                      CompraLinha(
-                        item: i,
-                        onMarcar: (v) =>
-                            _mudar(() => FamiliaApi.marcarCompra(i.id, v)),
-                        onSegurar: () => _segurar(i),
-                      ),
-                ],
-              ),
+              child: travada
+                  ? ListView(
+                      shrinkWrap: true,
+                      children: [for (final i in itens) CompraLinha(item: i)],
+                    )
+                  : ReorderableListView.builder(
+                      shrinkWrap: true,
+                      buildDefaultDragHandles: false,
+                      itemCount: itens.length,
+                      onReorderStart: (i) => _segurado = i,
+                      onReorderEnd: _soltou,
+                      onReorderItem: _reordenar,
+                      itemBuilder: (context, n) {
+                        final i = itens[n];
+                        return ReorderableDelayedDragStartListener(
+                          key: ValueKey(i.id),
+                          index: n,
+                          child: CompraLinha(
+                            item: i,
+                            onMarcar: (v) =>
+                                _mudar(() => FamiliaApi.marcarCompra(i.id, v)),
+                          ),
+                        );
+                      },
+                    ),
             ),
           ],
         ),
@@ -455,46 +529,86 @@ class _ListaState extends State<_Lista> {
   }
 }
 
-String _reais(double v) =>
-    'R\$ ${NumberFormat.decimalPatternDigits(locale: 'pt_BR', decimalDigits: v == v.roundToDouble() ? 0 : 2).format(v)}';
+String _numero(double v) => NumberFormat.decimalPatternDigits(
+  locale: 'pt_BR',
+  decimalDigits: v == v.roundToDouble() ? 0 : 2,
+).format(v);
 
-/// An item's new name.
-class _NomeDoItem extends StatefulWidget {
-  const _NomeDoItem({required this.atual});
+String _reais(double v) => 'R\$ ${_numero(v)}';
 
-  final String atual;
-
-  @override
-  State<_NomeDoItem> createState() => _NomeDoItemState();
+/// A typed value ("1.234,56", "12,5", "12.5", "R\$ 2.400"); empty, zero or
+/// unreadable is none.
+double? lerValor(String texto) {
+  var t = texto.replaceAll(RegExp(r'[R$\s]'), '');
+  if (t.contains(',')) {
+    t = t.replaceAll('.', '').replaceAll(',', '.');
+  } else if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(t)) {
+    // "2.400": the dot groups thousands.
+    t = t.replaceAll('.', '');
+  }
+  final v = double.tryParse(t);
+  return v == null || !v.isFinite || v <= 0 ? null : v;
 }
 
-class _NomeDoItemState extends State<_NomeDoItem> {
-  late final _campo = TextEditingController(text: widget.atual);
+/// An item's name and value.
+class _EditarItem extends StatefulWidget {
+  const _EditarItem({required this.item});
+
+  final ItemCompra item;
+
+  @override
+  State<_EditarItem> createState() => _EditarItemState();
+}
+
+class _EditarItemState extends State<_EditarItem> {
+  late final _campo = TextEditingController(text: widget.item.nome);
+  late final _valor = TextEditingController(
+    text: widget.item.valor == null ? '' : _numero(widget.item.valor!),
+  );
+
+  void _pronto() =>
+      Navigator.pop(context, (_campo.text, lerValor(_valor.text)));
 
   @override
   void dispose() {
     _campo.dispose();
+    _valor.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('Item'),
-    content: TextField(
-      controller: _campo,
-      autofocus: true,
-      textCapitalization: TextCapitalization.sentences,
-      onSubmitted: (v) => Navigator.pop(context, v),
+    content: Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _campo,
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            onSubmitted: (_) => _pronto(),
+          ),
+        ),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 96,
+          child: TextField(
+            key: const ValueKey('valor do item'),
+            controller: _valor,
+            keyboardType: getAmountInputKeyboardType(),
+            textAlign: TextAlign.end,
+            decoration: const InputDecoration(hintText: 'R\$'),
+            onSubmitted: (_) => _pronto(),
+          ),
+        ),
+      ],
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
         child: const Text('Cancelar'),
       ),
-      TextButton(
-        onPressed: () => Navigator.pop(context, _campo.text),
-        child: const Text('Salvar'),
-      ),
+      TextButton(onPressed: _pronto, child: const Text('Salvar')),
     ],
   );
 }
@@ -583,27 +697,25 @@ class _NomeDaListaState extends State<_NomeDaLista> {
   );
 }
 
-/// One item: only the box marks it, with a target wider than the box but
-/// never the whole row.
+/// One item and its value: only the box marks it, with a target wider than
+/// the box but never the whole row; the rest of the row is there to be held.
 class CompraLinha extends StatelessWidget {
-  const CompraLinha({
-    super.key,
-    required this.item,
-    this.onMarcar,
-    this.onSegurar,
-  });
+  const CompraLinha({super.key, required this.item, this.onMarcar});
 
   final ItemCompra item;
 
   /// Null: someone else's list, only seen.
   final ValueChanged<bool>? onMarcar;
 
-  /// Holding the name (the box only marks).
-  final VoidCallback? onSegurar;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final estilo = item.comprado
+        ? TextStyle(
+            decoration: TextDecoration.lineThrough,
+            color: theme.disabledColor,
+          )
+        : null;
     return Row(
       children: [
         InkResponse(
@@ -622,19 +734,27 @@ class CompraLinha extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onLongPress: onSegurar,
+          // Transparent but solid: holding anywhere on the row counts.
+          child: ColoredBox(
+            color: Colors.transparent,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(0, 12, 16, 12),
-              child: Text(
-                item.nome,
-                style: item.comprado
-                    ? TextStyle(
-                        decoration: TextDecoration.lineThrough,
-                        color: theme.disabledColor,
-                      )
-                    : null,
+              child: Row(
+                children: [
+                  Expanded(child: Text(item.nome, style: estilo)),
+                  if (item.valor case final v?)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: Text(
+                        _reais(v),
+                        style:
+                            estilo ??
+                            TextStyle(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
