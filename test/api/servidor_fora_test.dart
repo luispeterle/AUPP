@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:aupp/api/extrato-dinzo-page.dart';
 import 'package:aupp/api/servidor-fora-page.dart';
+import 'package:aupp/api/status-servidores.dart';
 import 'package:aupp/dinzo/dinzo-api.dart';
 import 'package:aupp/services/secrets.dart';
 import 'package:aupp/services/service-config.dart';
@@ -42,6 +43,15 @@ void main() {
     expect(find.text('Consultar extrato'), findsNothing);
     await tester.tap(find.text('Fechar'));
     expect(closed, 1);
+  });
+
+  testWidgets('status_abre_a_folha_dos_servicos', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: ServidorForaPage(isOnline: () async => false)),
+    );
+    await tester.tap(find.text('Status'));
+    await tester.pump();
+    expect(find.byType(StatusServidoresSheet), findsOneWidget);
   });
 
   testWidgets('servidor_de_volta_reinicia', (tester) async {

@@ -4,6 +4,7 @@ import 'package:aupp/api/worker.dart';
 import 'package:aupp/api/app-restart.dart';
 import 'package:aupp/api/api-session.dart';
 import 'package:aupp/api/extrato-dinzo-page.dart';
+import 'package:aupp/api/status-servidores.dart';
 import 'package:aupp/services/secrets.dart';
 import 'package:aupp/services/service-config.dart';
 import 'package:flutter/material.dart';
@@ -105,6 +106,12 @@ class _ServidorForaPageState extends State<ServidorForaPage> {
                     ),
                     const SizedBox(height: 12),
                   ],
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.network_check),
+                    label: const Text('Status'),
+                    onPressed: () => mostrarStatusServidores(context),
+                  ),
+                  const SizedBox(height: 12),
                   OutlinedButton(
                     onPressed: widget.onClose,
                     child: const Text('Fechar'),

@@ -13,6 +13,8 @@ use worker::js_sys;
 use worker::wasm_bindgen::{JsCast, JsValue};
 use worker::*;
 
+mod status;
+
 const MAX_BODY: usize = 50 * 1024 * 1024;
 const DAY_MS: f64 = 86_400_000.0;
 
@@ -643,6 +645,7 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     };
 
     match parts.get(1).copied() {
+        Some("status") if parts.len() == 2 && method == Method::Get => status::rota(&env).await,
         Some("logout") if parts.len() == 2 && method == Method::Post => {
             if let Some(token) = bearer(&req) {
                 env.bucket("FILES")?

@@ -10,6 +10,8 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
+  // Sem cron: o vigia roda no PC (scripts/vigia.py).
+  "triggers": { "crons": [] },
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "aupp-sync" }],
   // The notices of the old sync are gone; the migration deletes their class.
   "migrations": [

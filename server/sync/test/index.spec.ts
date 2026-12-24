@@ -22,6 +22,13 @@ describe("worker", () => {
     expect(await res.json()).toEqual({ ok: true });
   });
 
+  it("status needs a token and, with no targets, lists none", async () => {
+    expect((await SELF.fetch(url("/v1/status"))).status).toBe(401);
+    const res = await SELF.fetch(url("/v1/status"), { headers: auth("tok-b") });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ resumo: "Tudo no ar", alvos: [] });
+  });
+
   it("wrong token is 401, other space is 403, both say nothing", async () => {
     const wrong = await SELF.fetch(url("/v1/s/eu/files"), { headers: auth("nope") });
     expect(wrong.status).toBe(401);
