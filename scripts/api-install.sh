@@ -17,5 +17,9 @@ systemctl --user enable aupp-api-bandeja >/dev/null 2>&1
 systemctl --user restart aupp-api
 # O ícone só com sessão gráfica (por ssh, sem tela, fica para o próximo login).
 [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && systemctl --user restart aupp-api-bandeja || true
-sleep 1
-curl -fsS http://127.0.0.1:7450/v1/health >/dev/null && echo "AUPP API no ar (127.0.0.1:7450)"
+# Abrir os bancos leva uns 2 s.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  sleep 1
+  curl -fsS http://127.0.0.1:7450/v1/health >/dev/null 2>&1 && { echo "AUPP API no ar (127.0.0.1:7450)"; exit 0; }
+done
+echo "AUPP API não respondeu em 10 s (journalctl --user -u aupp-api)"; exit 1
