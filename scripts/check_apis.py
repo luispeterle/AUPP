@@ -35,6 +35,8 @@ DOCS = [
     "https://olinda.bcb.gov.br/olinda/servico/IFDATA/versao/v1/aplicacao#!/recursos",
     "https://www.sec.gov/search-filings/edgar-application-programming-interfaces",
     "https://www.openfigi.com/api",
+    "https://docs.ntfy.sh/publish/",
+    "https://www.cloudflarestatus.com/api",
 ]
 
 CVM = "https://dados.cvm.gov.br"
@@ -193,6 +195,8 @@ def checks():
         ("Servidor de sincronização", f"{server}/v1/health", None, "", fields(("ok",))),
     ] if server else []
     return sync_checks + [
+        ("ntfy.sh: saúde", "https://ntfy.sh/v1/health", None, "", fields(("healthy",))),
+        ("Cloudflare Status", "https://www.cloudflarestatus.com/api/v2/summary.json", None, "", fields(("status", "indicator"), ("incidents",))),
         ("Dinzo: conta", "https://api.dinzo.com.br/v1/accounts", dinzo, "needs", fields(("data", 0, "id"))),
         ("Dinzo: investimentos", "https://api.dinzo.com.br/v1/investments/summary", dinzo, "needs", fields(("total_invested",))),
         (

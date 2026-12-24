@@ -27,7 +27,7 @@ Gera a imagem, instala as unidades e reinicia o servidor; espera o `/v1/health`.
 
 1. Os usuários em `~/.local/share/aupp-api/usuarios.json` (`tool/web_user.dart`, acima).
 2. Os bancos em `~/.local/share/aupp-api/bancos/<espaço>.db` (de um backup, abaixo).
-3. Os segredos em `~/.config/aupp/segredos`: `dinzo.txt`, `brapi.txt`, `sec.txt`, `worker.txt`, `r2.txt`, `chaves/<espaço>.txt` e, para Livros, `crosspoint/<usuário>.txt`.
+3. Os segredos em `~/.config/aupp/segredos`: `dinzo.txt`, `brapi.txt`, `sec.txt`, `worker.txt`, `r2.txt`, `chaves/<espaço>.txt`, para Livros, `crosspoint/<usuário>.txt` e, para os avisos, `ntfy.json`.
 4. O túnel, uma vez:
 
    ```bash
@@ -86,6 +86,32 @@ A leitura do crosspoint-sync (o Docker do `~/Documents/GitHub/books-sync`), em `
 - **Respostas** ficam 60 s na memória; **capas**, 7 dias em `~/.local/share/aupp-api/capas/<usuário>/<doc>` (baixadas do endereço que o crosspoint informa).
 - **Widgets**: `GET /v1/livros/widget` com `Authorization: Bearer <token da sessão>`, para o widget Android buscar sozinho.
 
+## Avisos no celular (ntfy)
+
+Pelo ntfy.sh público, um tópico por pessoa: o nome do tópico é o segredo (quem souber lê os avisos), então o texto
+leva só nomes, nunca valor. No celular, o app ntfy (Play Store ou App Store), "+" e o nome do tópico (o que vem depois
+de `ntfy.sh/`).
+
+- **Aviso do dia** (`server/api/src/avisos.rs`, trabalho `avisos` às 8 h; com o PC desligado às 8 h, quando ele voltar):
+  para cada usuário com tópico em `~/.config/aupp/segredos/ntfy.json` (`{"usuário": "https://ntfy.sh/<tópico>"}`), os
+  lembretes do dia que ele vê (dele e os compartilhados) e os boletos e Pix que vencem hoje no espaço dele (o primeiro
+  escopo). Sem nada no dia, sem aviso. Faturas de cartão e assinaturas ainda não (o painel delas é calculado no app).
+- **Vigia** (`scripts/vigia.py`, timer `aupp-vigia` a cada 5 min, instalado por `scripts/install-vigia.sh`): no PC,
+  fora dos contêineres, confere os endereços públicos de `vigia.json` nos segredos (`{"para": "<usuário do
+  ntfy.json>", "alvos": {"nome": "url"}}`; vivo = status abaixo de 500) e avisa depois de 2 falhas seguidas, e na
+  volta. Avisa de um serviço morto ou do túnel caído, não do PC desligado. Não roda no Worker: o ntfy.sh grátis conta
+  a cota por IP, e a da Cloudflare chega esgotada (429), com conta grátis também. Estado em
+  `~/.local/state/aupp/vigia.json`; à mão: `python3 -I scripts/vigia.py`.
+
+## Status (o botão)
+
+Na tela de servidor fora e em Ajustes, "Status" confere na hora, só quando tocado (`lib/api/status-servidores.dart`):
+o Worker pede cada endereço do segredo `ALVOS` (`{"nome": "url"}`, `npx wrangler secret put ALVOS` em `server/sync`)
+de dentro da Cloudflare (`GET /v1/status`, com login) e diz onde parou: 502 ou 504, o serviço parado no PC com o
+túnel de pé; 530, o túnel parado; todos sem túnel, o PC desligado ou sem internet. O app mostra também o aparelho
+(com internet se alguém respondeu), da Cloudflare só os incidentes abertos (a página de status dela) e o Worker pelo
+`/v1/health`; sem o login do Worker, o AUPP direto do aparelho.
+
 ## Backups
 
 Um por dia, de madrugada, por espaço, cifrado com a chave do espaço, no R2 pelo Worker (`aupp_backup_<dia>_servidor.enc`). O Worker não deixa apagar um backup com menos de 90 dias. Para abrir: PBKDF2-SHA256 da chave com o `salt` e `iter` do arquivo, AES-256-GCM com o `header` como dado associado, gzip; dentro, 4 bytes com o tamanho das preferências, elas e o banco.
@@ -93,6 +119,31 @@ Um por dia, de madrugada, por espaço, cifrado com a chave do espaço, no R2 pel
 ## Trocar de máquina
 
 Instalar `podman` e `passt` e ligar o linger (`loginctl enable-linger`) na máquina nova. Parar os dois contêineres (`systemctl --user stop aupp-tunel aupp-api`), copiar `~/.local/share/aupp-api/` inteira e a pasta dos segredos, instalar com `scripts/api-install.sh` e ligar o túnel na máquina nova: o endereço público passa a apontar para ela sem mexer no DNS.
+
+## Se o PC morrer
+
+O que está fora do PC e volta sozinho:
+
+| O quê | Onde |
+|---|---|
+| Código | o repositório no GitHub |
+| `private/` (endereços, usuários do Worker, chave de assinatura do APK, `build.env`) e `~/.config/aupp/segredos` (tokens, chaves dos espaços, túnel) | fora do git, numa pasta sincronizada com outro aparelho |
+| Bancos | o backup diário de cada espaço no R2 (os 30 últimos; ver Backups) |
+
+O que só existe no PC e se perde: `~/.local/share/aupp-api/` (os bancos desde o último backup, as sessões dos aparelhos, `usuarios.json` e as capas). Não há comando para abrir o backup do R2: só a receita em Backups.
+
+Na máquina nova, nesta ordem:
+
+1. Instalar `podman`, `passt`, `cloudflared`, `sqlite3`, o Flutter e o Rust; `loginctl enable-linger $USER`, para os contêineres subirem no boot sem login.
+2. Clonar o repositório, trazer `private/` e a pasta dos segredos, e rodar `scripts/link-private.sh`.
+3. Instalar os livros primeiro (`books-sync`, `deploy/podman-instalar.sh`): eles criam a rede `livros-aupp`, e sem ela o `aupp-api` não sobe.
+4. Os usuários em `~/.local/share/aupp-api/usuarios.json`, com `tool/web_user.dart` (acima), e os bancos em `~/.local/share/aupp-api/bancos/<espaço>.db`, abertos do backup.
+5. `scripts/api-install.sh`: gera a imagem, instala `aupp-api` e `aupp-tunel` e sobe os dois. O túnel usa as credenciais da pasta dos segredos: o endereço público volta sem mexer no DNS.
+6. Os aparelhos entram de novo (as sessões ficaram no PC antigo).
+7. O vigia: `scripts/install-vigia.sh` (precisa de `vigia.json` e `ntfy.json` nos segredos).
+8. Os apps: a web e o Worker com `server/sync/deploy.sh`, o APK com `scripts/build-apk.sh` (instalar com `adb install -r`) e o Linux com `scripts/deploy-linux.sh`. A web vai antes do APK.
+
+Conferir: `curl -s http://127.0.0.1:7450/v1/health` e o mesmo no endereço público respondem `ok`; `podman ps` mostra `aupp-api` e `aupp-tunel`.
 
 ## Tempo de cada tela
 

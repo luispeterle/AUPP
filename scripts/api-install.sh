@@ -12,7 +12,8 @@ cd "$(dirname "$0")/../server/api"
 VERSAO=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
 podman build -t "localhost/aupp-api:$VERSAO" -t localhost/aupp-api:atual -f podman/Containerfile .
 D="$HOME/.config/containers/systemd"
-mkdir -p "$D"
+# Numa máquina nova a pasta dos dados ainda não existe, e o Podman não monta pasta que não existe.
+mkdir -p "$D" "$HOME/.local/share/aupp-api"
 cp podman/aupp.network podman/aupp-api.container podman/aupp-tunel.container "$D/"
 systemctl --user daemon-reload
 [ "${1:-}" = --so-instalar ] && exit 0
