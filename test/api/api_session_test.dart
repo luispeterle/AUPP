@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:aupp/api/api-client.dart';
 import 'package:aupp/api/api-session.dart';
+import 'package:aupp/api/worker.dart';
 import 'package:aupp/people/spaces.dart';
 import 'package:aupp/services/secrets.dart';
 import 'package:aupp/services/service-config.dart';
@@ -66,6 +67,34 @@ void main() {
       ],
     );
     expect(ApiSession.signedIn, isTrue);
+  });
+
+  // The app restarts right after the login: the Worker's session must be
+  // saved before it returns, not after.
+  test('login_ja_volta_com_a_sessao_do_worker', () async {
+    final worker = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    worker.listen((r) async {
+      await r.drain<void>();
+      r.response
+        ..statusCode = r.uri.path == '/v1/login' ? 200 : 404
+        ..headers.contentType = ContentType.json
+        ..write('{"token": "tok-worker"}');
+      await r.response.close();
+    });
+    final endereco = 'http://127.0.0.1:${worker.port}';
+    final erro = await ApiSession.login(
+      server: servidor.base.toString(),
+      user: 'teste',
+      password: 'senha-de-teste',
+      worker: endereco,
+    );
+    await worker.close(force: true);
+    expect(erro, isNull);
+    expect(Secrets.cached(Secrets.workerToken), 'tok-worker');
+    expect(
+      ServiceConfig.sharedPreferences!.getString(Worker.serverKey),
+      endereco,
+    );
   });
 
   test('senha_errada_diz_e_nao_guarda', () async {

@@ -111,8 +111,10 @@ class ApiSession {
       Uri.parse(address),
       () => Secrets.cached(Secrets.apiToken),
     );
+    // Waited for: the app restarts right after the login, and a login still
+    // running (the Argon2id takes a second) died with it.
     if (worker != null && worker.isNotEmpty) {
-      unawaited(_loginWorker(worker, name, password));
+      await _loginWorker(worker, name, password);
     }
     return null;
   }
@@ -136,8 +138,11 @@ class ApiSession {
               'device': AppPlatform.isWeb ? 'web' : 'app',
             }),
           )
-          .timeout(const Duration(seconds: 30));
-      if (res.statusCode != 200) return;
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) {
+        _logger.warning('Worker login: ${res.statusCode}');
+        return;
+      }
       final body = jsonDecode(res.body) as Map<String, dynamic>;
       await Secrets.write(Secrets.workerToken, body['token'] as String);
       final prefs = ServiceConfig.sharedPreferences!;
