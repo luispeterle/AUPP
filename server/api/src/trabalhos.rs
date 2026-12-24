@@ -1,5 +1,6 @@
 //! O que o servidor faz sozinho (`dinzo-auto-sync.dart` e o resto que o app fazia ao abrir): a Dinzo rápida a cada
-//! 3 h, a completa uma vez por mês, a carteira uma vez por dia (de manhã) e as recorrentes que venceram. Um trabalho
+//! 3 h, a completa uma vez por mês, a carteira uma vez por dia (de manhã), as recorrentes que venceram e o aviso do
+//! dia pelo ntfy (às 8 h, no espaço `global`, [crate::avisos]). Um trabalho
 //! por vez em cada espaço; o que atrasou (o PC desligado) roda uma vez só quando volta.
 
 use std::collections::HashMap;
@@ -28,12 +29,16 @@ pub const DINZO_COMPLETA: &str = "dinzo_completa";
 pub const CARTEIRA: &str = "carteira";
 pub const RECORRENTES: &str = "recorrentes";
 pub const BACKUP: &str = "backup";
+/// O aviso do dia pelo ntfy (`avisos`), no espaço `global`: um por pessoa, não por espaço.
+pub const AVISOS: &str = "avisos";
 
 /// A rápida a cada 3 h; a carteira a partir das 6 h.
 const HORAS_ENTRE_RAPIDAS: i64 = 3;
 const HORA_DA_CARTEIRA: u32 = 6;
 /// O backup do dia, de madrugada (com o dia anterior inteiro).
 const HORA_DO_BACKUP: u32 = 3;
+/// O aviso do dia, de manhã.
+const HORA_DOS_AVISOS: u32 = 8;
 
 /// O que já rodou, de cada trabalho em cada espaço: quando, e o mês da completa.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -48,6 +53,10 @@ pub fn devidos_em(espaco: &str, agora: NaiveDateTime, feitos: &HashMap<String, F
     let mut v = devidos(agora, feitos, com_dinzo);
     if espaco == GLOBAL {
         v.retain(|t| *t == BACKUP);
+        let ultimo = feitos.get(AVISOS).and_then(|f| f.ultimo);
+        if agora.hour() >= HORA_DOS_AVISOS && ultimo.is_none_or(|u| u.date() != agora.date()) {
+            v.push(AVISOS);
+        }
     }
     v
 }
@@ -436,6 +445,13 @@ pub async fn backup(estado: &Arc<Estado>, espaco: &str) -> Result<(), String> {
     r.map(|_| ())
 }
 
+/// O aviso do dia de cada pessoa ([crate::avisos]).
+pub async fn avisos(estado: &Arc<Estado>) -> Result<(), String> {
+    let destinos = crate::avisos::destinos();
+    let n = crate::avisos::enviar(estado, &destinos, Local::now().date_naive()).await?;
+    estado.trabalhos.marcar(AVISOS, GLOBAL, "feito", &format!("{n} aviso(s)"), true).map_err(|e| e.to_string())
+}
+
 /// Uma volta do agendador: em cada espaço, o que venceu.
 pub async fn volta(estado: &Arc<Estado>) {
     let com_dinzo = dinzo(estado).is_some();
@@ -454,6 +470,7 @@ pub async fn volta(estado: &Arc<Estado>) {
                 DINZO_COMPLETA => sincronizar(estado, &espaco, true, "auto").await.map(|_| ()),
                 DINZO_RAPIDA => sincronizar(estado, &espaco, false, "auto").await.map(|_| ()),
                 BACKUP => backup(estado, &espaco).await,
+                AVISOS => avisos(estado).await,
                 _ => carteira(estado, &espaco).await,
             };
             if let Err(e) = r {
@@ -532,8 +549,21 @@ mod testes {
     fn no_global_so_o_backup() {
         let nada = HashMap::new();
         assert!(devidos(em(2026, 12, 16, 8), &nada, true).len() > 1);
-        assert_eq!(devidos_em(GLOBAL, em(2026, 12, 16, 8), &nada, true), [BACKUP]);
+        assert_eq!(devidos_em(GLOBAL, em(2026, 12, 16, 7), &nada, true), [BACKUP]);
         assert_eq!(devidos_em("eu", em(2026, 12, 16, 8), &nada, true), devidos(em(2026, 12, 16, 8), &nada, true));
+    }
+
+    #[test]
+    fn aviso_do_dia_no_global_uma_vez_das_8_h() {
+        let nada = HashMap::new();
+        assert!(!devidos_em(GLOBAL, em(2026, 12, 16, 7), &nada, true).contains(&AVISOS));
+        assert!(devidos_em(GLOBAL, em(2026, 12, 16, 8), &nada, true).contains(&AVISOS));
+        assert!(!devidos_em("eu", em(2026, 12, 16, 9), &nada, true).contains(&AVISOS));
+        let hoje: HashMap<String, Feito> = [(AVISOS.to_string(), feito(em(2026, 12, 16, 8)))].into();
+        assert!(!devidos_em(GLOBAL, em(2026, 12, 16, 22), &hoje, true).contains(&AVISOS));
+        // O PC desligado às 8 h: quando volta, no mesmo dia.
+        let ontem: HashMap<String, Feito> = [(AVISOS.to_string(), feito(em(2026, 12, 15, 8)))].into();
+        assert!(devidos_em(GLOBAL, em(2026, 12, 16, 23), &ontem, true).contains(&AVISOS));
     }
 
     #[test]

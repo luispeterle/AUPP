@@ -1,6 +1,7 @@
 //! AUPP API: dono do banco; os aparelhos só pedem.
 
 pub mod acesso;
+pub mod avisos;
 pub mod backup;
 pub mod bancos;
 pub mod config;

@@ -247,6 +247,35 @@ pub fn gerar(p: &Padrao, ate_utc: i64) -> Vec<Ocorrencia> {
     novas.into_iter().filter(|(d, _)| !p.pulada(d)).map(|(_, o)| o).collect()
 }
 
+/// As contas que vencem em [hoje] (`DueBills` do app, só o dia), pelos títulos: despesa paga por boleto ou Pix (a tag,
+/// o código do dia ou o Pix padrão), no dia mostrado (o vencimento do código), sem pular nem "Já paguei". Conta do
+/// início da recorrente, não da última guardada: a de hoje já pode estar guardada. Para o aviso do dia (`avisos`).
+pub fn vencem_hoje(padroes: &[Padrao], hoje: NaiveDate) -> Vec<String> {
+    let mut v = Vec::new();
+    for p in padroes {
+        if p.tags.iter().any(|t| t == ESTIMATIVA) || p.transferencia.is_some() || !p.valor.is_some_and(|x| x < 0.0) {
+            continue;
+        }
+        let tz = p.tz();
+        let por_tag = p.tags.iter().any(|t| t == "Boleto" || t == "Pix");
+        let pix = p.codigos.get("pix:padrao").is_some_and(|c| !c.trim().is_empty());
+        // Até 60 dias à frente: o vencimento do código pode trazer para hoje uma ocorrência seguinte.
+        let ate = local(&tz, hoje + Duration::days(60), 23, 59, 59).timestamp_millis();
+        let desde_o_inicio = Padrao { ultima_utc: None, ..p.clone() };
+        let vence = gerar(&desde_o_inicio, ate).iter().any(|o| {
+            let d = no_fuso(o.ocorrencia_utc, &tz);
+            let chave = Padrao::chave(&d);
+            p.mostrada(&d, false).date_naive() == hoje
+                && !p.codigos.contains_key(&format!("pago:{chave}"))
+                && (por_tag || pix || p.codigos.contains_key(&chave))
+        });
+        if vence {
+            v.push(p.titulo.clone().or_else(|| p.descricao.clone()).unwrap_or_else(|| "Conta".into()));
+        }
+    }
+    v
+}
+
 /// `_updateRecurrentRecords`: grava as que venceram até o fim de hoje ([fim_de_hoje_utc]) e anda o `last_update`.
 /// Devolve quantos lançamentos entraram.
 pub fn gravar_vencidas(tx: &Transaction, fim_de_hoje_utc: i64, ate_utc: i64) -> Result<usize, Erro> {
@@ -393,6 +422,66 @@ mod testes {
         let d: Vec<String> = g.iter().map(|o| no_fuso(o.mostrada_utc, &p.tz()).format("%m-%d").to_string()).collect();
         assert_eq!(d, ["01-10", "03-10"]);
         assert_eq!(g[1].valor, Some(-87.65));
+    }
+
+    /// Uma conta mensal no dia 10, de São Paulo, já com uma ocorrência guardada (o `last_update`).
+    fn conta(titulo: &str) -> Padrao {
+        let mut p = padrao(utc(2026, 1, 10, 15), 2);
+        p.fuso = "America/Sao_Paulo".into();
+        p.titulo = Some(titulo.into());
+        p.valor = Some(-100.0);
+        p.tags = vec!["Boleto".into()];
+        p.ultima_utc = Some(utc(2026, 3, 10, 15));
+        p
+    }
+
+    fn hoje(m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, m, d).unwrap()
+    }
+
+    #[test]
+    fn vence_hoje_a_conta_do_dia_mesmo_ja_guardada() {
+        assert_eq!(vencem_hoje(&[conta("Luz")], hoje(3, 10)), ["Luz"]);
+        assert!(vencem_hoje(&[conta("Luz")], hoje(3, 11)).is_empty());
+        assert_eq!(vencem_hoje(&[conta("Luz")], hoje(4, 10)), ["Luz"]);
+    }
+
+    #[test]
+    fn nao_vence_a_pulada_nem_a_paga() {
+        let mut p = conta("Luz");
+        p.codigos.insert("pular:2026-04-10".into(), "1".into());
+        assert!(vencem_hoje(std::slice::from_ref(&p), hoje(4, 10)).is_empty());
+        let mut p = conta("Luz");
+        p.codigos.insert("pago:2026-04-10".into(), "1".into());
+        assert!(vencem_hoje(&[p], hoje(4, 10)).is_empty());
+    }
+
+    #[test]
+    fn a_data_do_codigo_move_o_vencimento() {
+        let mut p = conta("Luz");
+        p.codigos.insert("data:2026-04-10".into(), "2026-04-13".into());
+        assert!(vencem_hoje(std::slice::from_ref(&p), hoje(4, 10)).is_empty());
+        assert_eq!(vencem_hoje(&[p], hoje(4, 13)), ["Luz"]);
+    }
+
+    #[test]
+    fn so_despesa_paga_por_codigo() {
+        let mut receita = conta("Salário");
+        receita.valor = Some(100.0);
+        let mut transferencia = conta("Poupança");
+        transferencia.transferencia = Some(2);
+        let mut sem_codigo = conta("Mercado");
+        sem_codigo.tags.clear();
+        let mut estimativa = conta("Cartão");
+        estimativa.tags.push(ESTIMATIVA.into());
+        assert!(vencem_hoje(&[receita, transferencia, sem_codigo, estimativa], hoje(4, 10)).is_empty());
+        let mut pix = conta("Aluguel");
+        pix.tags.clear();
+        pix.codigos.insert("pix:padrao".into(), "chave@pix".into());
+        let mut codigo = conta("Internet");
+        codigo.tags.clear();
+        codigo.codigos.insert("2026-04-10".into(), "34191790010104351004791020150008291070026000".into());
+        assert_eq!(vencem_hoje(&[pix, codigo], hoje(4, 10)), ["Aluguel", "Internet"]);
     }
 
     #[test]
