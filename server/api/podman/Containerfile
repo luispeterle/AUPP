@@ -1,0 +1,18 @@
+# AUPP API para o Podman sem root (podman/*.container, scripts/api-install.sh). Compila no Debian com Rust e roda no
+# Debian mínimo só com o binário, os certificados e o fuso. Dados em /dados e segredos em /segredos (montados pelo
+# .container); escuta em 0.0.0.0 lá dentro, e o computador só publica o que o .container mandar.
+FROM docker.io/library/rust:1-trixie AS compila
+# cmake: o aws-lc compila a parte em C com ele. libclang: o preupdate_hook do rusqlite gera os bindings com o bindgen.
+RUN apt-get update && apt-get install -y --no-install-recommends cmake libclang-dev && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
+    cargo build --release --locked && cp target/release/aupp-api /aupp-api
+
+FROM docker.io/library/debian:trixie-slim
+# tzdata e TZ: o backup e os trabalhos do dia contam na hora local.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
+COPY --from=compila /aupp-api /usr/local/bin/aupp-api
+ENV AUPP_DADOS=/dados AUPP_SEGREDOS=/segredos AUPP_ESCUTA=0.0.0.0 TZ=America/Sao_Paulo
+EXPOSE 7450
+ENTRYPOINT ["aupp-api"]

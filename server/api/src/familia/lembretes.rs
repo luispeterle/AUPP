@@ -111,8 +111,7 @@ pub fn ocorrencias(todos: &[Lembrete], ctx: &Contexto, de: NaiveDate, ate: Naive
 
 /// Os dias com lembrete visível entre [de] e [ate], sem repetir (o widget do calendário), os da série também.
 pub fn dias(todos: &[Lembrete], ctx: &Contexto, de: NaiveDate, ate: NaiveDate) -> Vec<String> {
-    let mut v: Vec<String> =
-        ocorrencias(todos, ctx, de, ate).into_iter().filter_map(|j| j["ocorrencia"].as_str().map(str::to_string)).collect();
+    let mut v: Vec<String> = ocorrencias(todos, ctx, de, ate).into_iter().filter_map(|j| j["ocorrencia"].as_str().map(str::to_string)).collect();
     v.dedup();
     v
 }
@@ -222,11 +221,7 @@ pub fn chamar(con: &Connection, ctx: &Contexto, m: &str, a: &Value) -> Result<(V
             let (Some(de), Some(ate)) = (de, ate) else { return Err(Erro::Argumento("de e ate".into())) };
             let todos: Vec<Lembrete> = ler(con, CHAVE)?;
             Ok((
-                if m == "lembretes.dias" {
-                    json!({"dias": dias(&todos, ctx, de, ate)})
-                } else {
-                    json!({"lembretes": ocorrencias(&todos, ctx, de, ate)})
-                },
+                if m == "lembretes.dias" { json!({"dias": dias(&todos, ctx, de, ate)}) } else { json!({"lembretes": ocorrencias(&todos, ctx, de, ate)}) },
                 false,
             ))
         }

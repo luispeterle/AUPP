@@ -1,0 +1,25 @@
+# Túnel da Cloudflare do AUPP API, na rede do servidor (http://aupp-api:7450), pós-quântico.
+[Unit]
+Description=AUPP - túnel da Cloudflare do AUPP API
+Wants=aupp-api.service
+After=aupp-api.service
+
+[Container]
+ContainerName=aupp-tunel
+Image=docker.io/cloudflare/cloudflared:2026.12.2
+UserNS=keep-id
+ReadOnly=true
+DropCapability=ALL
+NoNewPrivileges=true
+Volume=%h/.config/aupp/segredos/cloudflared:/segredos:ro
+Environment=TUNNEL_ORIGIN_CERT=/segredos/cert.pem
+Environment=TUNNEL_CRED_FILE=/segredos/aupp-api.json
+Exec=tunnel --no-autoupdate run --post-quantum --url http://aupp-api:7450 aupp-api
+Network=aupp.network
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

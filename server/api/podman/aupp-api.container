@@ -1,0 +1,30 @@
+# AUPP API no Podman sem root (instalado por scripts/api-install.sh em ~/.config/containers/systemd/). Só vê a pasta
+# dos dados e os segredos (só leitura); no computador só publica 127.0.0.1:7450. Lê o sync dos livros pela rede
+# livros-aupp (books-sync, deploy/quadlet/livros-aupp.network), que precisa estar instalada.
+[Unit]
+Description=AUPP API
+After=network-online.target
+
+[Container]
+ContainerName=aupp-api
+Image=localhost/aupp-api:atual
+UserNS=keep-id
+ReadOnly=true
+DropCapability=ALL
+NoNewPrivileges=true
+Tmpfs=/tmp
+Volume=%h/.local/share/aupp-api:/dados
+Volume=%h/.config/aupp/segredos:/segredos:ro
+Environment=AUPP_CROSSPOINT=http://livros-sync:8080/sync
+PublishPort=127.0.0.1:7450:7450
+Network=aupp.network
+Network=livros-aupp.network
+StopTimeout=30
+
+[Service]
+Restart=always
+RestartSec=5
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target

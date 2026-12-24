@@ -6,12 +6,12 @@ O banco do AUPP mora num servidor em Rust (`server/api`, binário `aupp-api`) ne
 
 | O quê | Onde |
 |---|---|
-| Binário | `~/Documents/AuppApi/aupp-api` |
+| Imagem | `localhost/aupp-api:atual` (e `:<versão>`), do `server/api/podman/Containerfile` |
 | Dados (`AUPP_DADOS`) | `~/.local/share/aupp-api/` |
 | Um banco por espaço | `~/.local/share/aupp-api/bancos/<espaço>.db` |
 | Sessões | `~/.local/share/aupp-api/servidor.db` |
 | Usuários | `~/.local/share/aupp-api/usuarios.json`: `{usuário: {auth, scopes, nome}}`, com o `auth` em Argon2id (PHC, 64 MiB, 3 passadas, 4 faixas, sal próprio). O `USERS` do Worker (`private/web_users.json`) guarda outro `auth`: o SHA-256 do que o app deriva (`LoginKeys.auth`). `dart run tool/web_user.dart <usuário> <espaço>... < senha` imprime os dois; `aupp-api --hash-senha < senha`, só o do servidor |
-| Serviços do systemd | `aupp-api` (porta 7450, só em 127.0.0.1), `aupp-api-tunel` e `aupp-api-bandeja` (o ícone do AUPP na bandeja, `aupp-api --bandeja`, com a sessão gráfica: pasta dos bancos, reiniciar e parar o servidor) |
+| Contêineres (Podman sem root) | `aupp-api` (publica só `127.0.0.1:7450`) e `aupp-tunel`, unidades do Quadlet em `server/api/podman/`, instaladas em `~/.config/containers/systemd/`; sobem no boot (linger). Usuário do PC, sistema só de leitura, sem capacidades, só a pasta dos dados (`/dados`) e os segredos (só leitura). O servidor escuta em `AUPP_ESCUTA` (padrão `127.0.0.1`; `0.0.0.0` no contêiner). Lê o sync dos livros pela rede `livros-aupp` (`AUPP_CROSSPOINT=http://livros-sync:8080/sync`), que a instalação dos livros cria |
 | Certificado e credenciais do túnel | `~/.config/aupp/segredos/cloudflared/` (`cert.pem`, `aupp-api.json`) |
 | Endereço público | `API_HOST` em `private/sync.env` |
 
@@ -21,7 +21,7 @@ O banco do AUPP mora num servidor em Rust (`server/api`, binário `aupp-api`) ne
 scripts/api-install.sh
 ```
 
-Compila, instala o binário e reinicia o serviço. Não mexe nos bancos.
+Gera a imagem, instala as unidades e reinicia o servidor; espera o `/v1/health`. Não mexe nos bancos. `scripts/podman-fumaca.sh` confere uma imagem antes (servidor de teste com as travas da produção). Voltar uma versão: `podman tag localhost/aupp-api:<versão anterior> localhost/aupp-api:atual && systemctl --user restart aupp-api`. Log: `journalctl --user -u aupp-api -f`.
 
 ## Primeira vez
 
@@ -34,7 +34,7 @@ Compila, instala o binário e reinicia o serviço. Não mexe nos bancos.
    cloudflared tunnel create --credentials-file ~/.config/aupp/segredos/cloudflared/aupp-api.json aupp-api
    cloudflared tunnel route dns aupp-api "$API_HOST"
    cp ~/.cloudflared/cert.pem ~/.config/aupp/segredos/cloudflared/
-   systemctl --user enable --now aupp-api-tunel
+   systemctl --user start aupp-tunel
    curl -s "https://$API_HOST/v1/health"   # ok
    ```
 
@@ -92,7 +92,7 @@ Um por dia, de madrugada, por espaço, cifrado com a chave do espaço, no R2 pel
 
 ## Trocar de máquina
 
-Parar os dois serviços, copiar `~/.local/share/aupp-api/` inteira e a pasta dos segredos, instalar com `scripts/api-install.sh` e ligar o túnel na máquina nova: o endereço público passa a apontar para ela sem mexer no DNS.
+Instalar `podman` e `passt` e ligar o linger (`loginctl enable-linger`) na máquina nova. Parar os dois contêineres (`systemctl --user stop aupp-tunel aupp-api`), copiar `~/.local/share/aupp-api/` inteira e a pasta dos segredos, instalar com `scripts/api-install.sh` e ligar o túnel na máquina nova: o endereço público passa a apontar para ela sem mexer no DNS.
 
 ## Tempo de cada tela
 
